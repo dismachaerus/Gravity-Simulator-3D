@@ -73,95 +73,391 @@
       <circle cx="287" cy="237" r="1.2" fill="#9dffe0" opacity=".65"/>
       <circle cx="174" cy="29" r="1.3" fill="#fff" opacity=".68"/>
     </pattern>
+    <style>
+      @keyframes galaxyTwinkle {
+        0%, 100% { opacity: var(--low, .35); }
+        48% { opacity: var(--high, .95); }
+        72% { opacity: var(--low, .35); }
+      }
+      .galaxy-star {
+        animation: galaxyTwinkle var(--twinkle, 3.6s) ease-in-out var(--delay, 0s) infinite;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .galaxy-star { animation: none; }
+      }
+    </style>
     <g id="spiralGalaxy">
-      <ellipse rx="176" ry="66" fill="#8a9aff" opacity=".11" filter="url(#softBlur)"/>
-      <!-- Two spiral arms represented by individual stars, never continuous strokes. -->
-      <g filter="url(#tinyGlow)" opacity=".26"><circle cx="0" cy="0" r="25" fill="#cbd7ff"/></g>
-      <g>
-        <circle cx="11.5" cy="2.8" r="0.55" fill="#ffffff" opacity="0.34"/>
-        <circle cx="15.7" cy="2.2" r="0.75" fill="#dce4ff" opacity="0.43"/>
-        <circle cx="18.8" cy="4.0" r="0.95" fill="#dce4ff" opacity="0.51"/>
-        <circle cx="20.4" cy="8.9" r="1.15" fill="#c8b9ff" opacity="0.59"/>
-        <circle cx="20.3" cy="9.8" r="1.35" fill="#a8e7ff" opacity="0.68"/>
-        <circle cx="18.3" cy="11.8" r="0.55" fill="#dce4ff" opacity="0.77"/>
-        <circle cx="14.5" cy="17.1" r="0.75" fill="#c8b9ff" opacity="0.85"/>
-        <circle cx="8.6" cy="18.4" r="0.95" fill="#dce4ff" opacity="0.34"/>
-        <circle cx="0.9" cy="19.2" r="1.15" fill="#a8e7ff" opacity="0.43"/>
-        <circle cx="-8.4" cy="23.3" r="1.35" fill="#ffffff" opacity="0.51"/>
-        <circle cx="-19.2" cy="23.4" r="0.55" fill="#dce4ff" opacity="0.59"/>
-        <circle cx="-30.9" cy="21.7" r="0.75" fill="#dce4ff" opacity="0.68"/>
-        <circle cx="-43.3" cy="23.2" r="0.95" fill="#a8e7ff" opacity="0.77"/>
-        <circle cx="-55.8" cy="21.1" r="1.15" fill="#dce4ff" opacity="0.85"/>
-        <circle cx="-67.9" cy="16.1" r="1.35" fill="#dce4ff" opacity="0.34"/>
-        <circle cx="-79.0" cy="14.3" r="0.55" fill="#c8b9ff" opacity="0.43"/>
-        <circle cx="-88.7" cy="9.8" r="0.75" fill="#a8e7ff" opacity="0.51"/>
-        <circle cx="-96.4" cy="1.7" r="0.95" fill="#dce4ff" opacity="0.59"/>
-        <circle cx="-101.7" cy="-3.0" r="1.15" fill="#ffffff" opacity="0.68"/>
-        <circle cx="-104.1" cy="-9.1" r="1.35" fill="#dce4ff" opacity="0.77"/>
-        <circle cx="-103.3" cy="-18.9" r="0.55" fill="#a8e7ff" opacity="0.85"/>
-        <circle cx="-99.1" cy="-25.2" r="0.75" fill="#c8b9ff" opacity="0.34"/>
-        <circle cx="-91.3" cy="-31.0" r="0.95" fill="#dce4ff" opacity="0.43"/>
-        <circle cx="-80.0" cy="-40.5" r="1.15" fill="#dce4ff" opacity="0.51"/>
-        <circle cx="-65.3" cy="-46.1" r="1.35" fill="#a8e7ff" opacity="0.59"/>
-        <circle cx="-47.4" cy="-49.6" r="0.55" fill="#dce4ff" opacity="0.68"/>
-        <circle cx="-26.6" cy="-56.1" r="0.75" fill="#dce4ff" opacity="0.77"/>
-        <circle cx="-3.6" cy="-58.9" r="0.95" fill="#ffffff" opacity="0.85"/>
-        <circle cx="21.3" cy="-58.0" r="1.15" fill="#a8e7ff" opacity="0.34"/>
-        <circle cx="47.1" cy="-59.7" r="1.35" fill="#dce4ff" opacity="0.43"/>
-        <circle cx="73.3" cy="-58.1" r="0.55" fill="#c8b9ff" opacity="0.51"/>
-        <circle cx="99.0" cy="-51.7" r="0.75" fill="#dce4ff" opacity="0.59"/>
-        <circle cx="123.3" cy="-47.6" r="0.95" fill="#a8e7ff" opacity="0.68"/>
-        <circle cx="145.5" cy="-41.2" r="1.15" fill="#c8b9ff" opacity="0.77"/>
-        <circle cx="164.8" cy="-29.6" r="1.35" fill="#dce4ff" opacity="0.85"/>
-        <circle cx="180.3" cy="-20.3" r="0.55" fill="#dce4ff" opacity="0.34"/>
-        <circle cx="191.5" cy="-10.3" r="0.75" fill="#ffffff" opacity="0.43"/>
-        <circle cx="197.7" cy="4.7" r="0.95" fill="#dce4ff" opacity="0.51"/>
-        <circle cx="-13.4" cy="-1.5" r="0.55" fill="#ffffff" opacity="0.34"/>
-        <circle cx="-17.4" cy="-4.1" r="0.75" fill="#dce4ff" opacity="0.43"/>
-        <circle cx="-20.2" cy="-3.7" r="0.95" fill="#dce4ff" opacity="0.51"/>
-        <circle cx="-21.6" cy="-7.2" r="1.15" fill="#c8b9ff" opacity="0.59"/>
-        <circle cx="-21.3" cy="-11.5" r="1.35" fill="#a8e7ff" opacity="0.68"/>
-        <circle cx="-19.1" cy="-11.9" r="0.55" fill="#dce4ff" opacity="0.77"/>
-        <circle cx="-15.0" cy="-15.3" r="0.75" fill="#c8b9ff" opacity="0.85"/>
-        <circle cx="-8.8" cy="-19.8" r="0.95" fill="#dce4ff" opacity="0.34"/>
-        <circle cx="-0.9" cy="-19.7" r="1.15" fill="#a8e7ff" opacity="0.43"/>
-        <circle cx="8.8" cy="-21.3" r="1.35" fill="#ffffff" opacity="0.51"/>
-        <circle cx="19.8" cy="-24.5" r="0.55" fill="#dce4ff" opacity="0.59"/>
-        <circle cx="31.8" cy="-22.7" r="0.75" fill="#dce4ff" opacity="0.68"/>
-        <circle cx="44.4" cy="-21.2" r="0.95" fill="#a8e7ff" opacity="0.77"/>
-        <circle cx="57.1" cy="-21.8" r="1.15" fill="#dce4ff" opacity="0.85"/>
-        <circle cx="69.4" cy="-17.4" r="1.35" fill="#dce4ff" opacity="0.34"/>
-        <circle cx="80.8" cy="-12.4" r="0.55" fill="#c8b9ff" opacity="0.43"/>
-        <circle cx="90.6" cy="-10.1" r="0.75" fill="#a8e7ff" opacity="0.51"/>
-        <circle cx="98.4" cy="-3.4" r="0.95" fill="#dce4ff" opacity="0.59"/>
-        <circle cx="103.8" cy="4.7" r="1.15" fill="#ffffff" opacity="0.68"/>
-        <circle cx="106.2" cy="9.3" r="1.35" fill="#dce4ff" opacity="0.77"/>
-        <circle cx="105.4" cy="17.1" r="0.55" fill="#a8e7ff" opacity="0.85"/>
-        <circle cx="101.2" cy="26.6" r="0.75" fill="#c8b9ff" opacity="0.34"/>
-        <circle cx="93.4" cy="31.7" r="0.95" fill="#dce4ff" opacity="0.43"/>
-        <circle cx="81.9" cy="38.5" r="1.15" fill="#dce4ff" opacity="0.51"/>
-        <circle cx="67.1" cy="47.1" r="1.35" fill="#a8e7ff" opacity="0.59"/>
-        <circle cx="49.0" cy="50.6" r="0.55" fill="#dce4ff" opacity="0.68"/>
-        <circle cx="28.0" cy="54.2" r="0.75" fill="#dce4ff" opacity="0.77"/>
-        <circle cx="4.7" cy="59.6" r="0.95" fill="#ffffff" opacity="0.85"/>
-        <circle cx="-20.3" cy="59.4" r="1.15" fill="#a8e7ff" opacity="0.34"/>
-        <circle cx="-46.5" cy="57.9" r="1.35" fill="#dce4ff" opacity="0.43"/>
-        <circle cx="-72.9" cy="58.3" r="0.55" fill="#c8b9ff" opacity="0.51"/>
-        <circle cx="-98.9" cy="53.4" r="0.75" fill="#dce4ff" opacity="0.59"/>
-        <circle cx="-123.5" cy="46.0" r="0.95" fill="#a8e7ff" opacity="0.68"/>
-        <circle cx="-146.0" cy="41.0" r="1.15" fill="#c8b9ff" opacity="0.77"/>
-        <circle cx="-165.5" cy="31.5" r="1.35" fill="#dce4ff" opacity="0.85"/>
-        <circle cx="-181.3" cy="19.0" r="0.55" fill="#dce4ff" opacity="0.34"/>
-        <circle cx="-192.7" cy="9.5" r="0.75" fill="#ffffff" opacity="0.43"/>
-        <circle cx="-199.2" cy="-2.7" r="0.95" fill="#dce4ff" opacity="0.51"/>
-      </g>
-      <ellipse rx="34" ry="25" fill="url(#galaxyCore)"/>
-      <circle r="7" fill="#fff" opacity=".98" filter="url(#tinyGlow)"/>
-      <g fill="#e9e9ff" opacity=".72">
-        <circle cx="65" cy="-35" r="1.8"/><circle cx="113" cy="8" r="1.5"/>
-        <circle cx="-72" cy="-48" r="1.4"/><circle cx="-118" cy="8" r="1.7"/>
-        <circle cx="33" cy="55" r="1.4"/><circle cx="148" cy="-56" r="1.2"/>
-      </g>
+      <circle class="galaxy-star" cx="8.06" cy="1.20" r="0.94" fill="#c9b8ff" style="--twinkle:3.01s;--delay:-4.82s;--low:0.35;--high:0.82"/>
+      <circle class="galaxy-star" cx="10.00" cy="1.98" r="0.60" fill="#ffffff" style="--twinkle:5.56s;--delay:-4.40s;--low:0.33;--high:0.96"/>
+      <circle class="galaxy-star" cx="8.07" cy="2.36" r="1.24" fill="#e6e9ff" style="--twinkle:4.35s;--delay:-5.22s;--low:0.29;--high:0.90"/>
+      <circle class="galaxy-star" cx="11.34" cy="3.05" r="0.80" fill="#c9b8ff" style="--twinkle:5.58s;--delay:-4.67s;--low:0.39;--high:0.93"/>
+      <circle class="galaxy-star" cx="12.29" cy="2.39" r="1.18" fill="#c9b8ff" style="--twinkle:5.45s;--delay:-3.45s;--low:0.43;--high:0.80"/>
+      <circle class="galaxy-star" cx="12.10" cy="4.31" r="0.84" fill="#b9dfff" style="--twinkle:2.90s;--delay:-4.77s;--low:0.40;--high:1.00"/>
+      <circle class="galaxy-star" cx="13.34" cy="3.62" r="1.11" fill="#ffffff" style="--twinkle:4.41s;--delay:-3.91s;--low:0.33;--high:0.76"/>
+      <circle class="galaxy-star" cx="13.09" cy="4.90" r="1.28" fill="#c9b8ff" style="--twinkle:2.39s;--delay:-1.09s;--low:0.40;--high:0.85"/>
+      <circle class="galaxy-star" cx="13.00" cy="5.97" r="0.94" fill="#e6e9ff" style="--twinkle:4.94s;--delay:-1.53s;--low:0.42;--high:0.96"/>
+      <circle class="galaxy-star" cx="15.12" cy="5.86" r="1.32" fill="#b9dfff" style="--twinkle:4.96s;--delay:-1.77s;--low:0.45;--high:0.78"/>
+      <circle class="galaxy-star" cx="14.48" cy="7.15" r="0.56" fill="#ffffff" style="--twinkle:3.36s;--delay:-4.82s;--low:0.44;--high:0.94"/>
+      <circle class="galaxy-star" cx="15.66" cy="7.92" r="1.14" fill="#e6e9ff" style="--twinkle:4.87s;--delay:-0.15s;--low:0.36;--high:0.91"/>
+      <circle class="galaxy-star" cx="13.78" cy="8.67" r="0.71" fill="#e6e9ff" style="--twinkle:2.42s;--delay:-3.85s;--low:0.40;--high:0.79"/>
+      <circle class="galaxy-star" cx="14.10" cy="10.15" r="1.19" fill="#b9dfff" style="--twinkle:5.18s;--delay:-1.29s;--low:0.33;--high:0.78"/>
+      <circle class="galaxy-star" cx="13.76" cy="10.14" r="0.75" fill="#b9dfff" style="--twinkle:4.45s;--delay:-2.71s;--low:0.26;--high:0.93"/>
+      <circle class="galaxy-star" cx="12.72" cy="11.35" r="1.29" fill="#ffffff" style="--twinkle:5.96s;--delay:-0.54s;--low:0.27;--high:0.97"/>
+      <circle class="galaxy-star" cx="11.66" cy="12.19" r="0.89" fill="#b9dfff" style="--twinkle:5.95s;--delay:-5.42s;--low:0.43;--high:0.95"/>
+      <circle class="galaxy-star" cx="8.04" cy="12.57" r="0.85" fill="#b9dfff" style="--twinkle:2.69s;--delay:-1.38s;--low:0.31;--high:0.88"/>
+      <circle class="galaxy-star" cx="8.77" cy="13.72" r="0.59" fill="#e6e9ff" style="--twinkle:3.08s;--delay:-2.89s;--low:0.26;--high:0.84"/>
+      <circle class="galaxy-star" cx="8.03" cy="14.53" r="1.07" fill="#e6e9ff" style="--twinkle:4.38s;--delay:-0.96s;--low:0.46;--high:0.78"/>
+      <circle class="galaxy-star" cx="5.24" cy="15.52" r="1.16" fill="#e6e9ff" style="--twinkle:5.98s;--delay:-5.21s;--low:0.29;--high:0.86"/>
+      <circle class="galaxy-star" cx="4.53" cy="15.53" r="0.78" fill="#c9b8ff" style="--twinkle:3.72s;--delay:-3.20s;--low:0.44;--high:0.90"/>
+      <circle class="galaxy-star" cx="1.77" cy="16.63" r="0.70" fill="#e6e9ff" style="--twinkle:2.64s;--delay:-0.39s;--low:0.40;--high:0.89"/>
+      <circle class="galaxy-star" cx="-4.60" cy="16.43" r="1.09" fill="#e6e9ff" style="--twinkle:4.91s;--delay:-1.81s;--low:0.43;--high:0.76"/>
+      <circle class="galaxy-star" cx="-5.01" cy="17.03" r="1.15" fill="#c9b8ff" style="--twinkle:2.49s;--delay:-0.83s;--low:0.31;--high:0.91"/>
+      <circle class="galaxy-star" cx="-4.92" cy="17.58" r="0.81" fill="#b9dfff" style="--twinkle:4.62s;--delay:-1.20s;--low:0.44;--high:0.77"/>
+      <circle class="galaxy-star" cx="-9.86" cy="17.85" r="1.15" fill="#c9b8ff" style="--twinkle:2.68s;--delay:-3.47s;--low:0.45;--high:0.93"/>
+      <circle class="galaxy-star" cx="-14.05" cy="18.88" r="0.85" fill="#e6e9ff" style="--twinkle:3.45s;--delay:-1.74s;--low:0.45;--high:0.87"/>
+      <circle class="galaxy-star" cx="-18.56" cy="18.04" r="0.82" fill="#e6e9ff" style="--twinkle:5.13s;--delay:-1.99s;--low:0.45;--high:0.87"/>
+      <circle class="galaxy-star" cx="-17.76" cy="19.70" r="1.13" fill="#c9b8ff" style="--twinkle:3.72s;--delay:-3.36s;--low:0.31;--high:0.83"/>
+      <circle class="galaxy-star" cx="-21.98" cy="19.03" r="0.56" fill="#b9dfff" style="--twinkle:4.28s;--delay:-2.21s;--low:0.40;--high:0.97"/>
+      <circle class="galaxy-star" cx="-26.75" cy="19.02" r="0.98" fill="#e6e9ff" style="--twinkle:3.92s;--delay:-4.78s;--low:0.40;--high:0.91"/>
+      <circle class="galaxy-star" cx="-30.14" cy="18.82" r="0.51" fill="#e6e9ff" style="--twinkle:3.61s;--delay:-2.26s;--low:0.42;--high:0.99"/>
+      <circle class="galaxy-star" cx="-36.13" cy="18.04" r="0.64" fill="#b9dfff" style="--twinkle:5.82s;--delay:-1.85s;--low:0.38;--high:0.76"/>
+      <circle class="galaxy-star" cx="-38.79" cy="18.55" r="0.46" fill="#b9dfff" style="--twinkle:5.91s;--delay:-4.27s;--low:0.27;--high:0.87"/>
+      <circle class="galaxy-star" cx="-42.46" cy="17.75" r="1.15" fill="#ffffff" style="--twinkle:5.36s;--delay:-0.60s;--low:0.32;--high:0.83"/>
+      <circle class="galaxy-star" cx="-41.86" cy="18.16" r="0.58" fill="#b9dfff" style="--twinkle:2.35s;--delay:-4.86s;--low:0.39;--high:0.77"/>
+      <circle class="galaxy-star" cx="-50.95" cy="17.08" r="0.85" fill="#e6e9ff" style="--twinkle:3.83s;--delay:-2.79s;--low:0.36;--high:0.97"/>
+      <circle class="galaxy-star" cx="-52.55" cy="15.90" r="0.90" fill="#ffffff" style="--twinkle:2.26s;--delay:-2.81s;--low:0.26;--high:0.95"/>
+      <circle class="galaxy-star" cx="-53.26" cy="16.33" r="1.08" fill="#e6e9ff" style="--twinkle:4.44s;--delay:-2.23s;--low:0.26;--high:0.84"/>
+      <circle class="galaxy-star" cx="-56.99" cy="16.17" r="0.89" fill="#ffffff" style="--twinkle:4.73s;--delay:-0.76s;--low:0.43;--high:0.86"/>
+      <circle class="galaxy-star" cx="-60.74" cy="14.08" r="1.36" fill="#c9b8ff" style="--twinkle:5.97s;--delay:-5.24s;--low:0.36;--high:0.90"/>
+      <circle class="galaxy-star" cx="-67.60" cy="10.85" r="0.89" fill="#e6e9ff" style="--twinkle:3.26s;--delay:-1.52s;--low:0.45;--high:0.98"/>
+      <circle class="galaxy-star" cx="-72.82" cy="9.50" r="0.87" fill="#e6e9ff" style="--twinkle:2.85s;--delay:-2.14s;--low:0.31;--high:0.93"/>
+      <circle class="galaxy-star" cx="-71.98" cy="12.21" r="0.66" fill="#ffffff" style="--twinkle:4.57s;--delay:-3.02s;--low:0.36;--high:0.91"/>
+      <circle class="galaxy-star" cx="-77.23" cy="8.75" r="0.97" fill="#ffffff" style="--twinkle:3.56s;--delay:-2.44s;--low:0.25;--high:0.89"/>
+      <circle class="galaxy-star" cx="-78.73" cy="7.73" r="1.21" fill="#b9dfff" style="--twinkle:3.90s;--delay:-2.89s;--low:0.24;--high:0.99"/>
+      <circle class="galaxy-star" cx="-82.75" cy="3.10" r="1.02" fill="#b9dfff" style="--twinkle:2.26s;--delay:-5.12s;--low:0.37;--high:0.85"/>
+      <circle class="galaxy-star" cx="-80.70" cy="5.61" r="1.12" fill="#e6e9ff" style="--twinkle:5.35s;--delay:-5.48s;--low:0.32;--high:0.77"/>
+      <circle class="galaxy-star" cx="-83.22" cy="4.56" r="1.05" fill="#e6e9ff" style="--twinkle:3.14s;--delay:-2.41s;--low:0.44;--high:0.98"/>
+      <circle class="galaxy-star" cx="-87.32" cy="0.33" r="0.50" fill="#b9dfff" style="--twinkle:3.75s;--delay:-4.85s;--low:0.35;--high:0.77"/>
+      <circle class="galaxy-star" cx="-87.16" cy="-0.94" r="0.87" fill="#e6e9ff" style="--twinkle:4.77s;--delay:-1.71s;--low:0.42;--high:0.97"/>
+      <circle class="galaxy-star" cx="-89.62" cy="-3.15" r="1.04" fill="#c9b8ff" style="--twinkle:4.90s;--delay:-5.28s;--low:0.44;--high:0.94"/>
+      <circle class="galaxy-star" cx="-91.59" cy="-1.94" r="0.97" fill="#b9dfff" style="--twinkle:4.37s;--delay:-0.94s;--low:0.32;--high:0.99"/>
+      <circle class="galaxy-star" cx="-92.76" cy="-3.49" r="1.14" fill="#ffffff" style="--twinkle:4.99s;--delay:-2.94s;--low:0.40;--high:0.99"/>
+      <circle class="galaxy-star" cx="-89.86" cy="-10.13" r="0.74" fill="#e6e9ff" style="--twinkle:3.34s;--delay:-4.95s;--low:0.29;--high:0.78"/>
+      <circle class="galaxy-star" cx="-88.34" cy="-13.69" r="0.83" fill="#b9dfff" style="--twinkle:2.29s;--delay:-4.43s;--low:0.38;--high:0.97"/>
+      <circle class="galaxy-star" cx="-88.41" cy="-14.93" r="1.00" fill="#e6e9ff" style="--twinkle:4.02s;--delay:-0.28s;--low:0.43;--high:0.90"/>
+      <circle class="galaxy-star" cx="-90.82" cy="-14.87" r="0.68" fill="#e6e9ff" style="--twinkle:2.32s;--delay:-1.56s;--low:0.34;--high:0.89"/>
+      <circle class="galaxy-star" cx="-88.46" cy="-19.57" r="0.54" fill="#e6e9ff" style="--twinkle:4.99s;--delay:-0.18s;--low:0.44;--high:0.86"/>
+      <circle class="galaxy-star" cx="-92.27" cy="-17.59" r="1.08" fill="#c9b8ff" style="--twinkle:4.50s;--delay:-0.27s;--low:0.35;--high:0.97"/>
+      <circle class="galaxy-star" cx="-84.38" cy="-22.90" r="0.99" fill="#e6e9ff" style="--twinkle:4.27s;--delay:-3.62s;--low:0.31;--high:0.97"/>
+      <circle class="galaxy-star" cx="-87.66" cy="-21.42" r="1.26" fill="#ffffff" style="--twinkle:5.66s;--delay:-1.39s;--low:0.34;--high:0.97"/>
+      <circle class="galaxy-star" cx="-84.55" cy="-24.86" r="0.68" fill="#e6e9ff" style="--twinkle:4.68s;--delay:-5.24s;--low:0.43;--high:0.77"/>
+      <circle class="galaxy-star" cx="-84.71" cy="-25.88" r="0.80" fill="#b9dfff" style="--twinkle:4.07s;--delay:-4.02s;--low:0.45;--high:0.97"/>
+      <circle class="galaxy-star" cx="-79.20" cy="-28.70" r="0.80" fill="#c9b8ff" style="--twinkle:4.87s;--delay:-4.74s;--low:0.24;--high:0.95"/>
+      <circle class="galaxy-star" cx="-76.75" cy="-30.59" r="0.57" fill="#ffffff" style="--twinkle:4.47s;--delay:-2.37s;--low:0.25;--high:0.85"/>
+      <circle class="galaxy-star" cx="-71.68" cy="-32.85" r="1.13" fill="#b9dfff" style="--twinkle:3.83s;--delay:-5.31s;--low:0.38;--high:0.79"/>
+      <circle class="galaxy-star" cx="-70.78" cy="-34.89" r="0.95" fill="#e6e9ff" style="--twinkle:2.34s;--delay:-0.97s;--low:0.33;--high:0.85"/>
+      <circle class="galaxy-star" cx="-58.35" cy="-37.77" r="1.18" fill="#c9b8ff" style="--twinkle:5.05s;--delay:-4.37s;--low:0.35;--high:0.83"/>
+      <circle class="galaxy-star" cx="-55.95" cy="-39.34" r="0.75" fill="#c9b8ff" style="--twinkle:3.90s;--delay:-2.76s;--low:0.33;--high:0.99"/>
+      <circle class="galaxy-star" cx="-55.22" cy="-40.72" r="1.36" fill="#c9b8ff" style="--twinkle:4.98s;--delay:-1.08s;--low:0.38;--high:0.91"/>
+      <circle class="galaxy-star" cx="-47.04" cy="-43.26" r="0.53" fill="#b9dfff" style="--twinkle:5.60s;--delay:-4.23s;--low:0.45;--high:0.83"/>
+      <circle class="galaxy-star" cx="-38.58" cy="-44.87" r="0.56" fill="#c9b8ff" style="--twinkle:4.09s;--delay:-4.06s;--low:0.36;--high:0.99"/>
+      <circle class="galaxy-star" cx="-35.11" cy="-46.03" r="1.18" fill="#c9b8ff" style="--twinkle:5.58s;--delay:-3.73s;--low:0.44;--high:0.86"/>
+      <circle class="galaxy-star" cx="-30.24" cy="-46.23" r="1.09" fill="#b9dfff" style="--twinkle:5.96s;--delay:-3.25s;--low:0.43;--high:0.87"/>
+      <circle class="galaxy-star" cx="-20.51" cy="-48.56" r="0.47" fill="#ffffff" style="--twinkle:2.37s;--delay:-2.89s;--low:0.35;--high:0.79"/>
+      <circle class="galaxy-star" cx="-10.35" cy="-49.19" r="0.81" fill="#ffffff" style="--twinkle:5.53s;--delay:-0.86s;--low:0.43;--high:0.81"/>
+      <circle class="galaxy-star" cx="-5.05" cy="-49.59" r="1.04" fill="#b9dfff" style="--twinkle:4.32s;--delay:-2.71s;--low:0.39;--high:0.80"/>
+      <circle class="galaxy-star" cx="-4.34" cy="-50.85" r="0.45" fill="#c9b8ff" style="--twinkle:3.12s;--delay:-0.28s;--low:0.28;--high:0.77"/>
+      <circle class="galaxy-star" cx="11.80" cy="-50.55" r="0.48" fill="#ffffff" style="--twinkle:3.05s;--delay:-3.10s;--low:0.46;--high:0.80"/>
+      <circle class="galaxy-star" cx="6.38" cy="-51.17" r="1.11" fill="#ffffff" style="--twinkle:4.58s;--delay:-2.19s;--low:0.39;--high:0.80"/>
+      <circle class="galaxy-star" cx="21.27" cy="-51.49" r="0.81" fill="#ffffff" style="--twinkle:4.59s;--delay:-3.98s;--low:0.33;--high:0.91"/>
+      <circle class="galaxy-star" cx="25.51" cy="-51.39" r="0.90" fill="#ffffff" style="--twinkle:2.35s;--delay:-4.62s;--low:0.27;--high:0.85"/>
+      <circle class="galaxy-star" cx="37.07" cy="-52.03" r="0.63" fill="#ffffff" style="--twinkle:3.77s;--delay:-4.49s;--low:0.39;--high:0.77"/>
+      <circle class="galaxy-star" cx="46.96" cy="-51.17" r="0.97" fill="#c9b8ff" style="--twinkle:3.48s;--delay:-4.64s;--low:0.43;--high:0.96"/>
+      <circle class="galaxy-star" cx="51.00" cy="-50.82" r="0.83" fill="#ffffff" style="--twinkle:4.53s;--delay:-5.18s;--low:0.37;--high:0.83"/>
+      <circle class="galaxy-star" cx="58.42" cy="-50.29" r="1.23" fill="#ffffff" style="--twinkle:3.52s;--delay:-3.63s;--low:0.42;--high:0.86"/>
+      <circle class="galaxy-star" cx="71.80" cy="-49.11" r="0.76" fill="#c9b8ff" style="--twinkle:3.24s;--delay:-2.83s;--low:0.43;--high:0.81"/>
+      <circle class="galaxy-star" cx="72.46" cy="-48.50" r="1.26" fill="#b9dfff" style="--twinkle:5.87s;--delay:-2.81s;--low:0.29;--high:0.93"/>
+      <circle class="galaxy-star" cx="87.79" cy="-45.96" r="1.09" fill="#b9dfff" style="--twinkle:2.79s;--delay:-2.01s;--low:0.34;--high:0.90"/>
+      <circle class="galaxy-star" cx="90.57" cy="-46.70" r="0.81" fill="#c9b8ff" style="--twinkle:4.79s;--delay:-0.15s;--low:0.43;--high:0.79"/>
+      <circle class="galaxy-star" cx="101.51" cy="-43.73" r="0.74" fill="#b9dfff" style="--twinkle:4.74s;--delay:-1.83s;--low:0.46;--high:0.84"/>
+      <circle class="galaxy-star" cx="101.73" cy="-44.93" r="0.58" fill="#c9b8ff" style="--twinkle:2.67s;--delay:-2.01s;--low:0.43;--high:0.86"/>
+      <circle class="galaxy-star" cx="115.67" cy="-39.72" r="0.81" fill="#ffffff" style="--twinkle:4.38s;--delay:-5.36s;--low:0.36;--high:0.99"/>
+      <circle class="galaxy-star" cx="118.60" cy="-39.01" r="0.99" fill="#e6e9ff" style="--twinkle:5.63s;--delay:-4.69s;--low:0.28;--high:0.93"/>
+      <circle class="galaxy-star" cx="132.92" cy="-34.15" r="0.70" fill="#e6e9ff" style="--twinkle:4.75s;--delay:-1.19s;--low:0.32;--high:0.99"/>
+      <circle class="galaxy-star" cx="134.97" cy="-32.91" r="0.47" fill="#b9dfff" style="--twinkle:5.05s;--delay:-4.86s;--low:0.42;--high:0.93"/>
+      <circle class="galaxy-star" cx="145.29" cy="-27.76" r="0.75" fill="#c9b8ff" style="--twinkle:2.82s;--delay:-0.48s;--low:0.26;--high:0.97"/>
+      <circle class="galaxy-star" cx="140.69" cy="-31.91" r="0.74" fill="#e6e9ff" style="--twinkle:3.64s;--delay:-1.95s;--low:0.41;--high:0.97"/>
+      <circle class="galaxy-star" cx="155.75" cy="-22.02" r="0.98" fill="#c9b8ff" style="--twinkle:4.71s;--delay:-1.43s;--low:0.29;--high:0.90"/>
+      <circle class="galaxy-star" cx="151.56" cy="-25.66" r="0.55" fill="#e6e9ff" style="--twinkle:5.82s;--delay:-3.30s;--low:0.36;--high:0.97"/>
+      <circle class="galaxy-star" cx="157.20" cy="-23.17" r="0.63" fill="#c9b8ff" style="--twinkle:4.22s;--delay:-4.76s;--low:0.37;--high:0.94"/>
+      <circle class="galaxy-star" cx="167.25" cy="-11.78" r="1.00" fill="#b9dfff" style="--twinkle:4.07s;--delay:-3.81s;--low:0.29;--high:0.96"/>
+      <circle class="galaxy-star" cx="166.51" cy="-15.36" r="1.31" fill="#c9b8ff" style="--twinkle:4.01s;--delay:-1.09s;--low:0.43;--high:0.86"/>
+      <circle class="galaxy-star" cx="172.60" cy="-7.19" r="1.26" fill="#ffffff" style="--twinkle:2.71s;--delay:-3.79s;--low:0.43;--high:0.98"/>
+      <circle class="galaxy-star" cx="174.41" cy="-10.62" r="0.81" fill="#b9dfff" style="--twinkle:4.07s;--delay:-2.37s;--low:0.29;--high:0.86"/>
+      <circle class="galaxy-star" cx="174.50" cy="-4.89" r="1.34" fill="#b9dfff" style="--twinkle:4.67s;--delay:-5.39s;--low:0.44;--high:0.95"/>
+      <circle class="galaxy-star" cx="176.99" cy="-6.50" r="0.53" fill="#ffffff" style="--twinkle:4.74s;--delay:-1.84s;--low:0.30;--high:0.94"/>
+      <circle class="galaxy-star" cx="178.57" cy="1.92" r="1.30" fill="#e6e9ff" style="--twinkle:4.94s;--delay:-4.46s;--low:0.28;--high:0.86"/>
+      <circle class="galaxy-star" cx="178.96" cy="14.84" r="0.90" fill="#e6e9ff" style="--twinkle:3.22s;--delay:-3.12s;--low:0.30;--high:0.89"/>
+      <circle class="galaxy-star" cx="178.87" cy="14.98" r="1.07" fill="#ffffff" style="--twinkle:3.31s;--delay:-3.05s;--low:0.33;--high:0.99"/>
+      <circle class="galaxy-star" cx="-7.52" cy="-1.41" r="1.30" fill="#ffffff" style="--twinkle:3.47s;--delay:-5.44s;--low:0.26;--high:0.92"/>
+      <circle class="galaxy-star" cx="-8.68" cy="-1.02" r="0.48" fill="#e6e9ff" style="--twinkle:2.39s;--delay:-4.23s;--low:0.38;--high:0.82"/>
+      <circle class="galaxy-star" cx="-9.06" cy="-1.65" r="1.22" fill="#c9b8ff" style="--twinkle:2.22s;--delay:-1.08s;--low:0.36;--high:0.92"/>
+      <circle class="galaxy-star" cx="-13.03" cy="-2.00" r="0.81" fill="#e6e9ff" style="--twinkle:4.40s;--delay:-3.52s;--low:0.37;--high:0.77"/>
+      <circle class="galaxy-star" cx="-10.83" cy="-3.41" r="1.25" fill="#e6e9ff" style="--twinkle:2.59s;--delay:-4.42s;--low:0.40;--high:0.95"/>
+      <circle class="galaxy-star" cx="-12.33" cy="-3.59" r="1.08" fill="#c9b8ff" style="--twinkle:3.29s;--delay:-3.98s;--low:0.42;--high:0.85"/>
+      <circle class="galaxy-star" cx="-14.80" cy="-4.40" r="1.28" fill="#e6e9ff" style="--twinkle:5.66s;--delay:-0.42s;--low:0.33;--high:0.84"/>
+      <circle class="galaxy-star" cx="-13.76" cy="-4.73" r="0.77" fill="#e6e9ff" style="--twinkle:4.94s;--delay:-4.41s;--low:0.30;--high:0.89"/>
+      <circle class="galaxy-star" cx="-14.48" cy="-5.89" r="0.56" fill="#ffffff" style="--twinkle:2.98s;--delay:-2.59s;--low:0.25;--high:0.85"/>
+      <circle class="galaxy-star" cx="-14.15" cy="-6.05" r="0.59" fill="#c9b8ff" style="--twinkle:3.73s;--delay:-5.44s;--low:0.43;--high:0.96"/>
+      <circle class="galaxy-star" cx="-15.88" cy="-6.49" r="0.69" fill="#e6e9ff" style="--twinkle:4.06s;--delay:-2.51s;--low:0.32;--high:0.82"/>
+      <circle class="galaxy-star" cx="-15.16" cy="-8.14" r="1.10" fill="#e6e9ff" style="--twinkle:2.73s;--delay:-4.61s;--low:0.26;--high:0.88"/>
+      <circle class="galaxy-star" cx="-13.16" cy="-8.93" r="1.23" fill="#c9b8ff" style="--twinkle:5.07s;--delay:-3.90s;--low:0.32;--high:0.83"/>
+      <circle class="galaxy-star" cx="-13.75" cy="-10.07" r="0.48" fill="#e6e9ff" style="--twinkle:4.35s;--delay:-3.70s;--low:0.42;--high:0.79"/>
+      <circle class="galaxy-star" cx="-12.97" cy="-10.06" r="0.76" fill="#b9dfff" style="--twinkle:4.62s;--delay:-3.24s;--low:0.30;--high:0.83"/>
+      <circle class="galaxy-star" cx="-11.77" cy="-11.12" r="1.11" fill="#e6e9ff" style="--twinkle:5.73s;--delay:-5.43s;--low:0.29;--high:0.95"/>
+      <circle class="galaxy-star" cx="-12.15" cy="-11.89" r="0.93" fill="#ffffff" style="--twinkle:4.61s;--delay:-3.18s;--low:0.40;--high:0.92"/>
+      <circle class="galaxy-star" cx="-9.54" cy="-12.38" r="0.58" fill="#b9dfff" style="--twinkle:4.29s;--delay:-3.71s;--low:0.29;--high:0.94"/>
+      <circle class="galaxy-star" cx="-7.57" cy="-13.72" r="0.75" fill="#c9b8ff" style="--twinkle:4.72s;--delay:-2.04s;--low:0.31;--high:0.77"/>
+      <circle class="galaxy-star" cx="-5.48" cy="-14.26" r="0.69" fill="#b9dfff" style="--twinkle:3.43s;--delay:-3.30s;--low:0.29;--high:0.81"/>
+      <circle class="galaxy-star" cx="-4.03" cy="-15.38" r="0.48" fill="#ffffff" style="--twinkle:4.53s;--delay:-2.55s;--low:0.44;--high:0.95"/>
+      <circle class="galaxy-star" cx="-1.79" cy="-16.27" r="1.32" fill="#e6e9ff" style="--twinkle:5.67s;--delay:-4.45s;--low:0.42;--high:0.96"/>
+      <circle class="galaxy-star" cx="0.48" cy="-16.02" r="1.29" fill="#e6e9ff" style="--twinkle:3.85s;--delay:-2.68s;--low:0.26;--high:0.78"/>
+      <circle class="galaxy-star" cx="-0.09" cy="-16.74" r="0.80" fill="#c9b8ff" style="--twinkle:2.55s;--delay:-3.61s;--low:0.44;--high:0.76"/>
+      <circle class="galaxy-star" cx="4.16" cy="-16.90" r="0.59" fill="#c9b8ff" style="--twinkle:4.52s;--delay:-1.54s;--low:0.27;--high:0.90"/>
+      <circle class="galaxy-star" cx="7.39" cy="-18.19" r="0.48" fill="#e6e9ff" style="--twinkle:2.66s;--delay:-0.44s;--low:0.40;--high:0.76"/>
+      <circle class="galaxy-star" cx="10.91" cy="-17.56" r="1.11" fill="#c9b8ff" style="--twinkle:3.02s;--delay:-4.58s;--low:0.43;--high:0.83"/>
+      <circle class="galaxy-star" cx="13.00" cy="-18.12" r="0.54" fill="#c9b8ff" style="--twinkle:2.59s;--delay:-4.34s;--low:0.37;--high:0.84"/>
+      <circle class="galaxy-star" cx="16.34" cy="-18.25" r="1.04" fill="#e6e9ff" style="--twinkle:3.08s;--delay:-4.20s;--low:0.35;--high:0.96"/>
+      <circle class="galaxy-star" cx="21.13" cy="-19.31" r="0.72" fill="#e6e9ff" style="--twinkle:5.44s;--delay:-1.96s;--low:0.26;--high:0.92"/>
+      <circle class="galaxy-star" cx="25.36" cy="-19.18" r="0.92" fill="#e6e9ff" style="--twinkle:5.75s;--delay:-0.68s;--low:0.36;--high:0.90"/>
+      <circle class="galaxy-star" cx="24.65" cy="-19.79" r="1.19" fill="#e6e9ff" style="--twinkle:4.10s;--delay:-3.73s;--low:0.35;--high:0.98"/>
+      <circle class="galaxy-star" cx="30.18" cy="-18.47" r="1.33" fill="#c9b8ff" style="--twinkle:5.87s;--delay:-4.91s;--low:0.28;--high:0.87"/>
+      <circle class="galaxy-star" cx="31.54" cy="-19.80" r="1.11" fill="#e6e9ff" style="--twinkle:2.71s;--delay:-5.26s;--low:0.39;--high:0.88"/>
+      <circle class="galaxy-star" cx="38.59" cy="-18.27" r="1.10" fill="#b9dfff" style="--twinkle:5.67s;--delay:-4.97s;--low:0.42;--high:0.82"/>
+      <circle class="galaxy-star" cx="41.01" cy="-18.61" r="1.04" fill="#e6e9ff" style="--twinkle:2.85s;--delay:-5.39s;--low:0.42;--high:0.82"/>
+      <circle class="galaxy-star" cx="47.34" cy="-17.26" r="0.78" fill="#c9b8ff" style="--twinkle:4.79s;--delay:-4.36s;--low:0.42;--high:0.81"/>
+      <circle class="galaxy-star" cx="48.01" cy="-16.93" r="0.65" fill="#e6e9ff" style="--twinkle:2.56s;--delay:-5.24s;--low:0.39;--high:0.87"/>
+      <circle class="galaxy-star" cx="51.45" cy="-17.39" r="1.15" fill="#e6e9ff" style="--twinkle:3.38s;--delay:-2.35s;--low:0.35;--high:0.95"/>
+      <circle class="galaxy-star" cx="57.44" cy="-14.28" r="1.35" fill="#ffffff" style="--twinkle:4.07s;--delay:-0.88s;--low:0.38;--high:0.83"/>
+      <circle class="galaxy-star" cx="56.25" cy="-15.91" r="1.27" fill="#e6e9ff" style="--twinkle:3.52s;--delay:-3.81s;--low:0.41;--high:0.97"/>
+      <circle class="galaxy-star" cx="63.02" cy="-13.92" r="0.92" fill="#e6e9ff" style="--twinkle:3.80s;--delay:-0.81s;--low:0.46;--high:0.82"/>
+      <circle class="galaxy-star" cx="64.91" cy="-14.28" r="0.66" fill="#c9b8ff" style="--twinkle:5.20s;--delay:-0.43s;--low:0.45;--high:0.82"/>
+      <circle class="galaxy-star" cx="72.15" cy="-10.10" r="1.16" fill="#c9b8ff" style="--twinkle:4.21s;--delay:-4.92s;--low:0.32;--high:0.79"/>
+      <circle class="galaxy-star" cx="72.68" cy="-8.61" r="1.02" fill="#c9b8ff" style="--twinkle:2.38s;--delay:-4.14s;--low:0.37;--high:0.87"/>
+      <circle class="galaxy-star" cx="76.65" cy="-6.27" r="0.78" fill="#b9dfff" style="--twinkle:5.51s;--delay:-0.22s;--low:0.44;--high:0.82"/>
+      <circle class="galaxy-star" cx="78.99" cy="-5.90" r="1.16" fill="#e6e9ff" style="--twinkle:3.04s;--delay:-1.78s;--low:0.34;--high:0.84"/>
+      <circle class="galaxy-star" cx="83.30" cy="-3.75" r="0.80" fill="#e6e9ff" style="--twinkle:2.84s;--delay:-5.02s;--low:0.34;--high:0.83"/>
+      <circle class="galaxy-star" cx="82.97" cy="-5.72" r="1.33" fill="#e6e9ff" style="--twinkle:5.09s;--delay:-4.71s;--low:0.46;--high:1.00"/>
+      <circle class="galaxy-star" cx="84.64" cy="-3.23" r="0.87" fill="#e6e9ff" style="--twinkle:3.62s;--delay:-1.49s;--low:0.35;--high:0.80"/>
+      <circle class="galaxy-star" cx="87.69" cy="-1.82" r="0.93" fill="#b9dfff" style="--twinkle:3.58s;--delay:-1.98s;--low:0.40;--high:0.90"/>
+      <circle class="galaxy-star" cx="89.82" cy="0.94" r="0.66" fill="#c9b8ff" style="--twinkle:5.48s;--delay:-2.30s;--low:0.35;--high:0.98"/>
+      <circle class="galaxy-star" cx="89.58" cy="-0.56" r="0.45" fill="#e6e9ff" style="--twinkle:4.05s;--delay:-3.82s;--low:0.38;--high:0.93"/>
+      <circle class="galaxy-star" cx="90.60" cy="2.48" r="1.21" fill="#c9b8ff" style="--twinkle:4.46s;--delay:-1.75s;--low:0.42;--high:0.79"/>
+      <circle class="galaxy-star" cx="89.23" cy="9.88" r="0.67" fill="#b9dfff" style="--twinkle:5.40s;--delay:-5.26s;--low:0.36;--high:0.97"/>
+      <circle class="galaxy-star" cx="93.14" cy="8.14" r="0.69" fill="#b9dfff" style="--twinkle:5.80s;--delay:-2.73s;--low:0.27;--high:0.84"/>
+      <circle class="galaxy-star" cx="91.93" cy="12.12" r="0.78" fill="#b9dfff" style="--twinkle:4.66s;--delay:-3.84s;--low:0.27;--high:0.93"/>
+      <circle class="galaxy-star" cx="93.26" cy="9.86" r="0.94" fill="#c9b8ff" style="--twinkle:2.22s;--delay:-2.50s;--low:0.43;--high:0.94"/>
+      <circle class="galaxy-star" cx="90.04" cy="17.70" r="0.81" fill="#b9dfff" style="--twinkle:5.79s;--delay:-0.78s;--low:0.45;--high:0.85"/>
+      <circle class="galaxy-star" cx="89.08" cy="18.05" r="0.66" fill="#e6e9ff" style="--twinkle:5.03s;--delay:-0.80s;--low:0.42;--high:0.76"/>
+      <circle class="galaxy-star" cx="90.32" cy="19.31" r="1.02" fill="#e6e9ff" style="--twinkle:5.49s;--delay:-3.73s;--low:0.43;--high:0.98"/>
+      <circle class="galaxy-star" cx="84.06" cy="23.31" r="0.49" fill="#e6e9ff" style="--twinkle:5.30s;--delay:-1.41s;--low:0.29;--high:0.88"/>
+      <circle class="galaxy-star" cx="80.69" cy="25.23" r="0.63" fill="#e6e9ff" style="--twinkle:5.76s;--delay:-4.04s;--low:0.46;--high:0.79"/>
+      <circle class="galaxy-star" cx="82.34" cy="25.13" r="0.61" fill="#ffffff" style="--twinkle:5.61s;--delay:-4.40s;--low:0.36;--high:0.90"/>
+      <circle class="galaxy-star" cx="84.80" cy="25.50" r="1.10" fill="#c9b8ff" style="--twinkle:4.32s;--delay:-1.26s;--low:0.26;--high:0.99"/>
+      <circle class="galaxy-star" cx="74.78" cy="30.57" r="1.02" fill="#c9b8ff" style="--twinkle:3.41s;--delay:-0.73s;--low:0.41;--high:0.95"/>
+      <circle class="galaxy-star" cx="75.72" cy="31.81" r="1.33" fill="#b9dfff" style="--twinkle:2.21s;--delay:-4.95s;--low:0.42;--high:0.80"/>
+      <circle class="galaxy-star" cx="75.20" cy="32.66" r="0.94" fill="#b9dfff" style="--twinkle:4.62s;--delay:-2.86s;--low:0.37;--high:0.89"/>
+      <circle class="galaxy-star" cx="65.64" cy="35.38" r="1.02" fill="#c9b8ff" style="--twinkle:5.78s;--delay:-1.27s;--low:0.27;--high:0.80"/>
+      <circle class="galaxy-star" cx="63.67" cy="37.19" r="0.81" fill="#e6e9ff" style="--twinkle:4.10s;--delay:-3.79s;--low:0.29;--high:0.88"/>
+      <circle class="galaxy-star" cx="60.19" cy="38.93" r="0.83" fill="#ffffff" style="--twinkle:5.99s;--delay:-1.00s;--low:0.29;--high:0.79"/>
+      <circle class="galaxy-star" cx="46.06" cy="41.65" r="1.33" fill="#e6e9ff" style="--twinkle:5.73s;--delay:-1.15s;--low:0.30;--high:0.94"/>
+      <circle class="galaxy-star" cx="50.49" cy="41.48" r="0.71" fill="#ffffff" style="--twinkle:3.60s;--delay:-0.15s;--low:0.36;--high:0.85"/>
+      <circle class="galaxy-star" cx="40.81" cy="43.50" r="0.71" fill="#e6e9ff" style="--twinkle:5.93s;--delay:-5.00s;--low:0.31;--high:0.79"/>
+      <circle class="galaxy-star" cx="30.94" cy="46.13" r="0.46" fill="#e6e9ff" style="--twinkle:4.40s;--delay:-3.94s;--low:0.33;--high:0.80"/>
+      <circle class="galaxy-star" cx="31.95" cy="46.78" r="1.07" fill="#ffffff" style="--twinkle:4.96s;--delay:-2.86s;--low:0.45;--high:1.00"/>
+      <circle class="galaxy-star" cx="22.41" cy="47.90" r="1.11" fill="#e6e9ff" style="--twinkle:2.66s;--delay:-0.65s;--low:0.35;--high:0.94"/>
+      <circle class="galaxy-star" cx="14.78" cy="49.17" r="1.04" fill="#c9b8ff" style="--twinkle:4.54s;--delay:-2.42s;--low:0.32;--high:0.82"/>
+      <circle class="galaxy-star" cx="2.12" cy="50.27" r="0.60" fill="#c9b8ff" style="--twinkle:3.94s;--delay:-3.31s;--low:0.38;--high:0.95"/>
+      <circle class="galaxy-star" cx="8.66" cy="50.62" r="1.27" fill="#c9b8ff" style="--twinkle:5.07s;--delay:-1.80s;--low:0.27;--high:0.98"/>
+      <circle class="galaxy-star" cx="-1.31" cy="50.57" r="0.81" fill="#ffffff" style="--twinkle:2.43s;--delay:-2.29s;--low:0.31;--high:0.81"/>
+      <circle class="galaxy-star" cx="-8.38" cy="51.16" r="0.82" fill="#e6e9ff" style="--twinkle:3.45s;--delay:-2.64s;--low:0.40;--high:0.95"/>
+      <circle class="galaxy-star" cx="-17.11" cy="52.16" r="1.31" fill="#ffffff" style="--twinkle:5.18s;--delay:-3.23s;--low:0.27;--high:0.94"/>
+      <circle class="galaxy-star" cx="-32.55" cy="51.23" r="1.06" fill="#b9dfff" style="--twinkle:4.27s;--delay:-5.02s;--low:0.27;--high:0.91"/>
+      <circle class="galaxy-star" cx="-31.14" cy="52.73" r="1.22" fill="#c9b8ff" style="--twinkle:5.12s;--delay:-2.41s;--low:0.29;--high:0.99"/>
+      <circle class="galaxy-star" cx="-46.31" cy="51.00" r="0.63" fill="#c9b8ff" style="--twinkle:2.31s;--delay:-0.24s;--low:0.24;--high:0.81"/>
+      <circle class="galaxy-star" cx="-46.32" cy="51.22" r="1.14" fill="#c9b8ff" style="--twinkle:5.83s;--delay:-3.10s;--low:0.39;--high:0.93"/>
+      <circle class="galaxy-star" cx="-54.50" cy="50.51" r="0.68" fill="#e6e9ff" style="--twinkle:4.79s;--delay:-1.40s;--low:0.40;--high:0.83"/>
+      <circle class="galaxy-star" cx="-68.40" cy="48.54" r="1.09" fill="#c9b8ff" style="--twinkle:2.47s;--delay:-5.30s;--low:0.45;--high:0.89"/>
+      <circle class="galaxy-star" cx="-76.70" cy="48.53" r="0.95" fill="#ffffff" style="--twinkle:4.71s;--delay:-3.41s;--low:0.34;--high:0.88"/>
+      <circle class="galaxy-star" cx="-82.69" cy="46.93" r="0.58" fill="#ffffff" style="--twinkle:3.48s;--delay:-3.09s;--low:0.28;--high:0.80"/>
+      <circle class="galaxy-star" cx="-89.42" cy="46.80" r="1.22" fill="#c9b8ff" style="--twinkle:3.82s;--delay:-0.34s;--low:0.45;--high:0.86"/>
+      <circle class="galaxy-star" cx="-99.44" cy="43.93" r="1.15" fill="#c9b8ff" style="--twinkle:2.53s;--delay:-0.12s;--low:0.26;--high:0.94"/>
+      <circle class="galaxy-star" cx="-112.56" cy="40.92" r="0.64" fill="#c9b8ff" style="--twinkle:4.96s;--delay:-2.73s;--low:0.27;--high:0.95"/>
+      <circle class="galaxy-star" cx="-116.43" cy="40.26" r="0.88" fill="#ffffff" style="--twinkle:4.73s;--delay:-1.01s;--low:0.39;--high:0.85"/>
+      <circle class="galaxy-star" cx="-122.95" cy="37.38" r="0.56" fill="#ffffff" style="--twinkle:3.05s;--delay:-2.39s;--low:0.34;--high:0.83"/>
+      <circle class="galaxy-star" cx="-130.82" cy="34.40" r="1.15" fill="#c9b8ff" style="--twinkle:2.95s;--delay:-1.54s;--low:0.45;--high:0.99"/>
+      <circle class="galaxy-star" cx="-132.65" cy="34.22" r="0.66" fill="#ffffff" style="--twinkle:5.51s;--delay:-1.29s;--low:0.41;--high:0.81"/>
+      <circle class="galaxy-star" cx="-131.46" cy="35.80" r="0.60" fill="#ffffff" style="--twinkle:2.87s;--delay:-3.83s;--low:0.25;--high:0.91"/>
+      <circle class="galaxy-star" cx="-142.97" cy="30.88" r="0.61" fill="#ffffff" style="--twinkle:5.08s;--delay:-1.71s;--low:0.42;--high:0.85"/>
+      <circle class="galaxy-star" cx="-147.49" cy="27.65" r="1.27" fill="#b9dfff" style="--twinkle:4.32s;--delay:-0.78s;--low:0.36;--high:0.83"/>
+      <circle class="galaxy-star" cx="-155.74" cy="23.25" r="0.83" fill="#c9b8ff" style="--twinkle:3.48s;--delay:-0.58s;--low:0.32;--high:0.92"/>
+      <circle class="galaxy-star" cx="-153.95" cy="25.88" r="0.59" fill="#c9b8ff" style="--twinkle:4.80s;--delay:-1.29s;--low:0.28;--high:0.93"/>
+      <circle class="galaxy-star" cx="-164.39" cy="15.17" r="0.98" fill="#e6e9ff" style="--twinkle:4.15s;--delay:-0.36s;--low:0.44;--high:0.85"/>
+      <circle class="galaxy-star" cx="-168.81" cy="10.11" r="0.88" fill="#c9b8ff" style="--twinkle:2.47s;--delay:-0.83s;--low:0.37;--high:0.85"/>
+      <circle class="galaxy-star" cx="-175.34" cy="3.91" r="1.34" fill="#e6e9ff" style="--twinkle:3.63s;--delay:-2.56s;--low:0.46;--high:0.90"/>
+      <circle class="galaxy-star" cx="-171.84" cy="12.10" r="0.61" fill="#c9b8ff" style="--twinkle:2.76s;--delay:-4.42s;--low:0.33;--high:0.95"/>
+      <circle class="galaxy-star" cx="-176.68" cy="9.89" r="1.17" fill="#e6e9ff" style="--twinkle:2.44s;--delay:-5.08s;--low:0.44;--high:0.91"/>
+      <circle class="galaxy-star" cx="-176.66" cy="-7.38" r="1.37" fill="#e6e9ff" style="--twinkle:5.76s;--delay:-2.96s;--low:0.27;--high:0.81"/>
+      <circle class="galaxy-star" cx="-177.65" cy="-6.71" r="1.26" fill="#c9b8ff" style="--twinkle:5.85s;--delay:-2.00s;--low:0.32;--high:0.94"/>
+      <circle class="galaxy-star" cx="-176.70" cy="-14.23" r="0.78" fill="#ffffff" style="--twinkle:4.10s;--delay:-0.33s;--low:0.45;--high:0.95"/>
+      <circle class="galaxy-star" cx="-180.56" cy="-9.29" r="0.55" fill="#c9b8ff" style="--twinkle:4.19s;--delay:-0.37s;--low:0.32;--high:0.80"/>
+      <circle class="galaxy-star" cx="114.37" cy="-29.91" r="0.94" fill="#b9e8ff" style="--twinkle:5.94s;--delay:-1.04s;--low:0.45;--high:0.82"/>
+      <circle class="galaxy-star" cx="55.81" cy="42.31" r="0.46" fill="#c9b8ff" style="--twinkle:4.12s;--delay:-1.91s;--low:0.43;--high:0.76"/>
+      <circle class="galaxy-star" cx="-85.72" cy="-38.10" r="0.43" fill="#b9e8ff" style="--twinkle:3.03s;--delay:-4.37s;--low:0.40;--high:0.77"/>
+      <circle class="galaxy-star" cx="-42.17" cy="32.63" r="0.43" fill="#e6e9ff" style="--twinkle:5.42s;--delay:-3.56s;--low:0.43;--high:0.90"/>
+      <circle class="galaxy-star" cx="-1.65" cy="-22.22" r="0.69" fill="#c9b8ff" style="--twinkle:2.74s;--delay:-0.01s;--low:0.42;--high:0.94"/>
+      <circle class="galaxy-star" cx="122.62" cy="-17.91" r="1.19" fill="#e6e9ff" style="--twinkle:4.03s;--delay:-3.54s;--low:0.31;--high:0.98"/>
+      <circle class="galaxy-star" cx="13.65" cy="33.79" r="0.85" fill="#e6e9ff" style="--twinkle:5.95s;--delay:-2.37s;--low:0.35;--high:0.83"/>
+      <circle class="galaxy-star" cx="-25.45" cy="17.35" r="0.42" fill="#b9e8ff" style="--twinkle:2.33s;--delay:-2.42s;--low:0.38;--high:0.79"/>
+      <circle class="galaxy-star" cx="-105.36" cy="-34.17" r="0.80" fill="#c9b8ff" style="--twinkle:5.54s;--delay:-4.66s;--low:0.30;--high:0.88"/>
+      <circle class="galaxy-star" cx="-89.43" cy="19.15" r="0.71" fill="#e6e9ff" style="--twinkle:3.92s;--delay:-2.37s;--low:0.29;--high:0.83"/>
+      <circle class="galaxy-star" cx="-44.84" cy="-22.37" r="0.89" fill="#c9b8ff" style="--twinkle:4.62s;--delay:-4.80s;--low:0.44;--high:0.96"/>
+      <circle class="galaxy-star" cx="-5.03" cy="45.22" r="0.96" fill="#b9e8ff" style="--twinkle:5.08s;--delay:-0.68s;--low:0.40;--high:0.88"/>
+      <circle class="galaxy-star" cx="-104.92" cy="11.18" r="0.78" fill="#e6e9ff" style="--twinkle:3.17s;--delay:-5.11s;--low:0.36;--high:0.78"/>
+      <circle class="galaxy-star" cx="52.93" cy="-49.78" r="1.13" fill="#c9b8ff" style="--twinkle:4.61s;--delay:-1.98s;--low:0.29;--high:0.97"/>
+      <circle class="galaxy-star" cx="-26.50" cy="43.63" r="0.68" fill="#c9b8ff" style="--twinkle:5.55s;--delay:-4.44s;--low:0.37;--high:0.88"/>
+      <circle class="galaxy-star" cx="-108.58" cy="-6.81" r="1.05" fill="#b9e8ff" style="--twinkle:2.46s;--delay:-0.48s;--low:0.41;--high:0.90"/>
+      <circle class="galaxy-star" cx="100.83" cy="-43.36" r="0.39" fill="#b9e8ff" style="--twinkle:2.79s;--delay:-1.54s;--low:0.29;--high:0.78"/>
+      <circle class="galaxy-star" cx="-3.20" cy="-5.17" r="0.45" fill="#e6e9ff" style="--twinkle:5.29s;--delay:-4.73s;--low:0.45;--high:0.98"/>
+      <circle class="galaxy-star" cx="9.67" cy="-9.79" r="0.75" fill="#e6e9ff" style="--twinkle:3.51s;--delay:-2.14s;--low:0.40;--high:0.90"/>
+      <circle class="galaxy-star" cx="-88.30" cy="-15.56" r="0.42" fill="#c9b8ff" style="--twinkle:4.47s;--delay:-3.28s;--low:0.34;--high:0.84"/>
+      <circle class="galaxy-star" cx="-63.89" cy="-3.08" r="1.03" fill="#b9e8ff" style="--twinkle:3.52s;--delay:-1.13s;--low:0.39;--high:0.91"/>
+      <circle class="galaxy-star" cx="-72.86" cy="40.36" r="0.46" fill="#b9e8ff" style="--twinkle:2.69s;--delay:-1.21s;--low:0.44;--high:0.97"/>
+      <circle class="galaxy-star" cx="-12.70" cy="56.00" r="0.79" fill="#e6e9ff" style="--twinkle:3.68s;--delay:-1.52s;--low:0.39;--high:0.88"/>
+      <circle class="galaxy-star" cx="119.89" cy="31.96" r="1.05" fill="#b9e8ff" style="--twinkle:4.46s;--delay:-0.99s;--low:0.24;--high:0.91"/>
+      <circle class="galaxy-star" cx="16.59" cy="-25.59" r="1.17" fill="#c9b8ff" style="--twinkle:5.68s;--delay:-2.66s;--low:0.35;--high:0.93"/>
+      <circle class="galaxy-star" cx="-12.97" cy="39.80" r="0.52" fill="#c9b8ff" style="--twinkle:3.74s;--delay:-3.11s;--low:0.42;--high:0.84"/>
+      <circle class="galaxy-star" cx="-37.27" cy="1.22" r="0.62" fill="#b9e8ff" style="--twinkle:3.64s;--delay:-1.19s;--low:0.30;--high:0.92"/>
+      <circle class="galaxy-star" cx="-64.93" cy="-7.59" r="0.74" fill="#c9b8ff" style="--twinkle:5.34s;--delay:-3.01s;--low:0.40;--high:0.95"/>
+      <circle class="galaxy-star" cx="68.05" cy="-2.16" r="0.99" fill="#b9e8ff" style="--twinkle:5.36s;--delay:-3.32s;--low:0.31;--high:0.81"/>
+      <circle class="galaxy-star" cx="-28.99" cy="-19.31" r="0.56" fill="#e6e9ff" style="--twinkle:2.54s;--delay:-1.85s;--low:0.43;--high:0.96"/>
+      <circle class="galaxy-star" cx="-60.41" cy="8.42" r="0.90" fill="#c9b8ff" style="--twinkle:4.19s;--delay:-4.52s;--low:0.38;--high:0.96"/>
+      <circle class="galaxy-star" cx="-96.38" cy="-10.89" r="1.15" fill="#c9b8ff" style="--twinkle:4.41s;--delay:-2.49s;--low:0.35;--high:0.89"/>
+      <circle class="galaxy-star" cx="59.16" cy="46.80" r="0.38" fill="#c9b8ff" style="--twinkle:4.17s;--delay:-5.43s;--low:0.24;--high:0.79"/>
+      <circle class="galaxy-star" cx="96.00" cy="-5.92" r="0.53" fill="#e6e9ff" style="--twinkle:4.78s;--delay:-0.31s;--low:0.34;--high:0.88"/>
+      <circle class="galaxy-star" cx="-67.39" cy="5.61" r="0.63" fill="#b9e8ff" style="--twinkle:5.20s;--delay:-2.03s;--low:0.30;--high:0.81"/>
+      <circle class="galaxy-star" cx="15.09" cy="-36.37" r="0.40" fill="#b9e8ff" style="--twinkle:2.85s;--delay:-4.36s;--low:0.39;--high:0.91"/>
+      <circle class="galaxy-star" cx="4.72" cy="22.35" r="0.61" fill="#e6e9ff" style="--twinkle:4.00s;--delay:-3.40s;--low:0.44;--high:0.89"/>
+      <circle class="galaxy-star" cx="-38.02" cy="29.76" r="0.52" fill="#b9e8ff" style="--twinkle:5.63s;--delay:-0.50s;--low:0.27;--high:0.95"/>
+      <circle class="galaxy-star" cx="-62.68" cy="52.66" r="0.98" fill="#c9b8ff" style="--twinkle:2.74s;--delay:-0.04s;--low:0.36;--high:0.77"/>
+      <circle class="galaxy-star" cx="-24.73" cy="48.69" r="0.62" fill="#c9b8ff" style="--twinkle:4.13s;--delay:-3.09s;--low:0.42;--high:0.84"/>
+      <circle class="galaxy-star" cx="64.52" cy="42.76" r="0.71" fill="#c9b8ff" style="--twinkle:5.16s;--delay:-4.36s;--low:0.39;--high:0.76"/>
+      <circle class="galaxy-star" cx="-62.89" cy="-23.39" r="0.74" fill="#e6e9ff" style="--twinkle:4.42s;--delay:-0.95s;--low:0.43;--high:0.99"/>
+      <circle class="galaxy-star" cx="0.82" cy="-50.40" r="0.47" fill="#b9e8ff" style="--twinkle:3.76s;--delay:-4.96s;--low:0.25;--high:0.97"/>
+      <circle class="galaxy-star" cx="7.43" cy="-23.93" r="0.52" fill="#e6e9ff" style="--twinkle:2.76s;--delay:-5.15s;--low:0.43;--high:0.80"/>
+      <circle class="galaxy-star" cx="-61.65" cy="-14.92" r="0.85" fill="#c9b8ff" style="--twinkle:2.60s;--delay:-1.66s;--low:0.37;--high:0.86"/>
+      <circle class="galaxy-star" cx="157.53" cy="11.53" r="0.65" fill="#c9b8ff" style="--twinkle:2.30s;--delay:-3.91s;--low:0.32;--high:1.00"/>
+      <circle class="galaxy-star" cx="-7.95" cy="34.42" r="1.11" fill="#c9b8ff" style="--twinkle:4.50s;--delay:-3.50s;--low:0.27;--high:0.86"/>
+      <circle class="galaxy-star" cx="115.16" cy="15.44" r="0.80" fill="#c9b8ff" style="--twinkle:3.15s;--delay:-2.08s;--low:0.37;--high:0.84"/>
+      <circle class="galaxy-star" cx="-8.24" cy="10.00" r="0.53" fill="#e6e9ff" style="--twinkle:3.41s;--delay:-3.84s;--low:0.43;--high:0.85"/>
+      <circle class="galaxy-star" cx="128.40" cy="11.24" r="0.40" fill="#b9e8ff" style="--twinkle:5.08s;--delay:-0.54s;--low:0.29;--high:0.91"/>
+      <circle class="galaxy-star" cx="19.84" cy="-25.24" r="0.62" fill="#c9b8ff" style="--twinkle:2.59s;--delay:-1.32s;--low:0.28;--high:0.84"/>
+      <circle class="galaxy-star" cx="-30.88" cy="28.16" r="1.03" fill="#c9b8ff" style="--twinkle:4.58s;--delay:-0.84s;--low:0.25;--high:0.96"/>
+      <circle class="galaxy-star" cx="-36.67" cy="1.67" r="1.00" fill="#b9e8ff" style="--twinkle:5.93s;--delay:-0.39s;--low:0.35;--high:0.95"/>
+      <circle class="galaxy-star" cx="-36.19" cy="-31.81" r="1.06" fill="#e6e9ff" style="--twinkle:5.26s;--delay:-1.32s;--low:0.37;--high:0.77"/>
+      <circle class="galaxy-star" cx="-37.27" cy="29.43" r="0.41" fill="#c9b8ff" style="--twinkle:3.62s;--delay:-0.09s;--low:0.45;--high:0.80"/>
+      <circle class="galaxy-star" cx="-34.85" cy="-37.45" r="1.19" fill="#c9b8ff" style="--twinkle:5.04s;--delay:-1.41s;--low:0.44;--high:0.88"/>
+      <circle class="galaxy-star" cx="95.74" cy="-1.32" r="0.76" fill="#c9b8ff" style="--twinkle:3.42s;--delay:-3.16s;--low:0.44;--high:0.88"/>
+      <circle class="galaxy-star" cx="-132.60" cy="10.04" r="0.40" fill="#c9b8ff" style="--twinkle:5.48s;--delay:-2.50s;--low:0.40;--high:0.86"/>
+      <circle class="galaxy-star" cx="-141.22" cy="0.38" r="0.76" fill="#c9b8ff" style="--twinkle:4.50s;--delay:-0.30s;--low:0.39;--high:0.96"/>
+      <circle class="galaxy-star" cx="-8.82" cy="58.76" r="1.06" fill="#b9e8ff" style="--twinkle:3.92s;--delay:-0.29s;--low:0.32;--high:0.98"/>
+      <circle class="galaxy-star" cx="30.32" cy="-45.65" r="0.90" fill="#b9e8ff" style="--twinkle:5.45s;--delay:-3.30s;--low:0.42;--high:0.77"/>
+      <circle class="galaxy-star" cx="-55.68" cy="-21.02" r="0.93" fill="#b9e8ff" style="--twinkle:5.44s;--delay:-2.14s;--low:0.40;--high:0.85"/>
+      <circle class="galaxy-star" cx="-22.83" cy="13.34" r="0.70" fill="#c9b8ff" style="--twinkle:3.64s;--delay:-1.93s;--low:0.38;--high:0.97"/>
+      <circle class="galaxy-star" cx="-35.68" cy="10.69" r="0.65" fill="#c9b8ff" style="--twinkle:3.98s;--delay:-0.69s;--low:0.45;--high:0.83"/>
+      <circle class="galaxy-star" cx="-37.89" cy="5.41" r="0.70" fill="#b9e8ff" style="--twinkle:2.54s;--delay:-2.61s;--low:0.25;--high:0.92"/>
+      <circle class="galaxy-star" cx="135.28" cy="15.69" r="0.39" fill="#e6e9ff" style="--twinkle:5.25s;--delay:-0.82s;--low:0.45;--high:0.88"/>
+      <circle class="galaxy-star" cx="-125.60" cy="-25.32" r="0.84" fill="#c9b8ff" style="--twinkle:3.55s;--delay:-1.48s;--low:0.35;--high:0.94"/>
+      <circle class="galaxy-star" cx="-119.97" cy="39.41" r="0.81" fill="#e6e9ff" style="--twinkle:4.21s;--delay:-4.19s;--low:0.25;--high:0.87"/>
+      <circle class="galaxy-star" cx="-42.09" cy="52.99" r="0.74" fill="#c9b8ff" style="--twinkle:4.76s;--delay:-1.50s;--low:0.45;--high:0.92"/>
+      <circle class="galaxy-star" cx="34.60" cy="-34.70" r="0.98" fill="#b9e8ff" style="--twinkle:4.80s;--delay:-1.58s;--low:0.41;--high:0.90"/>
+      <circle class="galaxy-star" cx="-16.56" cy="35.57" r="0.90" fill="#c9b8ff" style="--twinkle:4.41s;--delay:-2.11s;--low:0.45;--high:0.77"/>
+      <circle class="galaxy-star" cx="-3.51" cy="31.39" r="0.72" fill="#e6e9ff" style="--twinkle:4.69s;--delay:-0.03s;--low:0.30;--high:0.93"/>
+      <circle class="galaxy-star" cx="-129.34" cy="31.35" r="1.17" fill="#c9b8ff" style="--twinkle:4.45s;--delay:-3.39s;--low:0.26;--high:0.94"/>
+      <circle class="galaxy-star" cx="-14.39" cy="48.38" r="0.65" fill="#e6e9ff" style="--twinkle:2.85s;--delay:-3.65s;--low:0.28;--high:0.86"/>
+      <circle class="galaxy-star" cx="-50.09" cy="5.35" r="1.13" fill="#b9e8ff" style="--twinkle:2.23s;--delay:-3.24s;--low:0.28;--high:0.94"/>
+      <circle class="galaxy-star" cx="-127.19" cy="-11.56" r="1.00" fill="#c9b8ff" style="--twinkle:3.10s;--delay:-1.55s;--low:0.45;--high:0.84"/>
+      <circle class="galaxy-star" cx="154.57" cy="-10.82" r="0.56" fill="#e6e9ff" style="--twinkle:5.66s;--delay:-1.89s;--low:0.30;--high:0.87"/>
+      <circle class="galaxy-star" cx="-48.30" cy="39.29" r="0.85" fill="#e6e9ff" style="--twinkle:5.59s;--delay:-3.27s;--low:0.26;--high:0.81"/>
+      <circle class="galaxy-star" cx="-19.27" cy="9.03" r="1.12" fill="#c9b8ff" style="--twinkle:2.39s;--delay:-4.52s;--low:0.40;--high:0.98"/>
+      <circle class="galaxy-star" cx="-64.96" cy="25.47" r="1.17" fill="#b9e8ff" style="--twinkle:2.69s;--delay:-0.92s;--low:0.25;--high:0.94"/>
+      <circle class="galaxy-star" cx="115.41" cy="14.73" r="1.03" fill="#b9e8ff" style="--twinkle:3.63s;--delay:-3.73s;--low:0.37;--high:0.83"/>
+      <circle class="galaxy-star" cx="75.05" cy="-37.62" r="0.70" fill="#c9b8ff" style="--twinkle:3.70s;--delay:-0.12s;--low:0.35;--high:0.82"/>
+      <circle class="galaxy-star" cx="7.53" cy="-45.14" r="0.97" fill="#e6e9ff" style="--twinkle:2.56s;--delay:-4.26s;--low:0.36;--high:0.79"/>
+      <circle class="galaxy-star" cx="87.51" cy="43.88" r="0.75" fill="#e6e9ff" style="--twinkle:5.63s;--delay:-2.48s;--low:0.29;--high:0.86"/>
+      <circle class="galaxy-star" cx="-79.58" cy="5.24" r="1.15" fill="#e6e9ff" style="--twinkle:2.21s;--delay:-5.32s;--low:0.38;--high:0.93"/>
+      <circle class="galaxy-star" cx="45.68" cy="-11.25" r="1.00" fill="#c9b8ff" style="--twinkle:3.56s;--delay:-1.76s;--low:0.39;--high:0.99"/>
+      <circle class="galaxy-star" cx="-23.30" cy="-29.79" r="0.84" fill="#c9b8ff" style="--twinkle:4.33s;--delay:-0.02s;--low:0.33;--high:0.97"/>
+      <circle class="galaxy-star" cx="30.13" cy="-1.25" r="0.90" fill="#e6e9ff" style="--twinkle:3.07s;--delay:-1.29s;--low:0.33;--high:0.95"/>
+      <circle class="galaxy-star" cx="84.69" cy="39.02" r="1.07" fill="#b9e8ff" style="--twinkle:3.71s;--delay:-4.79s;--low:0.33;--high:0.91"/>
+      <circle class="galaxy-star" cx="-113.77" cy="-17.09" r="0.83" fill="#e6e9ff" style="--twinkle:4.70s;--delay:-4.55s;--low:0.31;--high:0.79"/>
+      <circle class="galaxy-star" cx="-118.48" cy="7.43" r="1.13" fill="#c9b8ff" style="--twinkle:3.10s;--delay:-2.15s;--low:0.36;--high:0.80"/>
+      <circle class="galaxy-star" cx="60.87" cy="-4.93" r="0.76" fill="#e6e9ff" style="--twinkle:3.83s;--delay:-4.32s;--low:0.41;--high:0.84"/>
+      <circle class="galaxy-star" cx="77.48" cy="19.64" r="0.67" fill="#e6e9ff" style="--twinkle:5.21s;--delay:-3.79s;--low:0.33;--high:0.78"/>
+      <circle class="galaxy-star" cx="-121.74" cy="-21.06" r="1.11" fill="#e6e9ff" style="--twinkle:3.72s;--delay:-4.49s;--low:0.40;--high:0.87"/>
+      <circle class="galaxy-star" cx="19.38" cy="-17.10" r="0.82" fill="#b9e8ff" style="--twinkle:5.91s;--delay:-1.50s;--low:0.37;--high:0.88"/>
+      <circle class="galaxy-star" cx="80.24" cy="43.38" r="0.40" fill="#b9e8ff" style="--twinkle:3.97s;--delay:-2.05s;--low:0.38;--high:1.00"/>
+      <circle class="galaxy-star" cx="-26.05" cy="-22.48" r="0.44" fill="#c9b8ff" style="--twinkle:5.85s;--delay:-4.65s;--low:0.44;--high:0.80"/>
+      <circle class="galaxy-star" cx="9.34" cy="-15.03" r="0.43" fill="#c9b8ff" style="--twinkle:3.54s;--delay:-0.93s;--low:0.43;--high:0.94"/>
+      <circle class="galaxy-star" cx="118.47" cy="-39.79" r="0.89" fill="#c9b8ff" style="--twinkle:5.45s;--delay:-4.81s;--low:0.40;--high:0.83"/>
+      <circle class="galaxy-star" cx="-23.38" cy="41.84" r="0.51" fill="#b9e8ff" style="--twinkle:3.49s;--delay:-3.04s;--low:0.39;--high:0.83"/>
+      <circle class="galaxy-star" cx="115.38" cy="19.88" r="0.76" fill="#b9e8ff" style="--twinkle:4.82s;--delay:-2.79s;--low:0.43;--high:0.89"/>
+      <circle class="galaxy-star" cx="-30.68" cy="35.82" r="0.38" fill="#c9b8ff" style="--twinkle:4.21s;--delay:-3.12s;--low:0.36;--high:0.89"/>
+      <circle class="galaxy-star" cx="-49.12" cy="20.95" r="1.10" fill="#b9e8ff" style="--twinkle:3.32s;--delay:-1.90s;--low:0.28;--high:0.82"/>
+      <circle class="galaxy-star" cx="81.54" cy="26.22" r="1.10" fill="#b9e8ff" style="--twinkle:5.64s;--delay:-5.22s;--low:0.34;--high:1.00"/>
+      <circle class="galaxy-star" cx="81.26" cy="44.84" r="0.56" fill="#c9b8ff" style="--twinkle:4.64s;--delay:-2.85s;--low:0.42;--high:0.84"/>
+      <circle class="galaxy-star" cx="-21.35" cy="0.46" r="1.60" fill="#dce4ff" style="--twinkle:2.84s;--delay:-1.64s;--low:0.39;--high:0.79"/>
+      <circle class="galaxy-star" cx="-16.83" cy="7.95" r="1.43" fill="#dce4ff" style="--twinkle:3.25s;--delay:-0.11s;--low:0.44;--high:0.97"/>
+      <circle class="galaxy-star" cx="8.26" cy="-8.07" r="0.56" fill="#dce4ff" style="--twinkle:5.23s;--delay:-1.90s;--low:0.38;--high:0.89"/>
+      <circle class="galaxy-star" cx="-16.47" cy="-6.13" r="0.61" fill="#dce4ff" style="--twinkle:3.30s;--delay:-3.88s;--low:0.37;--high:0.89"/>
+      <circle class="galaxy-star" cx="-22.84" cy="3.70" r="0.63" fill="#dce4ff" style="--twinkle:3.11s;--delay:-5.34s;--low:0.38;--high:0.85"/>
+      <circle class="galaxy-star" cx="2.03" cy="-12.24" r="0.61" fill="#dce4ff" style="--twinkle:5.35s;--delay:-2.33s;--low:0.34;--high:0.97"/>
+      <circle class="galaxy-star" cx="12.59" cy="-5.98" r="1.45" fill="#ffffff" style="--twinkle:3.24s;--delay:-0.29s;--low:0.32;--high:0.87"/>
+      <circle class="galaxy-star" cx="7.60" cy="-10.34" r="1.61" fill="#dce4ff" style="--twinkle:4.88s;--delay:-0.88s;--low:0.30;--high:0.78"/>
+      <circle class="galaxy-star" cx="11.36" cy="-3.84" r="0.97" fill="#dce4ff" style="--twinkle:4.59s;--delay:-1.50s;--low:0.32;--high:0.77"/>
+      <circle class="galaxy-star" cx="-15.47" cy="-3.97" r="1.42" fill="#dce4ff" style="--twinkle:5.81s;--delay:-2.02s;--low:0.32;--high:0.92"/>
+      <circle class="galaxy-star" cx="14.07" cy="1.81" r="0.61" fill="#ffffff" style="--twinkle:4.27s;--delay:-2.32s;--low:0.30;--high:0.93"/>
+      <circle class="galaxy-star" cx="-3.84" cy="15.97" r="0.71" fill="#dce4ff" style="--twinkle:3.71s;--delay:-1.44s;--low:0.38;--high:0.87"/>
+      <circle class="galaxy-star" cx="22.52" cy="0.17" r="0.76" fill="#ffffff" style="--twinkle:3.44s;--delay:-3.99s;--low:0.38;--high:0.78"/>
+      <circle class="galaxy-star" cx="-16.50" cy="7.53" r="0.64" fill="#dce4ff" style="--twinkle:3.06s;--delay:-0.80s;--low:0.33;--high:0.82"/>
+      <circle class="galaxy-star" cx="-22.33" cy="-1.97" r="0.59" fill="#dce4ff" style="--twinkle:5.68s;--delay:-0.78s;--low:0.29;--high:0.97"/>
+      <circle class="galaxy-star" cx="20.40" cy="1.52" r="1.56" fill="#dce4ff" style="--twinkle:4.20s;--delay:-3.94s;--low:0.43;--high:0.92"/>
+      <circle class="galaxy-star" cx="-6.98" cy="-10.80" r="1.06" fill="#ffffff" style="--twinkle:3.93s;--delay:-3.76s;--low:0.45;--high:0.86"/>
+      <circle class="galaxy-star" cx="-8.32" cy="6.24" r="0.67" fill="#dce4ff" style="--twinkle:5.54s;--delay:-2.09s;--low:0.38;--high:0.77"/>
+      <circle class="galaxy-star" cx="-9.66" cy="-3.70" r="1.48" fill="#dce4ff" style="--twinkle:5.39s;--delay:-4.00s;--low:0.44;--high:0.92"/>
+      <circle class="galaxy-star" cx="-23.18" cy="-2.78" r="1.52" fill="#dce4ff" style="--twinkle:5.58s;--delay:-3.09s;--low:0.31;--high:0.79"/>
+      <circle class="galaxy-star" cx="8.80" cy="-7.78" r="1.51" fill="#dce4ff" style="--twinkle:3.29s;--delay:-1.79s;--low:0.37;--high:0.97"/>
+      <circle class="galaxy-star" cx="11.00" cy="-8.80" r="0.87" fill="#ffffff" style="--twinkle:5.14s;--delay:-0.12s;--low:0.30;--high:0.99"/>
+      <circle class="galaxy-star" cx="-2.39" cy="6.71" r="0.89" fill="#dce4ff" style="--twinkle:5.63s;--delay:-2.87s;--low:0.40;--high:0.89"/>
+      <circle class="galaxy-star" cx="-7.94" cy="-11.98" r="1.42" fill="#dce4ff" style="--twinkle:5.69s;--delay:-0.89s;--low:0.41;--high:0.93"/>
+      <circle class="galaxy-star" cx="-5.69" cy="8.95" r="1.46" fill="#ffffff" style="--twinkle:3.08s;--delay:-3.63s;--low:0.37;--high:0.81"/>
+      <circle class="galaxy-star" cx="-4.52" cy="-13.37" r="0.83" fill="#ffffff" style="--twinkle:3.81s;--delay:-1.91s;--low:0.45;--high:0.84"/>
+      <circle class="galaxy-star" cx="-5.87" cy="-4.72" r="1.50" fill="#ffffff" style="--twinkle:5.37s;--delay:-3.85s;--low:0.43;--high:0.79"/>
+      <circle class="galaxy-star" cx="-1.57" cy="-14.72" r="1.23" fill="#ffffff" style="--twinkle:4.83s;--delay:-1.14s;--low:0.25;--high:0.92"/>
+      <circle class="galaxy-star" cx="-2.49" cy="-16.04" r="0.99" fill="#ffffff" style="--twinkle:5.38s;--delay:-2.89s;--low:0.42;--high:0.81"/>
+      <circle class="galaxy-star" cx="6.63" cy="4.27" r="1.45" fill="#dce4ff" style="--twinkle:5.89s;--delay:-5.29s;--low:0.33;--high:1.00"/>
+      <circle class="galaxy-star" cx="-7.69" cy="0.79" r="1.35" fill="#dce4ff" style="--twinkle:4.12s;--delay:-1.44s;--low:0.30;--high:0.96"/>
+      <circle class="galaxy-star" cx="-11.07" cy="10.17" r="1.14" fill="#ffffff" style="--twinkle:5.73s;--delay:-3.95s;--low:0.33;--high:0.97"/>
+      <circle class="galaxy-star" cx="-12.29" cy="-14.81" r="0.96" fill="#dce4ff" style="--twinkle:5.22s;--delay:-3.22s;--low:0.41;--high:0.91"/>
+      <circle class="galaxy-star" cx="-7.08" cy="-10.43" r="0.59" fill="#ffffff" style="--twinkle:2.99s;--delay:-4.40s;--low:0.40;--high:0.80"/>
+      <circle class="galaxy-star" cx="-16.61" cy="-6.59" r="1.40" fill="#ffffff" style="--twinkle:5.72s;--delay:-0.20s;--low:0.38;--high:0.80"/>
+      <circle class="galaxy-star" cx="-12.35" cy="-4.68" r="1.56" fill="#ffffff" style="--twinkle:5.96s;--delay:-0.25s;--low:0.31;--high:0.89"/>
+      <circle class="galaxy-star" cx="-11.72" cy="-3.88" r="0.81" fill="#ffffff" style="--twinkle:5.76s;--delay:-1.82s;--low:0.43;--high:0.77"/>
+      <circle class="galaxy-star" cx="-6.39" cy="4.00" r="0.66" fill="#ffffff" style="--twinkle:4.33s;--delay:-0.69s;--low:0.31;--high:0.89"/>
+      <circle class="galaxy-star" cx="-18.33" cy="-8.50" r="1.21" fill="#dce4ff" style="--twinkle:3.14s;--delay:-3.73s;--low:0.34;--high:0.86"/>
+      <circle class="galaxy-star" cx="7.90" cy="-9.43" r="0.96" fill="#dce4ff" style="--twinkle:5.51s;--delay:-4.74s;--low:0.34;--high:0.84"/>
+      <circle class="galaxy-star" cx="5.71" cy="-16.05" r="0.76" fill="#dce4ff" style="--twinkle:3.08s;--delay:-0.47s;--low:0.28;--high:0.78"/>
+      <circle class="galaxy-star" cx="-15.38" cy="-10.57" r="1.05" fill="#ffffff" style="--twinkle:2.57s;--delay:-2.91s;--low:0.41;--high:0.84"/>
     </g>
   </defs>
 
