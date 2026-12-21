@@ -16,7 +16,6 @@ body{margin:0;height:100%;background:var(--page);color:var(--ink);font:14px/1.45
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--page);z-index:10}
 #app{display:flex;height:100%}
 #stage{position:relative;flex:1;min-width:0;background:var(--sky)}
-#spaceBackground{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;z-index:0;pointer-events:none;display:block}
 canvas{position:relative;z-index:1;display:block;width:100%;height:100%;touch-action:none;cursor:none}
 canvas.grabbing,canvas.place{cursor:none}
 #handCursor{position:absolute;left:0;top:0;width:15px;height:17px;z-index:5;pointer-events:none;opacity:0;transform:translate(0,0) scale(.92);transform-origin:top left;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7));transition:opacity .12s ease,transform .08s ease}
@@ -54,7 +53,7 @@ label{display:flex;align-items:center;gap:6px;color:var(--mute)}
 <div id="app">
 <!-- Exact supplied backdrop is loaded from assets/Gravity-Simulator-cosmic-background.webp. -->
 <div id="stage"><!-- SVG nebula backdrop: vector artwork, independent of the simulation canvas. -->
-<img id="spaceBackground" src="assets/deep-space-nebula.svg" alt="" aria-hidden="true"><canvas id="c" aria-label="Gravity simulation"></canvas><div id="handCursor" aria-hidden="true">
+<canvas id="c" aria-label="Gravity simulation"></canvas><div id="handCursor" aria-hidden="true">
 <svg class="hand-open" viewBox="0 0 48 48"><path d="M15 26V10a3 3 0 0 1 6 0v12V7a3 3 0 0 1 6 0v15V9a3 3 0 0 1 6 0v17l2-5a3 3 0 0 1 5 2l-4 14c-1.2 4.2-4.1 7-9 7h-5c-3.1 0-5.8-1.5-7.5-4.1L8 30a3 3 0 0 1 5-3l2 2z" fill="#f3f7ff" stroke="#1b2b4a" stroke-width="1.8" stroke-linejoin="round"/></svg>
 <svg class="hand-closed" viewBox="0 0 48 48"><path d="M10 23a3 3 0 0 1 4-2l3 2v-8a3 3 0 0 1 6 0v6-9a3 3 0 0 1 6 0v9-7a3 3 0 0 1 6 0v11l1-3a3 3 0 0 1 6 2l-3 10c-1.2 4.1-4.4 6.5-8.8 6.5h-7.5c-3.2 0-5.9-1.4-7.8-4l-6-8a3 3 0 0 1 2.1-5z" fill="#f3f7ff" stroke="#1b2b4a" stroke-width="1.8" stroke-linejoin="round"/></svg>
 </div><div id="hud"></div></div>
@@ -110,7 +109,7 @@ var G=1,DT=0.05,EPS2=4;
 var cv=document.getElementById("c"),ctx=cv.getContext("2d");
 var $=function(i){return document.getElementById(i)};
 var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0;
-var view={cx:0,cy:0,cz:0,s:1},camera={yaw:-25,pitch:60,roll:0},C={},drag=null,ptrs=new Map(),pinch=0,W=0,H=0,dpr=1,bodySizeScale=1;
+var view={cx:0,cy:0,cz:0,s:1},camera={yaw:-25,pitch:60,roll:0},C={},drag=null,ptrs=new Map(),pinch=0,W=0,H=0,dpr=1,bodySizeScale=1;var spaceCanvas=document.createElement("canvas"),spaceCtx=spaceCanvas.getContext("2d");
 
 /* ---------- presets ---------- */
 function mk(n,m,x,y,vx,vy,h){return{id:++uid,name:n,m:m,x:x,y:y,vx:vx,vy:vy,ax:0,ay:0,hue:h==null?Math.floor(Math.random()*360):h,tr:[]}}
@@ -192,6 +191,26 @@ function clearTrailHistory(){bodies.forEach(function(b){b.tr=[[b.x,b.y]]})}
 /* ---------- drawing ---------- */
 function colors(){var s=getComputedStyle(document.documentElement);C={sky:s.getPropertyValue("--sky").trim(),ink:s.getPropertyValue("--ink").trim(),mute:s.getPropertyValue("--mute").trim(),acc:s.getPropertyValue("--accent").trim(),star:s.getPropertyValue("--star").trim(),lit:s.getPropertyValue("--lit").trim(),line:s.getPropertyValue("--line").trim()}}
 function col(b,a){return b.m>=300?C.star:"hsla("+b.hue+",70%,"+C.lit+","+(a==null?1:a)+")"}
+function paintSpaceBackground(){
+if(!W||!H)return;spaceCanvas.width=Math.max(1,Math.round(W*dpr));spaceCanvas.height=Math.max(1,Math.round(H*dpr));spaceCtx.setTransform(dpr,0,0,dpr,0,0);
+var bg=spaceCtx.createLinearGradient(0,0,W,H);bg.addColorStop(0,"#050313");bg.addColorStop(.42,"#080b24");bg.addColorStop(.72,"#061322");bg.addColorStop(1,"#030b13");spaceCtx.fillStyle=bg;spaceCtx.fillRect(0,0,W,H);
+var m=Math.max(W,H);
+paintGlow(W*.17,H*.22,m*.60,m*.34,-.48,"112,48,210",.25);
+paintGlow(W*.72,H*.24,m*.55,m*.30,.62,"34,63,190",.23);
+paintGlow(W*.46,H*.82,m*.63,m*.31,-.23,"0,147,111",.20);
+paintGlow(W*.94,H*.72,m*.38,m*.24,-.8,"93,37,168",.16);
+paintGlow(W*.50,H*.42,m*.36,m*.16,.28,"20,115,157",.10);
+paintGlow(W*.06,H*.91,m*.42,m*.20,.15,"19,110,85",.13);
+paintGalaxy(W*.79,H*.29,Math.max(46,m*.105),Math.max(19,m*.032),-.42,"145,117,255",741);
+paintGalaxy(W*.24,H*.70,Math.max(35,m*.073),Math.max(15,m*.025),.26,"62,189,173",193);
+paintGalaxy(W*.53,H*.12,Math.max(23,m*.045),Math.max(10,m*.016),-.15,"122,139,255",821);
+var rnd=seededRandom(20261221),count=Math.round(W*H/1150);
+for(var i=0;i<count;i++){var x=rnd()*W,y=rnd()*H,r=rnd()<.94?.35+rnd()*.72:.95+rnd()*1.15,c=rnd(),al=.22+rnd()*.68;
+spaceCtx.fillStyle=c<.30?"rgba(167,150,255,"+al+")":c<.58?"rgba(117,190,255,"+al+")":c<.78?"rgba(107,244,204,"+al+")":"rgba(236,238,255,"+al+")";
+spaceCtx.beginPath();spaceCtx.arc(x,y,r,0,Math.PI*2);spaceCtx.fill();
+if(r>1.45){spaceCtx.globalAlpha=.16;spaceCtx.strokeStyle=spaceCtx.fillStyle;spaceCtx.lineWidth=.7;spaceCtx.beginPath();spaceCtx.moveTo(x-r*3,y);spaceCtx.lineTo(x+r*3,y);spaceCtx.moveTo(x,y-r*3);spaceCtx.lineTo(x,y+r*3);spaceCtx.stroke();spaceCtx.globalAlpha=1}}
+var v=spaceCtx.createRadialGradient(W*.5,H*.48,Math.min(W,H)*.18,W*.5,H*.48,m*.72);v.addColorStop(0,"rgba(0,0,0,0)");v.addColorStop(1,"rgba(0,0,8,.50)");spaceCtx.fillStyle=v;spaceCtx.fillRect(0,0,W,H);
+}
 function seededRandom(seed){return function(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}}
 function paintGlow(x,y,rx,ry,angle,rgb,alpha){
 spaceCtx.save();spaceCtx.translate(x,y);spaceCtx.rotate(angle);spaceCtx.scale(1,ry/rx);
@@ -212,7 +231,7 @@ spaceCtx.fillStyle=core;spaceCtx.beginPath();spaceCtx.arc(0,0,rx*.25,0,Math.PI*2
 }
 
 function draw(){
-ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(spaceCanvas,0,0,W,H);
 if($("trails").checked){
 ctx.lineWidth=1.35;ctx.lineJoin="round";
 bodies.forEach(function(b){var n=b.tr.length;if(n<2)return;ctx.strokeStyle=col(b,.58);ctx.beginPath();
@@ -243,7 +262,7 @@ var f=$("follow").value;if(f==="com"){var c=com();view.cx=c.x;view.cy=c.y}else i
 draw();if(frame%3===0||!running)info();requestAnimationFrame(loop)}
 
 /* ---------- interaction ---------- */
-function resize(){var r=cv.getBoundingClientRect();dpr=window.devicePixelRatio||1;W=r.width;H=r.height;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
+function resize(){var r=cv.getBoundingClientRect();dpr=window.devicePixelRatio||1;W=r.width;H=r.height;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);paintSpaceBackground()}
 function pos(e){var r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]}
 var handTimer=null;
 function hideHand(){if(handTimer){clearTimeout(handTimer);handTimer=null}handEl.classList.remove("visible","closed")}
