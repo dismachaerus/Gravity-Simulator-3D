@@ -15,8 +15,8 @@ html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;height:100%;background:var(--page);color:var(--ink);font:14px/1.45 "Avenir Next","Segoe UI",system-ui,sans-serif}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--page);z-index:10}
 #app{display:flex;height:100%}
-#stage{position:relative;flex:1;min-width:0;background:var(--sky)}
-#spaceBackground{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;z-index:0;pointer-events:none;display:block}
+#stage{position:relative;flex:1;min-width:0;background:var(--sky);overflow:hidden}
+#spaceBackground{position:absolute;inset:-38%;width:176%;height:176%;object-fit:cover;object-position:center;transform-origin:center center;will-change:transform;transition:transform 55ms linear;z-index:0;pointer-events:none;display:block}
 canvas{position:relative;z-index:1;display:block;width:100%;height:100%;touch-action:none;cursor:none}
 canvas.grabbing,canvas.place{cursor:none}
 #handCursor{position:absolute;left:0;top:0;width:15px;height:17px;z-index:5;pointer-events:none;opacity:0;transform:translate(0,0) scale(.92);transform-origin:top left;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7));transition:opacity .12s ease,transform .08s ease}
@@ -124,7 +124,7 @@ var presets={
 };
 var pre=$("preset");Object.keys(presets).forEach(function(k){var o=document.createElement("option");o.textContent="Preset: "+k;o.value=k;pre.appendChild(o)});
 
-function load(k){bodies=presets[k]();t=0;sel=null;accOK=false;view.cx=0;view.cy=0;view.cz=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;recordTrailSamples();syncCameraUI();fit();info()}
+function load(k){bodies=presets[k]();t=0;sel=null;accOK=false;view.cx=0;view.cy=0;view.cz=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;recordTrailSamples();syncCameraUI();fit();captureBackgroundReference();info()}
 pre.onchange=function(){load(pre.value)};
 
 /* ---------- physics ---------- */
@@ -184,6 +184,33 @@ for(var i=0;i<2;i++){var p=project3(anchor[0],anchor[1],0);if(!p)break;panBy(px-
 function syncCameraUI(){
 $("camYaw").value=Math.round(camera.yaw);$("camPitch").value=Math.round(camera.pitch);$("camRoll").value=Math.round(camera.roll);
 $("yawVal").textContent=Math.round(camera.yaw)+"°";$("pitchVal").textContent=Math.round(camera.pitch)+"°";$("rollVal").textContent=Math.round(camera.roll)+"°";
+}
+/* The nebula is a distant sky, not a texture glued to the viewport.
+   Its parallax is deliberately restrained so camera motion feels natural
+   without exposing the edge of the oversized background image. */
+var bgElement=$("spaceBackground"),bgReference=null,bgLastTransform="";
+function captureBackgroundReference(){
+  bgReference={yaw:camera.yaw,pitch:camera.pitch,roll:camera.roll,
+    cx:view.cx,cy:view.cy,cz:view.cz,s:view.s};
+  bgLastTransform="";
+  if(bgElement)bgElement.style.transform="translate3d(0,0,0) rotate(0deg) scale(1)";
+}
+function updateBackgroundMotion(){
+  if(!bgElement||!bgReference||!W||!H)return;
+  var yawDelta=((camera.yaw-bgReference.yaw+540)%360)-180;
+  var pitchDelta=camera.pitch-bgReference.pitch;
+  var rollDelta=camera.roll-bgReference.roll;
+  var b=basis(),dx=view.cx-bgReference.cx,dy=view.cy-bgReference.cy,dz=view.cz-bgReference.cz;
+  var panRight=dx*b.right[0]+dy*b.right[1]+dz*b.right[2];
+  var panUp=dx*b.up[0]+dy*b.up[1]+dz*b.up[2];
+  var x=-(yawDelta/180)*W*.26-panRight*view.s*.18;
+  var y=(pitchDelta/90)*H*.22+panUp*view.s*.18;
+  x=clamp(x,-W*.22,W*.22);y=clamp(y,-H*.22,H*.22);
+  var baseScale=Math.max(bgReference.s,.0001);
+  var zoomScale=clamp(Math.pow(Math.max(view.s,.0001)/baseScale,.12),.88,1.18);
+  var rotation=-rollDelta;
+  var transform="translate3d("+x.toFixed(2)+"px,"+y.toFixed(2)+"px,0) rotate("+rotation.toFixed(2)+"deg) scale("+zoomScale.toFixed(4)+")";
+  if(transform!==bgLastTransform){bgElement.style.transform=transform;bgLastTransform=transform}
 }
 function resetCamera(top){if(top){camera.yaw=0;camera.pitch=90;camera.roll=0}else{camera.yaw=-25;camera.pitch=60;camera.roll=0}syncCameraUI();}
 function recordTrailSamples(){bodies.forEach(function(b){if(!b.tr)b.tr=[];b.tr.push([b.x,b.y])})}
@@ -280,7 +307,7 @@ function fillForm(){if(!sel)return;$("m").value=+sel.m.toPrecision(5);$("name").
 var frame=0;
 function loop(){if(running){var n=+$("speed").value;for(var i=0;i<n;i++)step();collide();frame++}
 var f=$("follow").value;if(f==="com"){var c=com();view.cx=c.x;view.cy=c.y}else if(f==="sel"&&sel){view.cx=sel.x;view.cy=sel.y}
-draw();if(frame%3===0||!running)info();requestAnimationFrame(loop)}
+updateBackgroundMotion();draw();if(frame%3===0||!running)info();requestAnimationFrame(loop)}
 
 /* ---------- interaction ---------- */
 function resize(){var r=cv.getBoundingClientRect();dpr=window.devicePixelRatio||1;W=r.width;H=r.height;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
