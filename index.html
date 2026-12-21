@@ -110,6 +110,7 @@ label{display:flex;align-items:center;gap:6px;color:var(--mute)}
   <h2 style="font-size:19px;margin:0 0 12px">How the physics works — and why the bodies may drift</h2>
   <p>This is a <b>real-time Newtonian N-body simulation</b>, not a pre-rendered animation with fixed orbital paths. At every integration step, the engine recalculates the gravitational acceleration between every pair of bodies using their current positions. Each body influences all the others, so the trajectories evolve in response to their mutual gravitational interactions.</p>
   <p>The engine advances the system with a <b>leapfrog-style numerical integration</b>. The model is intentionally idealized: motion is confined to the x-y plane, gravity is softened at very short distances, and collisions can optionally merge bodies. It is not a full three-dimensional or relativistic ephemeris.</p>
+  <p><b>Numerical precision:</b> calculations use JavaScript's 64-bit floating-point numbers (about 15–16 significant decimal digits). The engine uses compensated summation when accumulating gravitational accelerations, total momentum, and centre-of-mass quantities. This reduces rounding loss in long sums; it does not make the arithmetic arbitrary-precision or remove the sensitivity of chaotic systems to small numerical differences.</p>
   <p>You may notice that the planets and other bodies do not always orbit around a stationary centre. The whole system can travel through space while the bodies continue their orbital motion. Depending on the camera angle, this may look like a sweeping or helicoidal trajectory.</p>
   <p>This is a consequence of the <b>initial total momentum</b> of the system.</p>
   <h3>1. Every initial velocity contributes momentum</h3>
@@ -156,10 +157,39 @@ function load(k){bodies=presets[k]();t=0;sel=null;accOK=false;view.cx=0;view.cy=
 pre.onchange=function(){load(pre.value)};
 
 /* ---------- physics ---------- */
-function accel(){var n=bodies.length,i,j,a,b,dx,dy,d2,f;
-for(i=0;i<n;i++){bodies[i].ax=0;bodies[i].ay=0}
-for(i=0;i<n;i++){a=bodies[i];for(j=i+1;j<n;j++){b=bodies[j];dx=b.x-a.x;dy=b.y-a.y;d2=dx*dx+dy*dy+EPS2;f=G/(d2*Math.sqrt(d2));a.ax+=b.m*f*dx;a.ay+=b.m*f*dy;b.ax-=a.m*f*dx;b.ay-=a.m*f*dy}}
-accOK=true}
+/* Kahan compensated addition reduces rounding loss in long sums. */
+function kahanAdd(sum,correction,index,value){
+  var adjusted=value-correction[index];
+  var next=sum[index]+adjusted;
+  correction[index]=(next-sum[index])-adjusted;
+  sum[index]=next;
+}
+function kahanAddScalar(state,value){
+  var adjusted=value-state.correction;
+  var next=state.sum+adjusted;
+  state.correction=(next-state.sum)-adjusted;
+  state.sum=next;
+}
+function accel(){
+  var n=bodies.length,i,j,a,b,dx,dy,d2,f;
+  var sumAx=new Float64Array(n),sumAy=new Float64Array(n);
+  var corrAx=new Float64Array(n),corrAy=new Float64Array(n);
+  for(i=0;i<n;i++){bodies[i].ax=0;bodies[i].ay=0}
+  for(i=0;i<n;i++){
+    a=bodies[i];
+    for(j=i+1;j<n;j++){
+      b=bodies[j];dx=b.x-a.x;dy=b.y-a.y;
+      d2=dx*dx+dy*dy+EPS2;
+      f=G/(d2*Math.sqrt(d2));
+      kahanAdd(sumAx,corrAx,i,b.m*f*dx);
+      kahanAdd(sumAy,corrAy,i,b.m*f*dy);
+      kahanAdd(sumAx,corrAx,j,-a.m*f*dx);
+      kahanAdd(sumAy,corrAy,j,-a.m*f*dy);
+    }
+  }
+  for(i=0;i<n;i++){bodies[i].ax=sumAx[i];bodies[i].ay=sumAy[i]}
+  accOK=true;
+}
 function step(){if(!accOK)accel();var h=DT/2,i,b;
 for(i=0;i<bodies.length;i++){b=bodies[i];b.vx+=b.ax*h;b.vy+=b.ay*h;b.x+=b.vx*DT;b.y+=b.vy*DT}
 accel();
@@ -172,7 +202,15 @@ for(i=0;i<bodies.length;i++){for(j=i+1;j<bodies.length;j++){a=bodies[i];b=bodies
 if(d<physicalRadius(a)+physicalRadius(b)){if(b.m>a.m){k=a;a=b;b=k}M=a.m+b.m;
 a.vx=(a.m*a.vx+b.m*b.vx)/M;a.vy=(a.m*a.vy+b.m*b.vy)/M;a.x=(a.m*a.x+b.m*b.x)/M;a.y=(a.m*a.y+b.m*b.y)/M;a.m=M;
 if(sel===b)sel=a;bodies=bodies.filter(function(q){return q!==b});accOK=false;i=-1;break}}}}
-function com(){var M=0,x=0,y=0;bodies.forEach(function(b){M+=b.m;x+=b.m*b.x;y+=b.m*b.y});return M?{x:x/M,y:y/M}:{x:0,y:0}}
+function com(){
+  var M={sum:0,correction:0},x={sum:0,correction:0},y={sum:0,correction:0};
+  bodies.forEach(function(b){
+    kahanAddScalar(M,b.m);
+    kahanAddScalar(x,b.m*b.x);
+    kahanAddScalar(y,b.m*b.y);
+  });
+  return M.sum?{x:x.sum/M.sum,y:y.sum/M.sum}:{x:0,y:0};
+}
 
 /* ---------- 3D camera and projection ---------- */
 function clamp(x,a,b){return Math.max(a,Math.min(b,x))}
@@ -299,16 +337,16 @@ var dx=q[0]-p[0],dy=q[1]-p[1],ang=Math.atan2(dy,dx),alen=Math.hypot(dx,dy);
 ctx.strokeStyle=C.acc;ctx.fillStyle=C.acc;ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.stroke();
 if(alen>5){ctx.beginPath();ctx.moveTo(q[0],q[1]);ctx.lineTo(q[0]-6*Math.cos(ang-.48),q[1]-6*Math.sin(ang-.48));ctx.lineTo(q[0]-6*Math.cos(ang+.48),q[1]-6*Math.sin(ang+.48));ctx.closePath();ctx.fill()}
 /* Speed is the magnitude of the physical velocity, not the projected arrow length. */
-var label=Math.hypot(b.vx,b.vy).toFixed(2),lx=q[0]+7,ly=q[1]-7;ctx.font="11px system-ui,sans-serif";ctx.textAlign="left";ctx.textBaseline="middle";var tw=ctx.measureText(label).width;ctx.fillStyle="rgba(3,7,18,.82)";ctx.fillRect(lx-3,ly-8,tw+6,16);ctx.fillStyle="#ffffff";ctx.fillText(label,lx,ly);ctx.textBaseline="alphabetic"}}
+var label=Math.hypot(b.vx,b.vy).toPrecision(6),lx=q[0]+7,ly=q[1]-7;ctx.font="11px system-ui,sans-serif";ctx.textAlign="left";ctx.textBaseline="middle";var tw=ctx.measureText(label).width;ctx.fillStyle="rgba(3,7,18,.82)";ctx.fillRect(lx-3,ly-8,tw+6,16);ctx.fillStyle="#ffffff";ctx.fillText(label,lx,ly);ctx.textBaseline="alphabetic"}}
 });
 if(sel){var p=w2s(sel.x,sel.y);if(p[3]>0){ctx.fillStyle=C.ink;ctx.font="12px system-ui,sans-serif";ctx.fillText(sel.name||"Body",p[0]+Math.max(drawnRadius(sel)*p[2],1.8)+9,p[1]-8)}}
 if(drag&&drag.mode==="place"){var q=drag.cur;ctx.strokeStyle=C.acc;ctx.lineWidth=2;ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(drag.sx,drag.sy);ctx.lineTo(q[0],q[1]);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=C.acc;ctx.beginPath();ctx.arc(drag.sx,drag.sy,4,0,6.2832);ctx.fill()}
 }
 
-function info(){var h="t = <b>"+t.toFixed(1)+"</b> · <b>"+bodies.length+"</b> bodies · zoom <b>"+view.s.toPrecision(3)+"</b>× · camera <b>"+Math.round(camera.yaw)+"° / "+Math.round(camera.pitch)+"° / "+Math.round(camera.roll)+"°</b>";
-if(sel)h+="<br>"+(sel.name||"Body")+": m <b>"+sel.m.toPrecision(3)+"</b> · speed <b>"+Math.hypot(sel.vx,sel.vy).toFixed(2)+"</b>";
+function info(){var h="t = <b>"+t.toPrecision(7)+"</b> · <b>"+bodies.length+"</b> bodies · zoom <b>"+view.s.toPrecision(3)+"</b>× · camera <b>"+Math.round(camera.yaw)+"° / "+Math.round(camera.pitch)+"° / "+Math.round(camera.roll)+"°</b>";
+if(sel)h+="<br>"+(sel.name||"Body")+": m <b>"+sel.m.toPrecision(7)+"</b> · speed <b>"+Math.hypot(sel.vx,sel.vy).toPrecision(7)+"</b>";
 $("hud").innerHTML=h;$("sel").textContent=sel?"Selected: "+(sel.name||"Body")+" (editing)":"No body selected"}
-function fillForm(){if(!sel)return;$("m").value=+sel.m.toPrecision(5);$("name").value=sel.name;$("x").value=+sel.x.toFixed(3);$("y").value=+sel.y.toFixed(3);$("vx").value=+sel.vx.toFixed(4);$("vy").value=+sel.vy.toFixed(4)}
+function fillForm(){if(!sel)return;$("m").value=sel.m.toPrecision(9);$("name").value=sel.name;$("x").value=sel.x.toPrecision(9);$("y").value=sel.y.toPrecision(9);$("vx").value=sel.vx.toPrecision(9);$("vy").value=sel.vy.toPrecision(9)}
 
 /* ---------- loop ---------- */
 var frame=0;
@@ -354,10 +392,14 @@ $("readme").onclick=function(){$("readmeDialog").showModal()};
 $("closeReadme").onclick=function(){$("readmeDialog").close()};
 $("readmeDialog").addEventListener("click",function(e){if(e.target===$("readmeDialog"))$("readmeDialog").close()});
 $("zeroMomentum").onclick=function(){
-  var totalMass=0,px=0,py=0;
-  bodies.forEach(function(b){totalMass+=b.m;px+=b.m*b.vx;py+=b.m*b.vy});
-  if(!(totalMass>0))return;
-  var vxCM=px/totalMass,vyCM=py/totalMass;
+  var totalMass={sum:0,correction:0},px={sum:0,correction:0},py={sum:0,correction:0};
+  bodies.forEach(function(b){
+    kahanAddScalar(totalMass,b.m);
+    kahanAddScalar(px,b.m*b.vx);
+    kahanAddScalar(py,b.m*b.vy);
+  });
+  if(!(totalMass.sum>0))return;
+  var vxCM=px.sum/totalMass.sum,vyCM=py.sum/totalMass.sum;
   bodies.forEach(function(b){b.vx-=vxCM;b.vy-=vyCM;b.tr=[[b.x,b.y]]});
   accOK=false;
   if(sel)fillForm();
