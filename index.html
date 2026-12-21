@@ -126,6 +126,7 @@ label{display:flex;align-items:center;gap:6px;color:var(--mute)}
   <p>Component by component: <b>vₓᵢ′ = vₓᵢ − V꜀ₘ,ₓ</b> and <b>vᵧᵢ′ = vᵧᵢ − V꜀ₘ,ᵧ</b>.</p>
   <p>Then <b>Pₜₒₜₐₗ′ = 0</b>. Positions, masses and relative velocities are unchanged. Only the common translational motion is removed.</p>
   <p><b>Do not set every velocity to zero.</b> That would destroy the orbital conditions. Use the <b>Set total momentum to zero</b> control to perform the correction automatically. The trail history is restarted because its old points belong to the previous reference frame.</p>
+  <p><b>About preset names:</b> the four-body comet-flyby example uses the real astronomical names Sun, Jupiter, Ceres, and 1P/Halley. These names are labels for familiar objects; the preset's masses, distances, velocities, and trajectories are illustrative simulation values, not measured Solar System ephemerides.</p>
   <h3>4. What about the Solar System?</h3>
   <p>The Sun is not an absolutely stationary centre. It moves in response to the gravitational influence of the planets and other bodies. Astronomers often use a barycentric reference frame, in which the system's centre of mass is at rest.</p>
   <p>Neither a drifting nor a zero-total-momentum configuration is inherently more physical. They describe the same internal gravitational dynamics in different inertial reference frames.</p>
@@ -146,7 +147,7 @@ var presets={
 "Star with four planets":function(){var s=mk("Star",1000,0,0,0,0,40),a=[s];[[60,1,"Ember"],[100,2.5,"Marsh"],[160,0.6,"Ice"],[250,6,"Giant"]].forEach(function(p,i){a.push(orbit(s,p[2],p[1],p[0],Math.random()*6.28,[10,150,200,260][i]))});return a},
 "Binary star and a planet":function(){var a=[mk("Star A",500,-40,0,0,-1.77,35),mk("Star B",500,40,0,0,1.77,15)];a.push(orbit(mk("c",1000,0,0,0,0),"Planet",1,250,0.8,200));return a},
 "Figure-eight three-body":function(){var L=100,k=Math.sqrt(10),u=0.466203685*k,w=0.43236573*k;return[mk("A",1000,-0.97000436*L,0.24308753*L,u,w,200),mk("B",1000,0.97000436*L,-0.24308753*L,u,w,30),mk("C",1000,0,0,-2*u,-2*w,120)]},
-"Comet flyby":function(){var s=mk("Star",1000,0,0,0,0,40);return[s,orbit(s,"Planet",3,100,0,210),orbit(s,"Moon-less rock",0.5,160,3,140),mk("Comet",0.05,-380,170,3.2,-1.1,180)]},
+"Comet flyby":function(){var s=mk("Sun",1000,0,0,0,0,40);return[s,orbit(s,"Jupiter",3,100,0,210),orbit(s,"Ceres",0.5,160,3,140),mk("1P/Halley",0.05,-380,170,3.2,-1.1,180)]},
 "Disc of 200 bodies":function(){var s=mk("Core",2500,0,0,0,0,40),a=[s];for(var i=0;i<200;i++){var r=50+Math.random()*280,o=orbit(s,"",0.1+Math.random()*0.6,r,Math.random()*6.28,200+Math.random()*80);o.vx*=1+(Math.random()-.5)*.06;o.vy*=1+(Math.random()-.5)*.06;o.name="Rock "+(i+1);a.push(o)}return a}
 };
 var pre=$("preset");Object.keys(presets).forEach(function(k){var o=document.createElement("option");o.textContent="Preset: "+k;o.value=k;pre.appendChild(o)});
@@ -226,55 +227,44 @@ spaceCanvas.width=Math.max(1,Math.round(W*dpr));
 spaceCanvas.height=Math.max(1,Math.round(H*dpr));
 spaceCtx.setTransform(dpr,0,0,dpr,0,0);
 
+/* Clean deep-space gradient: no galaxies, nebula blobs, or glow clouds. */
 var bg=spaceCtx.createLinearGradient(0,0,W,H);
-bg.addColorStop(0,"#050313");
-bg.addColorStop(.42,"#080b24");
-bg.addColorStop(.72,"#061322");
-bg.addColorStop(1,"#030b13");
+bg.addColorStop(0,"#03030d");
+bg.addColorStop(.38,"#050817");
+bg.addColorStop(.72,"#030a12");
+bg.addColorStop(1,"#02050b");
 spaceCtx.fillStyle=bg;
 spaceCtx.fillRect(0,0,W,H);
 
-/* Retain the diffuse coloured nebula clouds, but remove every galaxy shape. */
-var m=Math.max(W,H);
-paintGlow(W*.17,H*.22,m*.60,m*.34,-.48,"112,48,210",.25);
-paintGlow(W*.72,H*.24,m*.55,m*.30,.62,"34,63,190",.23);
-paintGlow(W*.46,H*.82,m*.63,m*.31,-.23,"0,147,111",.20);
-paintGlow(W*.94,H*.72,m*.38,m*.24,-.8,"93,37,168",.16);
-paintGlow(W*.50,H*.42,m*.36,m*.16,.28,"20,115,157",.10);
-paintGlow(W*.06,H*.91,m*.42,m*.20,.15,"19,110,85",.13);
-
-/* A denser, evenly distributed starfield. Every star flickers independently. */
+/* Dense, independent flickering stars; each is rendered as a small point. */
 var rnd=seededRandom(20261221);
-var count=Math.min(12000,Math.max(900,Math.round(W*H/480)));
+var count=Math.min(18000,Math.max(1400,Math.round(W*H/240)));
 var colors=["#ffffff","#d9e8ff","#b8dfff","#c9baff","#b9ecdf"];
 for(var i=0;i<count;i++){
   var bright=rnd();
-  var radius=bright>.965?.95+rnd()*.85:.30+rnd()*.72;
+  var radius=bright>.975?.95+rnd()*.85:.30+rnd()*.72;
   var tint=Math.floor(rnd()*colors.length);
   backgroundStars.push({
     x:rnd()*W,
     y:rnd()*H,
     r:radius,
-    alpha:.28+rnd()*.66,
+    alpha:.30+rnd()*.68,
     color:colors[tint],
     phase:rnd()*Math.PI*2,
     twinkle:.018+rnd()*.075
   });
 }
 
-var vignette=spaceCtx.createRadialGradient(W*.5,H*.48,Math.min(W,H)*.18,W*.5,H*.48,m*.72);
+/* A restrained edge vignette; no bright or blurred structures. */
+var m=Math.max(W,H);
+var vignette=spaceCtx.createRadialGradient(W*.5,H*.48,Math.min(W,H)*.24,W*.5,H*.48,m*.78);
 vignette.addColorStop(0,"rgba(0,0,0,0)");
-vignette.addColorStop(1,"rgba(0,0,8,.50)");
+vignette.addColorStop(1,"rgba(0,0,5,.36)");
 spaceCtx.fillStyle=vignette;
 spaceCtx.fillRect(0,0,W,H);
 }
 function seededRandom(seed){return function(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}}
-function paintGlow(x,y,rx,ry,angle,rgb,alpha){
-spaceCtx.save();spaceCtx.translate(x,y);spaceCtx.rotate(angle);spaceCtx.scale(1,ry/rx);
-var g=spaceCtx.createRadialGradient(0,0,0,0,0,rx);
-g.addColorStop(0,"rgba("+rgb+","+alpha+")");g.addColorStop(.4,"rgba("+rgb+","+(alpha*.38)+")");g.addColorStop(1,"rgba("+rgb+",0)");
-spaceCtx.fillStyle=g;spaceCtx.beginPath();spaceCtx.arc(0,0,rx,0,Math.PI*2);spaceCtx.fill();spaceCtx.restore();
-}
+
 function drawStarfield(){
   starTick++;
   for(var i=0;i<backgroundStars.length;i++){
