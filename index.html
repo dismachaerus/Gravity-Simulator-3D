@@ -16,9 +16,14 @@ body{margin:0;height:100%;background:var(--page);color:var(--ink);font:14px/1.45
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--page);z-index:10}
 #app{display:flex;height:100%}
 #stage{position:relative;flex:1;min-width:0;background:var(--sky)}
-canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
-canvas.grabbing{cursor:grabbing}
-canvas.place{cursor:crosshair}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:none}
+canvas.grabbing,canvas.place{cursor:none}
+#handCursor{position:absolute;left:0;top:0;width:38px;height:44px;z-index:5;pointer-events:none;opacity:0;transform:translate(0,0) scale(.92);transform-origin:top left;filter:drop-shadow(0 2px 4px rgba(0,0,0,.65));transition:opacity .14s ease,transform .10s ease}
+#handCursor.visible{opacity:1;transform:translate(0,0) scale(1)}
+#handCursor svg{display:block;width:100%;height:100%;overflow:visible}
+#handCursor .hand-closed{display:none}
+#handCursor.closed .hand-open{display:none}
+#handCursor.closed .hand-closed{display:block}
 #hud{position:absolute;left:12px;top:12px;padding:6px 10px;border:1px solid var(--line);background:var(--panel);border-radius:6px;font-variant-numeric:tabular-nums;color:var(--mute);pointer-events:none;max-width:calc(100% - 24px)}
 #hud b{color:var(--ink);font-weight:600}
 aside{width:320px;flex:none;overflow-y:auto;background:var(--panel);border-left:1px solid var(--line);padding:14px}
@@ -46,7 +51,10 @@ label{display:flex;align-items:center;gap:6px;color:var(--mute)}
 </head>
 <body>
 <div id="app">
-<div id="stage"><canvas id="c" aria-label="Gravity simulation"></canvas><div id="hud"></div></div>
+<div id="stage"><canvas id="c" aria-label="Gravity simulation"></canvas><div id="handCursor" aria-hidden="true">
+<svg class="hand-open" viewBox="0 0 48 48"><path d="M15 26V10a3 3 0 0 1 6 0v12V7a3 3 0 0 1 6 0v15V9a3 3 0 0 1 6 0v17l2-5a3 3 0 0 1 5 2l-4 14c-1.2 4.2-4.1 7-9 7h-5c-3.1 0-5.8-1.5-7.5-4.1L8 30a3 3 0 0 1 5-3l2 2z" fill="#f3f7ff" stroke="#1b2b4a" stroke-width="1.8" stroke-linejoin="round"/></svg>
+<svg class="hand-closed" viewBox="0 0 48 48"><path d="M10 23a3 3 0 0 1 4-2l3 2v-8a3 3 0 0 1 6 0v6-9a3 3 0 0 1 6 0v9-7a3 3 0 0 1 6 0v11l1-3a3 3 0 0 1 6 2l-3 10c-1.2 4.1-4.4 6.5-8.8 6.5h-7.5c-3.2 0-5.9-1.4-7.8-4l-6-8a3 3 0 0 1 2.1-5z" fill="#f3f7ff" stroke="#1b2b4a" stroke-width="1.8" stroke-linejoin="round"/></svg>
+</div><div id="hud"></div></div>
 <aside>
 <h1>Gravity Simulator 3D</h1>
 <p class="sub">A planar N-body gravity model with a movable 3D perspective camera.</p>
@@ -253,9 +261,13 @@ draw();if(frame%3===0||!running)info();requestAnimationFrame(loop)}
 /* ---------- interaction ---------- */
 function resize(){var r=cv.getBoundingClientRect();dpr=window.devicePixelRatio||1;W=r.width;H=r.height;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);paintSpaceBackground()}
 function pos(e){var r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]}
+var handTimer=null;
+function hideHand(){if(handTimer){clearTimeout(handTimer);handTimer=null}handEl.classList.remove("visible","closed")}
+var handEl=$("handCursor");
+function showHand(p,closed,fadeAfter){if(!handEl)return;if(handTimer){clearTimeout(handTimer);handTimer=null}handEl.style.left=(p[0]-10)+"px";handEl.style.top=(p[1]-8)+"px";handEl.classList.toggle("closed",!!closed);handEl.classList.add("visible");if(fadeAfter>0)handTimer=setTimeout(hideHand,fadeAfter)}
 function pick(px,py){var best=null,bd=1e9;bodies.forEach(function(b){var p=w2s(b.x,b.y);if(p[3]<=0)return;var d=Math.hypot(p[0]-px,p[1]-py);if(d<bd&&d<Math.max(16,drawnRadius(b)*p[2]+6)){bd=d;best=b}});return best}
 cv.addEventListener("contextmenu",function(e){e.preventDefault()});
-cv.addEventListener("pointerdown",function(e){cv.setPointerCapture(e.pointerId);var p=pos(e);ptrs.set(e.pointerId,p);
+cv.addEventListener("pointerdown",function(e){cv.setPointerCapture(e.pointerId);var p=pos(e);showHand(p,true,0);ptrs.set(e.pointerId,p);
 if(ptrs.size===2){drag=null;var a=Array.from(ptrs.values());pinch=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);return}
 if(e.button===2){drag={mode:"pan",last:p,moved:0,selectOnClick:false}}
 else if($("place").checked){drag={mode:"place",sx:p[0],sy:p[1],cur:p}}
@@ -263,7 +275,7 @@ else if(e.pointerType==="touch"){drag={mode:"pan",last:p,moved:0,selectOnClick:f
 else{drag={mode:"rotate",last:p,moved:0,roll:e.ctrlKey}};
 if(drag&&drag.mode!=="place")cv.classList.add("grabbing");
 });
-cv.addEventListener("pointermove",function(e){if(!ptrs.has(e.pointerId))return;var p=pos(e);ptrs.set(e.pointerId,p);
+cv.addEventListener("pointermove",function(e){var p=pos(e),held=!!(e.buttons||drag||ptrs.size);showHand(p,held,held?0:900);if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,p);
 if(ptrs.size===2){var a=Array.from(ptrs.values()),d=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);if(pinch>0)zoomAt((a[0][0]+a[1][0])/2,(a[0][1]+a[1][1])/2,d/pinch);pinch=d;return}
 if(!drag)return;if(drag.mode==="place"){drag.cur=p}
 else{var dx=p[0]-drag.last[0],dy=p[1]-drag.last[1];drag.moved+=Math.abs(dx)+Math.abs(dy);
@@ -272,11 +284,11 @@ if(e.ctrlKey||drag.roll)camera.roll=clamp(camera.roll+dx*.45,-180,180);
 else{camera.yaw=clamp(camera.yaw+dx*.45,-180,180);camera.pitch=clamp(camera.pitch-dy*.45,5,90)}syncCameraUI();
 }else if(drag.moved>4){if($("follow").value!=="none")$("follow").value="none";panBy(dx,dy)}drag.last=p}
 });
-function up(e){var p=pos(e);ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=0;if(!drag)return;
+function up(e){var p=pos(e);ptrs.delete(e.pointerId);showHand(p,false,750);if(ptrs.size<2)pinch=0;if(!drag)return;
 if(drag.mode==="place"){var w=s2w(drag.sx,drag.sy),v=s2w(p[0],p[1]);addBody(w[0],w[1],(v[0]-w[0])*0.1,(v[1]-w[1])*0.1)}
 else if(drag.mode==="rotate"&&drag.moved<=4){sel=pick(p[0],p[1]);fillForm();info()}
 drag=null;cv.classList.remove("grabbing")}
-cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",function(e){ptrs.delete(e.pointerId);drag=null;cv.classList.remove("grabbing")});
+cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",function(e){ptrs.delete(e.pointerId);drag=null;cv.classList.remove("grabbing");hideHand()});cv.addEventListener("pointerleave",function(){if(!drag&&ptrs.size===0)hideHand()});
 cv.addEventListener("wheel",function(e){e.preventDefault();var p=pos(e);zoomAt(p[0],p[1],Math.exp(-e.deltaY*0.0015))},{passive:false});
 
 function addBody(x,y,vx,vy){var m=Math.max(+$("m").value||1,0.01),b=mk($("name").value||"Body "+(uid+1),m,x,y,vx,vy);b.tr=[[x,y]];bodies.push(b);sel=b;accOK=false;fillForm();info()}
