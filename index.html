@@ -18,7 +18,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 #stage{position:relative;flex:1;min-width:0;background:var(--sky)}
 canvas{display:block;width:100%;height:100%;touch-action:none;cursor:none}
 canvas.grabbing,canvas.place{cursor:none}
-#handCursor{position:absolute;left:0;top:0;width:38px;height:44px;z-index:5;pointer-events:none;opacity:0;transform:translate(0,0) scale(.92);transform-origin:top left;filter:drop-shadow(0 2px 4px rgba(0,0,0,.65));transition:opacity .14s ease,transform .10s ease}
+#handCursor{position:absolute;left:0;top:0;width:15px;height:17px;z-index:5;pointer-events:none;opacity:0;transform:translate(0,0) scale(.92);transform-origin:top left;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7));transition:opacity .12s ease,transform .08s ease}
 #handCursor.visible{opacity:1;transform:translate(0,0) scale(1)}
 #handCursor svg{display:block;width:100%;height:100%;overflow:visible}
 #handCursor .hand-closed{display:none}
@@ -107,7 +107,9 @@ var G=1,DT=0.05,EPS2=4;
 var cv=document.getElementById("c"),ctx=cv.getContext("2d");
 var $=function(i){return document.getElementById(i)};
 var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0;
-var view={cx:0,cy:0,cz:0,s:1},camera={yaw:-25,pitch:60,roll:0},C={},drag=null,ptrs=new Map(),pinch=0,W=0,H=0,dpr=1,bodySizeScale=1,spaceCanvas=document.createElement("canvas"),spaceCtx=spaceCanvas.getContext("2d");
+var view={cx:0,cy:0,cz:0,s:1},camera={yaw:-25,pitch:60,roll:0},C={},drag=null,ptrs=new Map(),pinch=0,W=0,H=0,dpr=1,bodySizeScale=1,spaceCanvas=document.createElement("canvas"),spaceCtx=spaceCanvas.getContext("2d"),spaceImage=new Image();
+spaceImage.onload=function(){paintSpaceBackground()};
+spaceImage.src="assets/Gravity-Simulator-cosmic-background.webp";
 
 /* ---------- presets ---------- */
 function mk(n,m,x,y,vx,vy,h){return{id:++uid,name:n,m:m,x:x,y:y,vx:vx,vy:vy,ax:0,ay:0,hue:h==null?Math.floor(Math.random()*360):h,tr:[]}}
@@ -208,24 +210,15 @@ core.addColorStop(0,"rgba(225,224,255,.82)");core.addColorStop(.16,"rgba("+rgb+"
 spaceCtx.fillStyle=core;spaceCtx.beginPath();spaceCtx.arc(0,0,rx*.25,0,Math.PI*2);spaceCtx.fill();spaceCtx.restore();
 }
 function paintSpaceBackground(){
-if(!W||!H)return;spaceCanvas.width=Math.max(1,Math.round(W*dpr));spaceCanvas.height=Math.max(1,Math.round(H*dpr));spaceCtx.setTransform(dpr,0,0,dpr,0,0);
-var bg=spaceCtx.createLinearGradient(0,0,W,H);bg.addColorStop(0,"#050313");bg.addColorStop(.42,"#080b24");bg.addColorStop(.72,"#061322");bg.addColorStop(1,"#030b13");spaceCtx.fillStyle=bg;spaceCtx.fillRect(0,0,W,H);
-var m=Math.max(W,H);
-paintGlow(W*.17,H*.22,m*.60,m*.34,-.48,"112,48,210",.25);
-paintGlow(W*.72,H*.24,m*.55,m*.30,.62,"34,63,190",.23);
-paintGlow(W*.46,H*.82,m*.63,m*.31,-.23,"0,147,111",.20);
-paintGlow(W*.94,H*.72,m*.38,m*.24,-.8,"93,37,168",.16);
-paintGlow(W*.50,H*.42,m*.36,m*.16,.28,"20,115,157",.10);
-paintGlow(W*.06,H*.91,m*.42,m*.20,.15,"19,110,85",.13);
-paintGalaxy(W*.79,H*.29,Math.max(46,m*.105),Math.max(19,m*.032),-.42,"145,117,255",741);
-paintGalaxy(W*.24,H*.70,Math.max(35,m*.073),Math.max(15,m*.025),.26,"62,189,173",193);
-paintGalaxy(W*.53,H*.12,Math.max(23,m*.045),Math.max(10,m*.016),-.15,"122,139,255",821);
-var rnd=seededRandom(20261221),count=Math.round(W*H/1150);
-for(var i=0;i<count;i++){var x=rnd()*W,y=rnd()*H,r=rnd()<.94?.35+rnd()*.72:.95+rnd()*1.15,c=rnd(),al=.22+rnd()*.68;
-spaceCtx.fillStyle=c<.30?"rgba(167,150,255,"+al+")":c<.58?"rgba(117,190,255,"+al+")":c<.78?"rgba(107,244,204,"+al+")":"rgba(236,238,255,"+al+")";
-spaceCtx.beginPath();spaceCtx.arc(x,y,r,0,Math.PI*2);spaceCtx.fill();
-if(r>1.45){spaceCtx.globalAlpha=.16;spaceCtx.strokeStyle=spaceCtx.fillStyle;spaceCtx.lineWidth=.7;spaceCtx.beginPath();spaceCtx.moveTo(x-r*3,y);spaceCtx.lineTo(x+r*3,y);spaceCtx.moveTo(x,y-r*3);spaceCtx.lineTo(x,y+r*3);spaceCtx.stroke();spaceCtx.globalAlpha=1}}
-var v=spaceCtx.createRadialGradient(W*.5,H*.48,Math.min(W,H)*.18,W*.5,H*.48,m*.72);v.addColorStop(0,"rgba(0,0,0,0)");v.addColorStop(1,"rgba(0,0,8,.50)");spaceCtx.fillStyle=v;spaceCtx.fillRect(0,0,W,H);
+if(!W||!H)return;
+spaceCanvas.width=Math.max(1,Math.round(W*dpr));spaceCanvas.height=Math.max(1,Math.round(H*dpr));
+spaceCtx.setTransform(dpr,0,0,dpr,0,0);
+spaceCtx.clearRect(0,0,W,H);
+if(spaceImage.complete&&spaceImage.naturalWidth){
+var scale=Math.max(W/spaceImage.naturalWidth,H/spaceImage.naturalHeight);
+var iw=spaceImage.naturalWidth*scale,ih=spaceImage.naturalHeight*scale;
+spaceCtx.drawImage(spaceImage,(W-iw)/2,(H-ih)/2,iw,ih);
+}else{spaceCtx.fillStyle="#050313";spaceCtx.fillRect(0,0,W,H)}
 }
 function draw(){
 ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(spaceCanvas,0,0,W,H);
@@ -264,7 +257,7 @@ function pos(e){var r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clien
 var handTimer=null;
 function hideHand(){if(handTimer){clearTimeout(handTimer);handTimer=null}handEl.classList.remove("visible","closed")}
 var handEl=$("handCursor");
-function showHand(p,closed,fadeAfter){if(!handEl)return;if(handTimer){clearTimeout(handTimer);handTimer=null}handEl.style.left=(p[0]-10)+"px";handEl.style.top=(p[1]-8)+"px";handEl.classList.toggle("closed",!!closed);handEl.classList.add("visible");if(fadeAfter>0)handTimer=setTimeout(hideHand,fadeAfter)}
+function showHand(p,closed,fadeAfter){if(!handEl)return;if(handTimer){clearTimeout(handTimer);handTimer=null}handEl.style.left=(p[0]-5)+"px";handEl.style.top=(p[1]-2)+"px";handEl.classList.toggle("closed",!!closed);handEl.classList.add("visible");if(fadeAfter>0)handTimer=setTimeout(hideHand,fadeAfter)}
 function pick(px,py){var best=null,bd=1e9;bodies.forEach(function(b){var p=w2s(b.x,b.y);if(p[3]<=0)return;var d=Math.hypot(p[0]-px,p[1]-py);if(d<bd&&d<Math.max(16,drawnRadius(b)*p[2]+6)){bd=d;best=b}});return best}
 cv.addEventListener("contextmenu",function(e){e.preventDefault()});
 cv.addEventListener("pointerdown",function(e){cv.setPointerCapture(e.pointerId);var p=pos(e);showHand(p,true,0);ptrs.set(e.pointerId,p);
