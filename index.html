@@ -16,7 +16,6 @@ body{margin:0;height:100%;background:var(--page);color:var(--ink);font:14px/1.45
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--page);z-index:10}
 #app{display:flex;height:100%}
 #stage{position:relative;flex:1;min-width:0;background:var(--sky)}
-#spaceBackground{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;z-index:0;pointer-events:none;display:block}
 canvas{position:relative;z-index:1;display:block;width:100%;height:100%;touch-action:none;cursor:none}
 canvas.grabbing,canvas.place{cursor:none}
 #handCursor{position:absolute;left:0;top:0;width:15px;height:17px;z-index:5;pointer-events:none;opacity:0;transform:translate(0,0) scale(.92);transform-origin:top left;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7));transition:opacity .12s ease,transform .08s ease}
@@ -52,8 +51,8 @@ label{display:flex;align-items:center;gap:6px;color:var(--mute)}
 </head>
 <body>
 <div id="app">
-<!-- Exact supplied backdrop is loaded from assets/Gravity-Simulator-cosmic-background.webp. -->
-<div id="stage"><img id="spaceBackground" src="assets/Gravity-Simulator-cosmic-background.webp" alt="" aria-hidden="true"><canvas id="c" aria-label="Gravity simulation"></canvas><div id="handCursor" aria-hidden="true">
+<div id="stage"><!-- Original canvas-rendered cosmic nebula; spiral galaxies are discrete flickering stars. -->
+<canvas id="c" aria-label="Gravity simulation"></canvas><div id="handCursor" aria-hidden="true">
 <svg class="hand-open" viewBox="0 0 48 48"><path d="M15 26V10a3 3 0 0 1 6 0v12V7a3 3 0 0 1 6 0v15V9a3 3 0 0 1 6 0v17l2-5a3 3 0 0 1 5 2l-4 14c-1.2 4.2-4.1 7-9 7h-5c-3.1 0-5.8-1.5-7.5-4.1L8 30a3 3 0 0 1 5-3l2 2z" fill="#f3f7ff" stroke="#1b2b4a" stroke-width="1.8" stroke-linejoin="round"/></svg>
 <svg class="hand-closed" viewBox="0 0 48 48"><path d="M10 23a3 3 0 0 1 4-2l3 2v-8a3 3 0 0 1 6 0v6-9a3 3 0 0 1 6 0v9-7a3 3 0 0 1 6 0v11l1-3a3 3 0 0 1 6 2l-3 10c-1.2 4.1-4.4 6.5-8.8 6.5h-7.5c-3.2 0-5.9-1.4-7.8-4l-6-8a3 3 0 0 1 2.1-5z" fill="#f3f7ff" stroke="#1b2b4a" stroke-width="1.8" stroke-linejoin="round"/></svg>
 </div><div id="hud"></div></div>
@@ -78,7 +77,8 @@ label{display:flex;align-items:center;gap:6px;color:var(--mute)}
 <section><h2>View & Trails</h2>
 <div class="row"><button id="zout" aria-label="Zoom out">−</button><button id="zin" aria-label="Zoom in">+</button><button id="fit">Fit all</button></div>
 <div class="row"><select id="follow" aria-label="Follow"><option value="none">Camera: free</option><option value="sel">Camera: follow selected</option><option value="com">Camera: centre of mass</option></select></div>
-<div class="row"><label><input type="checkbox" id="trails" checked>Show trails</label><label><input type="checkbox" id="vecs">Velocity arrows</label></div>
+<div class="row"><label><input type="checkbox" id="trails" checked>Show trails</label><label><input type="checkbox" id="vecs">Velocity arrows + speed labels</label></div>
+<p class="hint">Each velocity arrow is labelled with speed in simulation distance units per time unit.</p>
 <div class="row"><label><input type="checkbox" id="merge" checked>Merge on collision</label></div>
 <div class="row"><button id="clearTrails">Clear trail history</button></div>
 <p class="hint">Trails record every integration step and remain until cleared or the simulation is reset. Long runs use more memory.</p>
@@ -109,7 +109,7 @@ var G=1,DT=0.05,EPS2=4;
 var cv=document.getElementById("c"),ctx=cv.getContext("2d");
 var $=function(i){return document.getElementById(i)};
 var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0;
-var view={cx:0,cy:0,cz:0,s:1},camera={yaw:-25,pitch:60,roll:0},C={},drag=null,ptrs=new Map(),pinch=0,W=0,H=0,dpr=1,bodySizeScale=1;
+var view={cx:0,cy:0,cz:0,s:1},camera={yaw:-25,pitch:60,roll:0},C={},drag=null,ptrs=new Map(),pinch=0,W=0,H=0,dpr=1,bodySizeScale=1;var spaceCanvas=document.createElement("canvas"),spaceCtx=spaceCanvas.getContext("2d");var galaxyStars=[],starTick=0;
 
 /* ---------- presets ---------- */
 function mk(n,m,x,y,vx,vy,h){return{id:++uid,name:n,m:m,x:x,y:y,vx:vx,vy:vy,ax:0,ay:0,hue:h==null?Math.floor(Math.random()*360):h,tr:[]}}
@@ -191,6 +191,26 @@ function clearTrailHistory(){bodies.forEach(function(b){b.tr=[[b.x,b.y]]})}
 /* ---------- drawing ---------- */
 function colors(){var s=getComputedStyle(document.documentElement);C={sky:s.getPropertyValue("--sky").trim(),ink:s.getPropertyValue("--ink").trim(),mute:s.getPropertyValue("--mute").trim(),acc:s.getPropertyValue("--accent").trim(),star:s.getPropertyValue("--star").trim(),lit:s.getPropertyValue("--lit").trim(),line:s.getPropertyValue("--line").trim()}}
 function col(b,a){return b.m>=300?C.star:"hsla("+b.hue+",70%,"+C.lit+","+(a==null?1:a)+")"}
+function paintSpaceBackground(){
+if(!W||!H)return;galaxyStars=[];spaceCanvas.width=Math.max(1,Math.round(W*dpr));spaceCanvas.height=Math.max(1,Math.round(H*dpr));spaceCtx.setTransform(dpr,0,0,dpr,0,0);
+var bg=spaceCtx.createLinearGradient(0,0,W,H);bg.addColorStop(0,"#050313");bg.addColorStop(.42,"#080b24");bg.addColorStop(.72,"#061322");bg.addColorStop(1,"#030b13");spaceCtx.fillStyle=bg;spaceCtx.fillRect(0,0,W,H);
+var m=Math.max(W,H);
+paintGlow(W*.17,H*.22,m*.60,m*.34,-.48,"112,48,210",.25);
+paintGlow(W*.72,H*.24,m*.55,m*.30,.62,"34,63,190",.23);
+paintGlow(W*.46,H*.82,m*.63,m*.31,-.23,"0,147,111",.20);
+paintGlow(W*.94,H*.72,m*.38,m*.24,-.8,"93,37,168",.16);
+paintGlow(W*.50,H*.42,m*.36,m*.16,.28,"20,115,157",.10);
+paintGlow(W*.06,H*.91,m*.42,m*.20,.15,"19,110,85",.13);
+paintGalaxy(W*.79,H*.29,Math.max(46,m*.105),Math.max(19,m*.032),-.42,"145,117,255",741);
+paintGalaxy(W*.24,H*.70,Math.max(35,m*.073),Math.max(15,m*.025),.26,"62,189,173",193);
+paintGalaxy(W*.53,H*.12,Math.max(23,m*.045),Math.max(10,m*.016),-.15,"122,139,255",821);
+var rnd=seededRandom(20261221),count=Math.round(W*H/1150);
+for(var i=0;i<count;i++){var x=rnd()*W,y=rnd()*H,r=rnd()<.94?.35+rnd()*.72:.95+rnd()*1.15,c=rnd(),al=.22+rnd()*.68;
+spaceCtx.fillStyle=c<.30?"rgba(167,150,255,"+al+")":c<.58?"rgba(117,190,255,"+al+")":c<.78?"rgba(107,244,204,"+al+")":"rgba(236,238,255,"+al+")";
+spaceCtx.beginPath();spaceCtx.arc(x,y,r,0,Math.PI*2);spaceCtx.fill();
+if(r>1.45){spaceCtx.globalAlpha=.16;spaceCtx.strokeStyle=spaceCtx.fillStyle;spaceCtx.lineWidth=.7;spaceCtx.beginPath();spaceCtx.moveTo(x-r*3,y);spaceCtx.lineTo(x+r*3,y);spaceCtx.moveTo(x,y-r*3);spaceCtx.lineTo(x,y+r*3);spaceCtx.stroke();spaceCtx.globalAlpha=1}}
+var v=spaceCtx.createRadialGradient(W*.5,H*.48,Math.min(W,H)*.18,W*.5,H*.48,m*.72);v.addColorStop(0,"rgba(0,0,0,0)");v.addColorStop(1,"rgba(0,0,8,.50)");spaceCtx.fillStyle=v;spaceCtx.fillRect(0,0,W,H);
+}
 function seededRandom(seed){return function(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}}
 function paintGlow(x,y,rx,ry,angle,rgb,alpha){
 spaceCtx.save();spaceCtx.translate(x,y);spaceCtx.rotate(angle);spaceCtx.scale(1,ry/rx);
@@ -199,19 +219,42 @@ g.addColorStop(0,"rgba("+rgb+","+alpha+")");g.addColorStop(.4,"rgba("+rgb+","+(a
 spaceCtx.fillStyle=g;spaceCtx.beginPath();spaceCtx.arc(0,0,rx,0,Math.PI*2);spaceCtx.fill();spaceCtx.restore();
 }
 function paintGalaxy(x,y,rx,ry,angle,rgb,seed){
-var rnd=seededRandom(seed);spaceCtx.save();spaceCtx.translate(x,y);spaceCtx.rotate(angle);spaceCtx.scale(1,ry/rx);
-var halo=spaceCtx.createRadialGradient(0,0,0,0,0,rx*1.6);
-halo.addColorStop(0,"rgba("+rgb+",.22)");halo.addColorStop(.35,"rgba("+rgb+",.09)");halo.addColorStop(1,"rgba("+rgb+",0)");
-spaceCtx.fillStyle=halo;spaceCtx.beginPath();spaceCtx.arc(0,0,rx*1.6,0,Math.PI*2);spaceCtx.fill();
-for(var arm=0;arm<2;arm++){spaceCtx.beginPath();for(var i=0;i<=100;i++){var t=i/100,q=t*5.7+arm*Math.PI,r=rx*(.07+t*.79),px=Math.cos(q)*r,py=Math.sin(q)*r;if(i===0)spaceCtx.moveTo(px,py);else spaceCtx.lineTo(px,py)}spaceCtx.strokeStyle="rgba("+rgb+",.30)";spaceCtx.lineWidth=Math.max(1.2,rx*.012);spaceCtx.stroke()}
-for(var d=0;d<90;d++){var q=rnd()*Math.PI*2,r=Math.sqrt(rnd())*rx*.84;spaceCtx.fillStyle="rgba("+rgb+","+(.025+rnd()*.1)+")";spaceCtx.beginPath();spaceCtx.arc(Math.cos(q)*r,Math.sin(q)*r,.45+rnd()*1.25,0,Math.PI*2);spaceCtx.fill()}
-var core=spaceCtx.createRadialGradient(0,0,0,0,0,rx*.25);
-core.addColorStop(0,"rgba(225,224,255,.82)");core.addColorStop(.16,"rgba("+rgb+",.5)");core.addColorStop(1,"rgba("+rgb+",0)");
-spaceCtx.fillStyle=core;spaceCtx.beginPath();spaceCtx.arc(0,0,rx*.25,0,Math.PI*2);spaceCtx.fill();spaceCtx.restore();
+/* Galaxies are only discrete stars: no arm paths, halo blur, ellipse or solid core. */
+var rnd=seededRandom(seed),ca=Math.cos(angle),sa=Math.sin(angle),aspect=ry/rx;
+function addStar(lx,ly,r,alpha,color,twinkle){
+  galaxyStars.push({x:x+lx*ca-ly*sa,y:y+lx*sa+ly*ca,r:r,alpha:alpha,color:color,phase:rnd()*Math.PI*2,twinkle:twinkle});
 }
-
+for(var arm=0;arm<2;arm++){
+  for(var i=0;i<230;i++){
+    var t=(i+rnd()*.8)/230,theta=t*5.7+arm*Math.PI+(rnd()-.5)*(.08+.18*t);
+    var radius=rx*(.07+t*.79)+(rnd()-.5)*rx*(.012+.035*t);
+    var lx=Math.cos(theta)*radius+(rnd()-.5)*rx*.008;
+    var ly=(Math.sin(theta)*radius+(rnd()-.5)*rx*.014)*aspect;
+    var tint=rnd(),color=tint<.22?"#ffffff":tint<.48?"#b8dfff":tint<.72?"#d1c4ff":"#c7f5e9";
+    addStar(lx,ly,.38+rnd()*.82,.48+rnd()*.42,color,.025+rnd()*.075);
+  }
+}
+for(var d=0;d<120;d++){
+  var q=rnd()*Math.PI*2,r=Math.sqrt(rnd())*rx*.84;
+  var tint=rnd(),color=tint<.3?"#d9e8ff":tint<.6?"#c9baff":"#b9ecdf";
+  addStar(Math.cos(q)*r,Math.sin(q)*r*aspect,.3+rnd()*.65,.22+rnd()*.42,color,.018+rnd()*.06);
+}
+for(var c=0;c<38;c++){
+  var cq=rnd()*Math.PI*2,cr=Math.sqrt(rnd())*rx*.16;
+  addStar(Math.cos(cq)*cr,Math.sin(cq)*cr*aspect,.42+rnd()*.8,.58+rnd()*.36,"#f1edff",.035+rnd()*.08);
+}
+}
+function drawGalaxyStars(){
+  starTick++;
+  for(var i=0;i<galaxyStars.length;i++){
+    var s=galaxyStars[i],pulse=.32+.68*(.5+.5*Math.sin(starTick*s.twinkle+s.phase));
+    ctx.globalAlpha=s.alpha*pulse;ctx.fillStyle=s.color;
+    ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fill();
+  }
+  ctx.globalAlpha=1;
+}
 function draw(){
-ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(spaceCanvas,0,0,W,H);drawGalaxyStars();
 if($("trails").checked){
 ctx.lineWidth=1.35;ctx.lineJoin="round";
 bodies.forEach(function(b){var n=b.tr.length;if(n<2)return;ctx.strokeStyle=col(b,.58);ctx.beginPath();
@@ -224,7 +267,13 @@ if(last!==n-1){var q=project3(b.tr[n-1][0],b.tr[n-1][1],0);if(q){if(!started)ctx
 bodies.forEach(function(b){var p=w2s(b.x,b.y);if(p[3]<=0||!Number.isFinite(p[0])||p[0]<-70||p[1]<-70||p[0]>W+70||p[1]>H+70)return;var r=Math.max(drawnRadius(b)*p[2],1.8);
 ctx.fillStyle=col(b);ctx.beginPath();ctx.arc(p[0],p[1],r,0,6.2832);ctx.fill();
 if(b===sel){ctx.strokeStyle=C.acc;ctx.lineWidth=2;ctx.beginPath();ctx.arc(p[0],p[1],r+5,0,6.2832);ctx.stroke()}
-if($("vecs").checked){var k=12,q=w2s(b.x+b.vx*k,b.y+b.vy*k);if(q[3]>0){ctx.strokeStyle=C.acc;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.stroke()}}
+if($("vecs").checked){var k=12,q=w2s(b.x+b.vx*k,b.y+b.vy*k);if(q[3]>0&&Number.isFinite(q[0])&&Number.isFinite(q[1])){
+/* Draw a directional arrow; its length remains proportional to velocity. */
+var dx=q[0]-p[0],dy=q[1]-p[1],ang=Math.atan2(dy,dx),alen=Math.hypot(dx,dy);
+ctx.strokeStyle=C.acc;ctx.fillStyle=C.acc;ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.stroke();
+if(alen>5){ctx.beginPath();ctx.moveTo(q[0],q[1]);ctx.lineTo(q[0]-6*Math.cos(ang-.48),q[1]-6*Math.sin(ang-.48));ctx.lineTo(q[0]-6*Math.cos(ang+.48),q[1]-6*Math.sin(ang+.48));ctx.closePath();ctx.fill()}
+/* Speed is the magnitude of the physical velocity, not the projected arrow length. */
+var label=Math.hypot(b.vx,b.vy).toFixed(2),lx=q[0]+7,ly=q[1]-7;ctx.font="11px system-ui,sans-serif";ctx.textAlign="left";ctx.textBaseline="middle";var tw=ctx.measureText(label).width;ctx.fillStyle="rgba(3,7,18,.82)";ctx.fillRect(lx-3,ly-8,tw+6,16);ctx.fillStyle="#ffffff";ctx.fillText(label,lx,ly);ctx.textBaseline="alphabetic"}}
 });
 if(sel){var p=w2s(sel.x,sel.y);if(p[3]>0){ctx.fillStyle=C.ink;ctx.font="12px system-ui,sans-serif";ctx.fillText(sel.name||"Body",p[0]+Math.max(drawnRadius(sel)*p[2],1.8)+9,p[1]-8)}}
 if(drag&&drag.mode==="place"){var q=drag.cur;ctx.strokeStyle=C.acc;ctx.lineWidth=2;ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(drag.sx,drag.sy);ctx.lineTo(q[0],q[1]);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=C.acc;ctx.beginPath();ctx.arc(drag.sx,drag.sy,4,0,6.2832);ctx.fill()}
@@ -242,7 +291,7 @@ var f=$("follow").value;if(f==="com"){var c=com();view.cx=c.x;view.cy=c.y}else i
 draw();if(frame%3===0||!running)info();requestAnimationFrame(loop)}
 
 /* ---------- interaction ---------- */
-function resize(){var r=cv.getBoundingClientRect();dpr=window.devicePixelRatio||1;W=r.width;H=r.height;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
+function resize(){var r=cv.getBoundingClientRect();dpr=window.devicePixelRatio||1;W=r.width;H=r.height;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);paintSpaceBackground()}
 function pos(e){var r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]}
 var handTimer=null;
 function hideHand(){if(handTimer){clearTimeout(handTimer);handTimer=null}handEl.classList.remove("visible","closed")}
