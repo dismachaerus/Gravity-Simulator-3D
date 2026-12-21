@@ -58,8 +58,8 @@ label{display:flex;align-items:center;gap:6px;color:var(--mute)}
 </div><div id="hud"></div></div>
 <aside>
 <h1>Gravity Simulator 3D</h1>
-<p class="sub">A planar N-body gravity model with a movable 3D perspective camera.</p>
-<div class="row"><button id="readme">Read me: orbital drift</button></div>
+<p class="sub">A real-time, planar Newtonian N-body model. Every body gravitationally influences every other body; trajectories emerge as the system evolves.</p>
+<div class="row"><button id="readme">Read me: physics &amp; orbital drift</button></div>
 
 <section><h2>Simulation</h2>
 <div class="row"><button class="main" id="play">Pause</button><button id="step">Step</button><button id="reset">Reset</button><button id="theme">Theme</button></div>
@@ -107,7 +107,9 @@ label{display:flex;align-items:center;gap:6px;color:var(--mute)}
 </aside>
 </div>
 <dialog id="readmeDialog" style="max-width:min(680px,calc(100vw - 28px));max-height:85vh;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);padding:22px;box-shadow:0 18px 60px rgba(0,0,0,.4)">
-  <h2 style="font-size:19px;margin:0 0 12px">Why do the bodies drift instead of orbiting in place?</h2>
+  <h2 style="font-size:19px;margin:0 0 12px">How the physics works — and why the bodies may drift</h2>
+  <p>This is a <b>real-time Newtonian N-body simulation</b>, not a pre-rendered animation with fixed orbital paths. At every integration step, the engine recalculates the gravitational acceleration between every pair of bodies using their current positions. Each body influences all the others, so the trajectories evolve in response to their mutual gravitational interactions.</p>
+  <p>The engine advances the system with a <b>leapfrog-style numerical integration</b>. The model is intentionally idealized: motion is confined to the x-y plane, gravity is softened at very short distances, and collisions can optionally merge bodies. It is not a full three-dimensional or relativistic ephemeris.</p>
   <p>You may notice that the planets and other bodies do not always orbit around a stationary centre. The whole system can travel through space while the bodies continue their orbital motion. Depending on the camera angle, this may look like a sweeping or helicoidal trajectory.</p>
   <p>This is a consequence of the <b>initial total momentum</b> of the system.</p>
   <h3>1. Every initial velocity contributes momentum</h3>
@@ -245,27 +247,76 @@ g.addColorStop(0,"rgba("+rgb+","+alpha+")");g.addColorStop(.4,"rgba("+rgb+","+(a
 spaceCtx.fillStyle=g;spaceCtx.beginPath();spaceCtx.arc(0,0,rx,0,Math.PI*2);spaceCtx.fill();spaceCtx.restore();
 }
 function paintGalaxy(x,y,rx,ry,angle,rgb,seed){
-/* Galaxies are only discrete stars: no arm paths, halo blur, ellipse or solid core. */
+/* Every galactic arm and branch is made from separate flickering stars.
+   No connecting paths, smeared arm strokes, or galaxy-shaped blur are drawn. */
 var rnd=seededRandom(seed),ca=Math.cos(angle),sa=Math.sin(angle),aspect=ry/rx;
 function addStar(lx,ly,r,alpha,color,twinkle){
   galaxyStars.push({x:x+lx*ca-ly*sa,y:y+lx*sa+ly*ca,r:r,alpha:alpha,color:color,phase:rnd()*Math.PI*2,twinkle:twinkle});
 }
+function starColor(){
+  var tint=rnd();
+  return tint<.19?"#ffffff":tint<.43?"#b8dfff":tint<.70?"#d1c4ff":"#c7f5e9";
+}
+
+/* Two principal spiral arms, built from individual stellar points. */
 for(var arm=0;arm<2;arm++){
-  for(var i=0;i<230;i++){
-    var t=(i+rnd()*.8)/230,theta=t*5.7+arm*Math.PI+(rnd()-.5)*(.08+.18*t);
+  for(var i=0;i<240;i++){
+    var t=(i+rnd()*.8)/240;
+    var theta=t*5.7+arm*Math.PI+(rnd()-.5)*(.08+.18*t);
     var radius=rx*(.07+t*.79)+(rnd()-.5)*rx*(.012+.035*t);
     var lx=Math.cos(theta)*radius+(rnd()-.5)*rx*.008;
     var ly=(Math.sin(theta)*radius+(rnd()-.5)*rx*.014)*aspect;
-    var tint=rnd(),color=tint<.22?"#ffffff":tint<.48?"#b8dfff":tint<.72?"#d1c4ff":"#c7f5e9";
-    addStar(lx,ly,.38+rnd()*.82,.48+rnd()*.42,color,.025+rnd()*.075);
+    addStar(lx,ly,.38+rnd()*.82,.48+rnd()*.42,starColor(),.025+rnd()*.075);
   }
 }
-for(var d=0;d<120;d++){
+
+/* Three secondary branches split away from each principal arm.
+   Their curves are suggested only by the positions of their stars. */
+var branchStarts=[.27,.50,.73];
+for(var mainArm=0;mainArm<2;mainArm++){
+  for(var branch=0;branch<branchStarts.length;branch++){
+    var t0=branchStarts[branch];
+    var rootTheta=t0*5.7+mainArm*Math.PI;
+    var rootRadius=rx*(.07+t0*.79);
+    var side=((branch%2===0)?1:-1)*(mainArm===0?1:-1);
+    var branchLength=.145+(branch%2)*.025;
+
+    for(var j=0;j<46;j++){
+      var u=(j+rnd()*.85)/46;
+      var theta=rootTheta+side*(.075+u*.43)+(rnd()-.5)*(.035+.055*u);
+      var radius=rootRadius+rx*(.012+u*branchLength)+(rnd()-.5)*rx*(.008+.018*u);
+      var lx=Math.cos(theta)*radius;
+      var ly=Math.sin(theta)*radius*aspect;
+      addStar(lx,ly,.30+rnd()*.70,.34+rnd()*.48,starColor(),.025+rnd()*.075);
+    }
+
+    /* Fine offshoots give the arms a natural, feathered branching structure. */
+    for(var twig=0;twig<2;twig++){
+      var anchor=twig===0?.38:.70;
+      var twigTheta=rootTheta+side*(.075+anchor*.43);
+      var twigRadius=rootRadius+rx*(.012+anchor*branchLength);
+      var twigSide=twig===0?-side:side*.62;
+      for(var k=0;k<15;k++){
+        var v=(k+rnd()*.8)/15;
+        var a=twigTheta+twigSide*(.025+v*.19)+(rnd()-.5)*.045;
+        var rr=twigRadius+rx*(.008+v*.075)+(rnd()-.5)*rx*.012;
+        var tx=Math.cos(a)*rr;
+        var ty=Math.sin(a)*rr*aspect;
+        addStar(tx,ty,.27+rnd()*.58,.25+rnd()*.42,starColor(),.02+rnd()*.07);
+      }
+    }
+  }
+}
+
+/* Diffuse inter-arm stellar population, still rendered as distinct dots. */
+for(var d=0;d<110;d++){
   var q=rnd()*Math.PI*2,r=Math.sqrt(rnd())*rx*.84;
   var tint=rnd(),color=tint<.3?"#d9e8ff":tint<.6?"#c9baff":"#b9ecdf";
   addStar(Math.cos(q)*r,Math.sin(q)*r*aspect,.3+rnd()*.65,.22+rnd()*.42,color,.018+rnd()*.06);
 }
-for(var c=0;c<38;c++){
+
+/* Compact central star population; no filled or blurred core. */
+for(var c=0;c<36;c++){
   var cq=rnd()*Math.PI*2,cr=Math.sqrt(rnd())*rx*.16;
   addStar(Math.cos(cq)*cr,Math.sin(cq)*cr*aspect,.42+rnd()*.8,.58+rnd()*.36,"#f1edff",.035+rnd()*.08);
 }
