@@ -146,9 +146,10 @@ The repository includes a GitHub Actions publishing workflow at `.github/workflo
 A first self-contained browser prototype is committed as **[index.html](index.html)**. It currently provides:
 
 - A planar Newtonian N-body model with editable bodies and several example presets.
-- A perspective camera with yaw, pitch, and roll; left-drag orbit; right-drag pan; wheel/pinch zoom; and camera reset/top-down controls.
+- A perspective camera with yaw, pitch, and roll; left-drag orbit; right-drag pan; wheel/pinch zoom; and camera reset/top-down controls. The pointer uses an open-hand cursor and closes while dragging.
 - Persistent trajectory history with an explicit clear control.
-- A reference grid, velocity vectors, centre-of-mass/selected-body following, and optional merge-on-collision behavior.
+- A generated deep-space backdrop with distant stars, spiral-galaxy details, and layered fluorescent nebula colours led by deep purple, blue, and green. The old reference grid has been removed from the current view.
+- Velocity vectors, centre-of-mass/selected-body following, and optional merge-on-collision behavior.
 - Body rendering whose displayed radius follows the cube root of mass (the equal-density sphere relationship), with a visual-size slider. The display scale does not change gravity or collision radii.
 
 **Important limitation:** the current prototype is not yet a genuine 3D N-body simulator. Body positions, velocities, and gravitational motion remain confined to the x-y plane; the 3D camera changes the view, not the physics. This prototype is an interface and camera starting point, not the completed 3D engine.
