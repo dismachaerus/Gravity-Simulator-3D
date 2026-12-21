@@ -170,24 +170,30 @@ function kahanAddScalar(state,value){
   state.correction=(next-state.sum)-adjusted;
   state.sum=next;
 }
+var accelSumX=new Float64Array(0),accelSumY=new Float64Array(0);
+var accelCorrectionX=new Float64Array(0),accelCorrectionY=new Float64Array(0);
 function accel(){
   var n=bodies.length,i,j,a,b,dx,dy,d2,f;
-  var sumAx=new Float64Array(n),sumAy=new Float64Array(n);
-  var corrAx=new Float64Array(n),corrAy=new Float64Array(n);
-  for(i=0;i<n;i++){bodies[i].ax=0;bodies[i].ay=0}
+  if(accelSumX.length!==n){
+    accelSumX=new Float64Array(n);accelSumY=new Float64Array(n);
+    accelCorrectionX=new Float64Array(n);accelCorrectionY=new Float64Array(n);
+  }else{
+    accelSumX.fill(0);accelSumY.fill(0);
+    accelCorrectionX.fill(0);accelCorrectionY.fill(0);
+  }
   for(i=0;i<n;i++){
     a=bodies[i];
     for(j=i+1;j<n;j++){
       b=bodies[j];dx=b.x-a.x;dy=b.y-a.y;
       d2=dx*dx+dy*dy+EPS2;
       f=G/(d2*Math.sqrt(d2));
-      kahanAdd(sumAx,corrAx,i,b.m*f*dx);
-      kahanAdd(sumAy,corrAy,i,b.m*f*dy);
-      kahanAdd(sumAx,corrAx,j,-a.m*f*dx);
-      kahanAdd(sumAy,corrAy,j,-a.m*f*dy);
+      kahanAdd(accelSumX,accelCorrectionX,i,b.m*f*dx);
+      kahanAdd(accelSumY,accelCorrectionY,i,b.m*f*dy);
+      kahanAdd(accelSumX,accelCorrectionX,j,-a.m*f*dx);
+      kahanAdd(accelSumY,accelCorrectionY,j,-a.m*f*dy);
     }
   }
-  for(i=0;i<n;i++){bodies[i].ax=sumAx[i];bodies[i].ay=sumAy[i]}
+  for(i=0;i<n;i++){bodies[i].ax=accelSumX[i];bodies[i].ay=accelSumY[i]}
   accOK=true;
 }
 function step(){if(!accOK)accel();var h=DT/2,i,b;
