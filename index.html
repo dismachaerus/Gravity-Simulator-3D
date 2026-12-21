@@ -346,7 +346,7 @@ if(drag&&drag.mode==="place"){var q=drag.cur;ctx.strokeStyle=C.acc;ctx.lineWidth
 function info(){var h="t = <b>"+t.toPrecision(7)+"</b> · <b>"+bodies.length+"</b> bodies · zoom <b>"+view.s.toPrecision(3)+"</b>× · camera <b>"+Math.round(camera.yaw)+"° / "+Math.round(camera.pitch)+"° / "+Math.round(camera.roll)+"°</b>";
 if(sel)h+="<br>"+(sel.name||"Body")+": m <b>"+sel.m.toPrecision(7)+"</b> · speed <b>"+Math.hypot(sel.vx,sel.vy).toPrecision(7)+"</b>";
 $("hud").innerHTML=h;$("sel").textContent=sel?"Selected: "+(sel.name||"Body")+" (editing)":"No body selected"}
-function fillForm(){if(!sel)return;$("m").value=sel.m.toPrecision(9);$("name").value=sel.name;$("x").value=sel.x.toPrecision(9);$("y").value=sel.y.toPrecision(9);$("vx").value=sel.vx.toPrecision(9);$("vy").value=sel.vy.toPrecision(9)}
+function fillForm(){if(!sel)return;$("m").value=String(sel.m);$("name").value=sel.name;$("x").value=String(sel.x);$("y").value=String(sel.y);$("vx").value=String(sel.vx);$("vy").value=String(sel.vy)}
 
 /* ---------- loop ---------- */
 var frame=0;
