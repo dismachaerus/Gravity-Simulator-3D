@@ -59,9 +59,12 @@ label{display:flex;align-items:center;gap:6px;color:var(--mute)}
 <aside>
 <h1>Gravity Simulator 3D</h1>
 <p class="sub">A planar N-body gravity model with a movable 3D perspective camera.</p>
+<div class="row"><button id="readme">Read me: orbital drift</button></div>
 
 <section><h2>Simulation</h2>
 <div class="row"><button class="main" id="play">Pause</button><button id="step">Step</button><button id="reset">Reset</button><button id="theme">Theme</button></div>
+<div class="row"><button id="zeroMomentum">Set total momentum to zero</button></div>
+<p class="hint">Subtracts the centre-of-mass velocity from every body, removing common drift while preserving relative velocities. Trail history is restarted in the new reference frame.</p>
 <label for="speed">Speed</label><input type="range" id="speed" min="1" max="60" value="8">
 <div class="row" style="margin-top:8px"><select id="preset" aria-label="Preset"></select></div>
 </section>
@@ -103,6 +106,29 @@ label{display:flex;align-items:center;gap:6px;color:var(--mute)}
 </div>
 </aside>
 </div>
+<dialog id="readmeDialog" style="max-width:min(680px,calc(100vw - 28px));max-height:85vh;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);padding:22px;box-shadow:0 18px 60px rgba(0,0,0,.4)">
+  <h2 style="font-size:19px;margin:0 0 12px">Why do the bodies drift instead of orbiting in place?</h2>
+  <p>You may notice that the planets and other bodies do not always orbit around a stationary centre. The whole system can travel through space while the bodies continue their orbital motion. Depending on the camera angle, this may look like a sweeping or helicoidal trajectory.</p>
+  <p>This is a consequence of the <b>initial total momentum</b> of the system.</p>
+  <h3>1. Every initial velocity contributes momentum</h3>
+  <p>The momentum of body i is <b>pᵢ = mᵢ × vᵢ</b>. The total momentum is <b>Pₜₒₜₐₗ = Σ(mᵢ × vᵢ)</b>.</p>
+  <p>If these momenta do not balance, total momentum is nonzero. Internal gravitational forces cannot change the total momentum of an isolated system, so its centre of mass continues moving at constant velocity.</p>
+  <h3>2. The centre of mass is moving</h3>
+  <p>Total mass: <b>Mₜₒₜₐₗ = Σmᵢ</b>.</p>
+  <p>Centre-of-mass velocity: <b>V꜀ₘ = Pₜₒₜₐₗ / Mₜₒₜₐₗ</b>.</p>
+  <p>Each body's motion combines its motion relative to the centre of mass with the common translational motion of that centre. The apparent path depends on the reference frame and camera projection.</p>
+  <p><b>Important:</b> This simulator's physics is confined to the x-y plane. Its camera provides a 3D perspective, but the simulated trajectories are not genuine three-dimensional helices.</p>
+  <h3>3. How to obtain stationary orbital motion</h3>
+  <p>To make the centre of mass stationary, subtract the same centre-of-mass velocity from every body's initial velocity:</p>
+  <p><b>vᵢ′ = vᵢ − V꜀ₘ</b></p>
+  <p>Component by component: <b>vₓᵢ′ = vₓᵢ − V꜀ₘ,ₓ</b> and <b>vᵧᵢ′ = vᵧᵢ − V꜀ₘ,ᵧ</b>.</p>
+  <p>Then <b>Pₜₒₜₐₗ′ = 0</b>. Positions, masses and relative velocities are unchanged. Only the common translational motion is removed.</p>
+  <p><b>Do not set every velocity to zero.</b> That would destroy the orbital conditions. Use the <b>Set total momentum to zero</b> control to perform the correction automatically. The trail history is restarted because its old points belong to the previous reference frame.</p>
+  <h3>4. What about the Solar System?</h3>
+  <p>The Sun is not an absolutely stationary centre. It moves in response to the gravitational influence of the planets and other bodies. Astronomers often use a barycentric reference frame, in which the system's centre of mass is at rest.</p>
+  <p>Neither a drifting nor a zero-total-momentum configuration is inherently more physical. They describe the same internal gravitational dynamics in different inertial reference frames.</p>
+  <div class="row" style="margin-top:18px"><button id="closeReadme" class="main">Close</button></div>
+</dialog>
 <script>
 (function(){
 var G=1,DT=0.05,EPS2=4;
@@ -324,6 +350,19 @@ cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",function
 cv.addEventListener("wheel",function(e){e.preventDefault();var p=pos(e);zoomAt(p[0],p[1],Math.exp(-e.deltaY*0.0015))},{passive:false});
 
 function addBody(x,y,vx,vy){var m=Math.max(+$("m").value||1,0.01),b=mk($("name").value||"Body "+(uid+1),m,x,y,vx,vy);b.tr=[[x,y]];bodies.push(b);sel=b;accOK=false;fillForm();info()}
+$("readme").onclick=function(){$("readmeDialog").showModal()};
+$("closeReadme").onclick=function(){$("readmeDialog").close()};
+$("readmeDialog").addEventListener("click",function(e){if(e.target===$("readmeDialog"))$("readmeDialog").close()});
+$("zeroMomentum").onclick=function(){
+  var totalMass=0,px=0,py=0;
+  bodies.forEach(function(b){totalMass+=b.m;px+=b.m*b.vx;py+=b.m*b.vy});
+  if(!(totalMass>0))return;
+  var vxCM=px/totalMass,vyCM=py/totalMass;
+  bodies.forEach(function(b){b.vx-=vxCM;b.vy-=vyCM;b.tr=[[b.x,b.y]]});
+  accOK=false;
+  if(sel)fillForm();
+  info();
+};
 $("add").onclick=function(){addBody(+$("x").value||0,+$("y").value||0,+$("vx").value||0,+$("vy").value||0)};
 $("upd").onclick=function(){if(!sel)return;sel.m=Math.max(+$("m").value||1,0.01);sel.name=$("name").value;sel.x=+$("x").value||0;sel.y=+$("y").value||0;sel.vx=+$("vx").value||0;sel.vy=+$("vy").value||0;sel.tr=[[sel.x,sel.y]];accOK=false;info()};
 $("del").onclick=function(){if(!sel)return;bodies=bodies.filter(function(b){return b!==sel});sel=null;accOK=false;info()};
