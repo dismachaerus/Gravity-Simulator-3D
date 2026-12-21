@@ -126,7 +126,7 @@ label{display:flex;align-items:center;gap:6px;color:var(--mute)}
   <p>Component by component: <b>vₓᵢ′ = vₓᵢ − V꜀ₘ,ₓ</b> and <b>vᵧᵢ′ = vᵧᵢ − V꜀ₘ,ᵧ</b>.</p>
   <p>Then <b>Pₜₒₜₐₗ′ = 0</b>. Positions, masses and relative velocities are unchanged. Only the common translational motion is removed.</p>
   <p><b>Do not set every velocity to zero.</b> That would destroy the orbital conditions. Use the <b>Set total momentum to zero</b> control to perform the correction automatically. The trail history is restarted because its old points belong to the previous reference frame.</p>
-  <p><b>About preset names:</b> the examples use familiar astronomical names, including Sun, Mercury, Venus, Earth, Mars, Jupiter, Ceres, and 1P/Halley. These are labels for familiar objects; the presets' masses, distances, velocities, and trajectories are illustrative simulation values, not measured Solar System ephemerides.</p>
+  <p><b>About preset names:</b> the four-planet preset uses exoplanet catalogue names as mass-scale references, ordered to roughly match the model masses: Proxima Centauri b (about 1.055 Earth masses), GJ 3998 b (about 2.47), TRAPPIST-1 e (about 0.692), and OGLE-2005-BLG-390L b (about 5.5). These planets belong to different real star systems; here their names are illustrative labels only. The simulated masses, distances, velocities, and orbits are not their measured physical parameters. The comet-flyby preset also uses familiar astronomical labels, but its parameters are illustrative.</p>
   <h3>4. What about the Solar System?</h3>
   <p>The Sun is not an absolutely stationary centre. It moves in response to the gravitational influence of the planets and other bodies. Astronomers often use a barycentric reference frame, in which the system's centre of mass is at rest.</p>
   <p>Neither a drifting nor a zero-total-momentum configuration is inherently more physical. They describe the same internal gravitational dynamics in different inertial reference frames.</p>
@@ -144,7 +144,7 @@ var view={cx:0,cy:0,cz:0,s:1},camera={yaw:-25,pitch:60,roll:0},C={},drag=null,pt
 function mk(n,m,x,y,vx,vy,h){return{id:++uid,name:n,m:m,x:x,y:y,vx:vx,vy:vy,ax:0,ay:0,hue:h==null?Math.floor(Math.random()*360):h,tr:[]}}
 function orbit(c,n,m,r,a,h){var v=Math.sqrt(G*c.m/r);return mk(n,m,c.x+r*Math.cos(a),c.y+r*Math.sin(a),c.vx-v*Math.sin(a),c.vy+v*Math.cos(a),h)}
 var presets={
-"Star with four planets":function(){var s=mk("Sun",1000,0,0,0,0,40),a=[s];[[60,1,"Mercury"],[100,2.5,"Venus"],[160,0.6,"Earth"],[250,6,"Jupiter"]].forEach(function(p,i){a.push(orbit(s,p[2],p[1],p[0],Math.random()*6.28,[10,150,200,260][i]))});return a},
+"Star with four planets":function(){var s=mk("Central Star",1000,0,0,0,0,40),a=[s];[[60,1,"Proxima Centauri b"],[100,2.5,"GJ 3998 b"],[160,0.6,"TRAPPIST-1 e"],[250,6,"OGLE-2005-BLG-390L b"]].forEach(function(p,i){a.push(orbit(s,p[2],p[1],p[0],Math.random()*6.28,[10,150,200,260][i]))});return a},
 "Binary star and a planet":function(){var a=[mk("Star A",500,-40,0,0,-1.77,35),mk("Star B",500,40,0,0,1.77,15)];a.push(orbit(mk("c",1000,0,0,0,0),"Planet",1,250,0.8,200));return a},
 "Figure-eight three-body":function(){var L=100,k=Math.sqrt(10),u=0.466203685*k,w=0.43236573*k;return[mk("A",1000,-0.97000436*L,0.24308753*L,u,w,200),mk("B",1000,0.97000436*L,-0.24308753*L,u,w,30),mk("C",1000,0,0,-2*u,-2*w,120)]},
 "Comet flyby":function(){var s=mk("Sun",1000,0,0,0,0,40);return[s,orbit(s,"Jupiter",3,100,0,210),orbit(s,"Ceres",0.5,160,3,140),mk("1P/Halley",0.05,-380,170,3.2,-1.1,180)]},
