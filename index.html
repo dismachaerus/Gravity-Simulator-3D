@@ -16,6 +16,7 @@ body{margin:0;height:100%;background:var(--page);color:var(--ink);font:14px/1.45
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--page);z-index:10}
 #app{display:flex;height:100%}
 #stage{position:relative;flex:1;min-width:0;background:var(--sky)}
+#spaceBackground{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;z-index:0;pointer-events:none;display:block}
 canvas{position:relative;z-index:1;display:block;width:100%;height:100%;touch-action:none;cursor:none}
 canvas.grabbing,canvas.place{cursor:none}
 #handCursor{position:absolute;left:0;top:0;width:15px;height:17px;z-index:5;pointer-events:none;opacity:0;transform:translate(0,0) scale(.92);transform-origin:top left;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7));transition:opacity .12s ease,transform .08s ease}
@@ -51,7 +52,7 @@ label{display:flex;align-items:center;gap:6px;color:var(--mute)}
 </head>
 <body>
 <div id="app">
-<div id="stage"><!-- Diffuse canvas-rendered cosmic backdrop; galaxies are made from stars, not arm lines. -->
+<div id="stage"><img id="spaceBackground" src="assets/deep-space-nebula.svg" alt="" aria-hidden="true"><!-- Restored original detailed SVG nebula background. -->
 <canvas id="c" aria-label="Gravity simulation"></canvas><div id="handCursor" aria-hidden="true">
 <svg class="hand-open" viewBox="0 0 48 48"><path d="M15 26V10a3 3 0 0 1 6 0v12V7a3 3 0 0 1 6 0v15V9a3 3 0 0 1 6 0v17l2-5a3 3 0 0 1 5 2l-4 14c-1.2 4.2-4.1 7-9 7h-5c-3.1 0-5.8-1.5-7.5-4.1L8 30a3 3 0 0 1 5-3l2 2z" fill="#f3f7ff" stroke="#1b2b4a" stroke-width="1.8" stroke-linejoin="round"/></svg>
 <svg class="hand-closed" viewBox="0 0 48 48"><path d="M10 23a3 3 0 0 1 4-2l3 2v-8a3 3 0 0 1 6 0v6-9a3 3 0 0 1 6 0v9-7a3 3 0 0 1 6 0v11l1-3a3 3 0 0 1 6 2l-3 10c-1.2 4.1-4.4 6.5-8.8 6.5h-7.5c-3.2 0-5.9-1.4-7.8-4l-6-8a3 3 0 0 1 2.1-5z" fill="#f3f7ff" stroke="#1b2b4a" stroke-width="1.8" stroke-linejoin="round"/></svg>
@@ -245,7 +246,7 @@ spaceCtx.fillStyle=core;spaceCtx.beginPath();spaceCtx.arc(0,0,rx*.25,0,Math.PI*2
 }
 
 function draw(){
-ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(spaceCanvas,0,0,W,H);
+ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
 if($("trails").checked){
 ctx.lineWidth=1.35;ctx.lineJoin="round";
 bodies.forEach(function(b){var n=b.tr.length;if(n<2)return;ctx.strokeStyle=col(b,.58);ctx.beginPath();
@@ -282,7 +283,7 @@ var f=$("follow").value;if(f==="com"){var c=com();view.cx=c.x;view.cy=c.y}else i
 draw();if(frame%3===0||!running)info();requestAnimationFrame(loop)}
 
 /* ---------- interaction ---------- */
-function resize(){var r=cv.getBoundingClientRect();dpr=window.devicePixelRatio||1;W=r.width;H=r.height;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);paintSpaceBackground()}
+function resize(){var r=cv.getBoundingClientRect();dpr=window.devicePixelRatio||1;W=r.width;H=r.height;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
 function pos(e){var r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]}
 var handTimer=null;
 function hideHand(){if(handTimer){clearTimeout(handTimer);handTimer=null}handEl.classList.remove("visible","closed")}
