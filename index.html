@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gravity Simulator 3D</title>
+<meta name="claude:search" content="A browser-based planar Newtonian N-body gravity simulator with persistent trajectories and a movable yaw-pitch-roll 3D perspective camera. Add bodies, edit initial conditions, explore presets, and inspect orbital motion with a perspective reference grid.">
+<style>
+:root{--page:#eef1f7;--panel:#fff;--line:#cfd7e6;--ink:#141b2d;--mute:#5a6784;--accent:#2f5bd8;--sky:#f6f8fc;--star:#b86e00;--lit:42%;--hl:rgba(47,91,216,.12);
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--page:#070b15;--panel:#0e1527;--line:#223052;--ink:#dce5f7;--mute:#8d9bbd;--accent:#7ea4ff;--sky:#050810;--star:#ffcf7a;--lit:64%;--hl:rgba(126,164,255,.14)}}
+:root[data-theme="dark"]{--page:#070b15;--panel:#0e1527;--line:#223052;--ink:#dce5f7;--mute:#8d9bbd;--accent:#7ea4ff;--sky:#050810;--star:#ffcf7a;--lit:64%;--hl:rgba(126,164,255,.14)}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;height:100%;background:var(--page);color:var(--ink);font:14px/1.45 "Avenir Next","Segoe UI",system-ui,sans-serif}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--page);z-index:10}
+#app{display:flex;height:100%}
+#stage{position:relative;flex:1;min-width:0;background:var(--sky)}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas.place{cursor:crosshair}
+#hud{position:absolute;left:12px;top:12px;padding:6px 10px;border:1px solid var(--line);background:var(--panel);border-radius:6px;font-variant-numeric:tabular-nums;color:var(--mute);pointer-events:none;max-width:calc(100% - 24px)}
+#hud b{color:var(--ink);font-weight:600}
+aside{width:320px;flex:none;overflow-y:auto;background:var(--panel);border-left:1px solid var(--line);padding:14px}
+h1{font-size:17px;margin:0 0 2px;letter-spacing:.01em}
+.sub{color:var(--mute);margin:0 0 12px;font-size:13px}
+section{border-top:1px solid var(--line);padding:12px 0}
+h2{font-size:13px;margin:0 0 8px;font-weight:650}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+button,select,input{font:inherit;color:var(--ink)}
+button{border:1px solid var(--line);background:var(--panel);padding:6px 11px;border-radius:6px;cursor:pointer;min-height:34px}
+button:hover{border-color:var(--accent)}
+button.main{background:var(--accent);border-color:var(--accent);color:var(--page);font-weight:600}
+button.danger:hover{border-color:#d9534f;color:#d9534f}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+select,input[type=number]{border:1px solid var(--line);background:var(--panel);padding:5px 7px;border-radius:6px;min-height:34px;width:100%}
+input[type=range]{width:100%;accent-color:var(--accent)}
+label{display:flex;align-items:center;gap:6px;color:var(--mute)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid label{display:block;font-size:12px}
+.hint{color:var(--mute);font-size:12px;margin:6px 0 0}
+#sel{color:var(--accent);font-weight:600;margin:0 0 8px}
+@media (max-width:760px){#app{flex-direction:column}aside{width:100%;height:46%;border-left:0;border-top:1px solid var(--line)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+<div id="stage"><canvas id="c" aria-label="Gravity simulation"></canvas><div id="hud"></div></div>
+<aside>
+<h1>Gravity Simulator 3D</h1>
+<p class="sub">A planar N-body gravity model with a movable 3D perspective camera.</p>
+
+<section><h2>Simulation</h2>
+<div class="row"><button class="main" id="play">Pause</button><button id="step">Step</button><button id="reset">Reset</button><button id="theme">Theme</button></div>
+<label for="speed">Speed</label><input type="range" id="speed" min="1" max="60" value="8">
+<div class="row" style="margin-top:8px"><select id="preset" aria-label="Preset"></select></div>
+</section>
+
+<section><h2>3D Camera</h2>
+<label for="camYaw">Yaw <span id="yawVal">−25°</span></label><input type="range" id="camYaw" min="-180" max="180" value="-25">
+<label for="camPitch">Pitch <span id="pitchVal">60°</span></label><input type="range" id="camPitch" min="5" max="90" value="60">
+<label for="camRoll">Roll <span id="rollVal">0°</span></label><input type="range" id="camRoll" min="-180" max="180" value="0">
+<div class="row" style="margin-top:8px"><button id="topView">Top-down</button><button id="resetCamera">Reset 3D view</button></div>
+<p class="hint">Left-drag to orbit; right-drag to pan. Ctrl + left-drag to roll. Click a body to select it; with Place mode enabled, left-drag to add a body. Wheel or pinch to zoom. The current physics remains in the x-y plane.</p>
+</section>
+
+<section><h2>View & Trails</h2>
+<div class="row"><button id="zout" aria-label="Zoom out">−</button><button id="zin" aria-label="Zoom in">+</button><button id="fit">Fit all</button></div>
+<div class="row"><select id="follow" aria-label="Follow"><option value="none">Camera: free</option><option value="sel">Camera: follow selected</option><option value="com">Camera: centre of mass</option></select></div>
+<div class="row"><label><input type="checkbox" id="trails" checked>Show trails</label><label><input type="checkbox" id="vecs">Velocity arrows</label></div>
+<div class="row"><label><input type="checkbox" id="grid" checked>Reference grid</label><label><input type="checkbox" id="merge" checked>Merge on collision</label></div>
+<div class="row"><button id="clearTrails">Clear trail history</button></div>
+<p class="hint">Trails record every integration step and remain until cleared or the simulation is reset. Long runs use more memory.</p>
+</section>
+
+<section><h2>Bodies</h2>
+<p id="sel">No body selected</p>
+<div class="grid">
+<label>Mass<input type="number" id="m" value="1" min="0.01" step="any"></label>
+<label>Name<input type="text" id="name" placeholder="optional" style="width:100%;border:1px solid var(--line);background:var(--panel);padding:5px 7px;border-radius:6px;min-height:34px;color:var(--ink)"></label>
+<label>x<input type="number" id="x" value="0" step="any"></label>
+<label>y<input type="number" id="y" value="0" step="any"></label>
+<label>Velocity x<input type="number" id="vx" value="0" step="any"></label>
+<label>Velocity y<input type="number" id="vy" value="0" step="any"></label>
+</div>
+<div class="row" style="margin-top:10px"><button class="main" id="add">Add body</button><button id="upd">Update selected</button><button class="danger" id="del">Delete</button></div>
+<label for="bodyScale">Drawn body size <span id="bodyScaleVal">1.0×</span></label><input type="range" id="bodyScale" min="0.5" max="3" step="0.1" value="1">
+<p class="hint">Displayed radius scales as the cube root of mass, as for equal-density spheres. This visual setting does not alter collision radii or gravity.</p>
+<label style="margin-top:4px"><input type="checkbox" id="place">Place by dragging on the canvas</label>
+<p class="hint">With placing on, press where the body should appear and drag to set its velocity. Mass comes from the field above.</p>
+</section>
+</div>
+</aside>
+</div>
+<script>
+(function(){
+var G=1,DT=0.05,EPS2=4;
+var cv=document.getElementById("c"),ctx=cv.getContext("2d");
+var $=function(i){return document.getElementById(i)};
+var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0;
+var view={cx:0,cy:0,s:1},camera={yaw:-25,pitch:60,roll:0},C={},drag=null,ptrs=new Map(),pinch=0,W=0,H=0,dpr=1,bodySizeScale=1;
+
+/* ---------- presets ---------- */
+function mk(n,m,x,y,vx,vy,h){return{id:++uid,name:n,m:m,x:x,y:y,vx:vx,vy:vy,ax:0,ay:0,hue:h==null?Math.floor(Math.random()*360):h,tr:[]}}
+function orbit(c,n,m,r,a,h){var v=Math.sqrt(G*c.m/r);return mk(n,m,c.x+r*Math.cos(a),c.y+r*Math.sin(a),c.vx-v*Math.sin(a),c.vy+v*Math.cos(a),h)}
+var presets={
+"Star with four planets":function(){var s=mk("Star",1000,0,0,0,0,40),a=[s];[[60,1,"Ember"],[100,2.5,"Marsh"],[160,0.6,"Ice"],[250,6,"Giant"]].forEach(function(p,i){a.push(orbit(s,p[2],p[1],p[0],Math.random()*6.28,[10,150,200,260][i]))});return a},
+"Binary star and a planet":function(){var a=[mk("Star A",500,-40,0,0,-1.77,35),mk("Star B",500,40,0,0,1.77,15)];a.push(orbit(mk("c",1000,0,0,0,0),"Planet",1,250,0.8,200));return a},
+"Figure-eight three-body":function(){var L=100,k=Math.sqrt(10),u=0.466203685*k,w=0.43236573*k;return[mk("A",1000,-0.97000436*L,0.24308753*L,u,w,200),mk("B",1000,0.97000436*L,-0.24308753*L,u,w,30),mk("C",1000,0,0,-2*u,-2*w,120)]},
+"Comet flyby":function(){var s=mk("Star",1000,0,0,0,0,40);return[s,orbit(s,"Planet",3,100,0,210),orbit(s,"Moon-less rock",0.5,160,3,140),mk("Comet",0.05,-380,170,3.2,-1.1,180)]},
+"Disc of 200 bodies":function(){var s=mk("Core",2500,0,0,0,0,40),a=[s];for(var i=0;i<200;i++){var r=50+Math.random()*280,o=orbit(s,"",0.1+Math.random()*0.6,r,Math.random()*6.28,200+Math.random()*80);o.vx*=1+(Math.random()-.5)*.06;o.vy*=1+(Math.random()-.5)*.06;o.name="Rock "+(i+1);a.push(o)}return a}
+};
+var pre=$("preset");Object.keys(presets).forEach(function(k){var o=document.createElement("option");o.textContent="Preset: "+k;o.value=k;pre.appendChild(o)});
+
+function load(k){bodies=presets[k]();t=0;sel=null;accOK=false;view.cx=0;view.cy=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;recordTrailSamples();syncCameraUI();fit();info()}
+pre.onchange=function(){load(pre.value)};
+
+/* ---------- physics ---------- */
+function accel(){var n=bodies.length,i,j,a,b,dx,dy,d2,f;
+for(i=0;i<n;i++){bodies[i].ax=0;bodies[i].ay=0}
+for(i=0;i<n;i++){a=bodies[i];for(j=i+1;j<n;j++){b=bodies[j];dx=b.x-a.x;dy=b.y-a.y;d2=dx*dx+dy*dy+EPS2;f=G/(d2*Math.sqrt(d2));a.ax+=b.m*f*dx;a.ay+=b.m*f*dy;b.ax-=a.m*f*dx;b.ay-=a.m*f*dy}}
+accOK=true}
+function step(){if(!accOK)accel();var h=DT/2,i,b;
+for(i=0;i<bodies.length;i++){b=bodies[i];b.vx+=b.ax*h;b.vy+=b.ay*h;b.x+=b.vx*DT;b.y+=b.vy*DT}
+accel();
+for(i=0;i<bodies.length;i++){b=bodies[i];b.vx+=b.ax*h;b.vy+=b.ay*h}
+t+=DT;recordTrailSamples()}
+function physicalRadius(b){return 1.2*Math.cbrt(b.m)}
+function drawnRadius(b){return 1.8*Math.cbrt(b.m)*bodySizeScale}
+function collide(){if(!$("merge").checked)return;var i,j,a,b,d,M,k;
+for(i=0;i<bodies.length;i++){for(j=i+1;j<bodies.length;j++){a=bodies[i];b=bodies[j];d=Math.hypot(a.x-b.x,a.y-b.y);
+if(d<physicalRadius(a)+physicalRadius(b)){if(b.m>a.m){k=a;a=b;b=k}M=a.m+b.m;
+a.vx=(a.m*a.vx+b.m*b.vx)/M;a.vy=(a.m*a.vy+b.m*b.vy)/M;a.x=(a.m*a.x+b.m*b.x)/M;a.y=(a.m*a.y+b.m*b.y)/M;a.m=M;
+if(sel===b)sel=a;bodies=bodies.filter(function(q){return q!==b});accOK=false;i=-1;break}}}}
+function com(){var M=0,x=0,y=0;bodies.forEach(function(b){M+=b.m;x+=b.m*b.x;y+=b.m*b.y});return M?{x:x/M,y:y/M}:{x:0,y:0}}
+
+/* ---------- 3D camera and projection ---------- */
+function clamp(x,a,b){return Math.max(a,Math.min(b,x))}
+function basis(){
+var y=camera.yaw*Math.PI/180,p=camera.pitch*Math.PI/180,r=camera.roll*Math.PI/180;
+var cy=Math.cos(y),sy=Math.sin(y),cp=Math.cos(p),sp=Math.sin(p),cr=Math.cos(r),sr=Math.sin(r);
+var r0=[cy,sy,0],u0=[-sp*sy,sp*cy,cp],n=[cp*sy,-cp*cy,sp];
+return{right:[r0[0]*cr+u0[0]*sr,r0[1]*cr+u0[1]*sr,r0[2]*cr+u0[2]*sr],
+up:[-r0[0]*sr+u0[0]*cr,-r0[1]*sr+u0[1]*cr,-r0[2]*sr+u0[2]*cr],n:n};
+}
+function cameraDistance(){return Math.max(240,2.4*Math.max(W,H)/Math.max(view.s,0.000001))}
+function project3(x,y,z){
+var b=basis(),dx=x-view.cx,dy=y-view.cy,dz=z||0,D=cameraDistance();
+var sx=dx*b.right[0]+dy*b.right[1]+dz*b.right[2];
+var sy=dx*b.up[0]+dy*b.up[1]+dz*b.up[2];
+var along=dx*b.n[0]+dy*b.n[1]+dz*b.n[2],depth=D-along;
+if(depth<=D*0.015)return null;
+var k=D/depth;
+return{x:W/2+sx*view.s*k,y:H/2-sy*view.s*k,scale:view.s*k,depth:depth};
+}
+function w2s(x,y){var p=project3(x,y,0);return p?[p.x,p.y,p.scale,p.depth]:[NaN,NaN,0,-1]}
+function s2w(px,py){
+var b=basis(),D=cameraDistance(),kx=(px-W/2)/(view.s*D),ky=(H/2-py)/(view.s*D);
+var ox=view.cx+D*b.n[0],oy=view.cy+D*b.n[1],oz=D*b.n[2];
+var dx=-b.n[0]+kx*b.right[0]+ky*b.up[0],dy=-b.n[1]+kx*b.right[1]+ky*b.up[1],dz=-b.n[2]+kx*b.right[2]+ky*b.up[2];
+if(Math.abs(dz)<1e-9)return[view.cx,view.cy];
+var q=-oz/dz;if(q<0)return[view.cx,view.cy];return[ox+q*dx,oy+q*dy];
+}
+function fit(){if(!bodies.length||!W)return;var c=com(),d=bodies.map(function(b){return Math.hypot(b.x-c.x,b.y-c.y)}).sort(function(a,b){return a-b}),r=d[Math.floor(d.length*0.92)]||d[d.length-1]||50;
+r=Math.max(r*1.25,30);view.cx=c.x;view.cy=c.y;view.s=Math.min(W,H)/2/r}
+function panBy(dx,dy){var b=basis(),k=1/view.s;view.cx+=(-dx*b.right[0]+dy*b.up[0])*k;view.cy+=(-dx*b.right[1]+dy*b.up[1])*k}
+function zoomAt(px,py,f){
+var anchor=s2w(px,py);view.s=clamp(view.s*f,0.0005,500);
+/* Re-centre iteratively so the point under the cursor stays nearly fixed under perspective. */
+for(var i=0;i<2;i++){var p=project3(anchor[0],anchor[1],0);if(!p)break;panBy(px-p.x,py-p.y)}
+}
+function syncCameraUI(){
+$("camYaw").value=Math.round(camera.yaw);$("camPitch").value=Math.round(camera.pitch);$("camRoll").value=Math.round(camera.roll);
+$("yawVal").textContent=Math.round(camera.yaw)+"°";$("pitchVal").textContent=Math.round(camera.pitch)+"°";$("rollVal").textContent=Math.round(camera.roll)+"°";
+}
+function resetCamera(top){if(top){camera.yaw=0;camera.pitch=90;camera.roll=0}else{camera.yaw=-25;camera.pitch=60;camera.roll=0}syncCameraUI();}
+function recordTrailSamples(){bodies.forEach(function(b){if(!b.tr)b.tr=[];b.tr.push([b.x,b.y])})}
+function clearTrailHistory(){bodies.forEach(function(b){b.tr=[[b.x,b.y]]})}
+
+/* ---------- drawing ---------- */
+function colors(){var s=getComputedStyle(document.documentElement);C={sky:s.getPropertyValue("--sky").trim(),ink:s.getPropertyValue("--ink").trim(),mute:s.getPropertyValue("--mute").trim(),acc:s.getPropertyValue("--accent").trim(),star:s.getPropertyValue("--star").trim(),lit:s.getPropertyValue("--lit").trim(),line:s.getPropertyValue("--line").trim()}}
+function col(b,a){return b.m>=300?C.star:"hsla("+b.hue+",70%,"+C.lit+","+(a==null?1:a)+")"}
+function drawGrid(){
+if(!$('grid').checked)return;
+var spacing=90/view.s;if(!Number.isFinite(spacing)||spacing<=0)return;
+var ix=Math.floor(view.cx/spacing),iy=Math.floor(view.cy/spacing),span=9;
+ctx.save();ctx.lineWidth=1;ctx.strokeStyle=C.line;ctx.globalAlpha=.48;
+for(var i=ix-span;i<=ix+span;i++){
+var a=project3(i*spacing,(iy-span)*spacing,0),b=project3(i*spacing,(iy+span)*spacing,0);if(!a||!b)continue;
+ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+}
+for(var j=iy-span;j<=iy+span;j++){
+var c=project3((ix-span)*spacing,j*spacing,0),d=project3((ix+span)*spacing,j*spacing,0);if(!c||!d)continue;
+ctx.beginPath();ctx.moveTo(c.x,c.y);ctx.lineTo(d.x,d.y);ctx.stroke();
+}
+/* The two coordinate axes make the orbital plane and its orientation easier to read. */
+ctx.globalAlpha=.7;ctx.strokeStyle=C.acc;ctx.lineWidth=1.5;
+var x1=project3((ix-span)*spacing,0,0),x2=project3((ix+span)*spacing,0,0);
+if(x1&&x2){ctx.beginPath();ctx.moveTo(x1.x,x1.y);ctx.lineTo(x2.x,x2.y);ctx.stroke()}
+ctx.strokeStyle=C.star;var y1=project3(0,(iy-span)*spacing,0),y2=project3(0,(iy+span)*spacing,0);
+if(y1&&y2){ctx.beginPath();ctx.moveTo(y1.x,y1.y);ctx.lineTo(y2.x,y2.y);ctx.stroke()}
+ctx.restore();
+}
+function draw(){
+ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=C.sky;ctx.fillRect(0,0,W,H);drawGrid();
+if($("trails").checked){
+ctx.lineWidth=1.35;ctx.lineJoin="round";
+bodies.forEach(function(b){var n=b.tr.length;if(n<2)return;ctx.strokeStyle=col(b,.58);ctx.beginPath();
+/* Keep the complete history in memory, but sample long paths for responsive rendering. */
+var stride=Math.max(1,Math.ceil((n-1)/3500)),started=false,last=-1;
+for(var i=0;i<n;i+=stride){var p=project3(b.tr[i][0],b.tr[i][1],0);if(!p){started=false;continue}if(!started){ctx.moveTo(p.x,p.y);started=true}else ctx.lineTo(p.x,p.y);last=i}
+if(last!==n-1){var q=project3(b.tr[n-1][0],b.tr[n-1][1],0);if(q){if(!started)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y)}}ctx.stroke();
+});
+}
+bodies.forEach(function(b){var p=w2s(b.x,b.y);if(p[3]<=0||!Number.isFinite(p[0])||p[0]<-70||p[1]<-70||p[0]>W+70||p[1]>H+70)return;var r=Math.max(drawnRadius(b)*p[2],1.8);
+ctx.fillStyle=col(b);ctx.beginPath();ctx.arc(p[0],p[1],r,0,6.2832);ctx.fill();
+if(b===sel){ctx.strokeStyle=C.acc;ctx.lineWidth=2;ctx.beginPath();ctx.arc(p[0],p[1],r+5,0,6.2832);ctx.stroke()}
+if($("vecs").checked){var k=12,q=w2s(b.x+b.vx*k,b.y+b.vy*k);if(q[3]>0){ctx.strokeStyle=C.acc;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.stroke()}}
+});
+if(sel){var p=w2s(sel.x,sel.y);if(p[3]>0){ctx.fillStyle=C.ink;ctx.font="12px system-ui,sans-serif";ctx.fillText(sel.name||"Body",p[0]+Math.max(drawnRadius(sel)*p[2],1.8)+9,p[1]-8)}}
+if(drag&&drag.mode==="place"){var q=drag.cur;ctx.strokeStyle=C.acc;ctx.lineWidth=2;ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(drag.sx,drag.sy);ctx.lineTo(q[0],q[1]);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=C.acc;ctx.beginPath();ctx.arc(drag.sx,drag.sy,4,0,6.2832);ctx.fill()}
+}
+
+function info(){var h="t = <b>"+t.toFixed(1)+"</b> · <b>"+bodies.length+"</b> bodies · zoom <b>"+view.s.toPrecision(3)+"</b>× · camera <b>"+Math.round(camera.yaw)+"° / "+Math.round(camera.pitch)+"° / "+Math.round(camera.roll)+"°</b>";
+if(sel)h+="<br>"+(sel.name||"Body")+": m <b>"+sel.m.toPrecision(3)+"</b> · speed <b>"+Math.hypot(sel.vx,sel.vy).toFixed(2)+"</b>";
+$("hud").innerHTML=h;$("sel").textContent=sel?"Selected: "+(sel.name||"Body")+" (editing)":"No body selected"}
+function fillForm(){if(!sel)return;$("m").value=+sel.m.toPrecision(5);$("name").value=sel.name;$("x").value=+sel.x.toFixed(3);$("y").value=+sel.y.toFixed(3);$("vx").value=+sel.vx.toFixed(4);$("vy").value=+sel.vy.toFixed(4)}
+
+/* ---------- loop ---------- */
+var frame=0;
+function loop(){if(running){var n=+$("speed").value;for(var i=0;i<n;i++)step();collide();frame++}
+var f=$("follow").value;if(f==="com"){var c=com();view.cx=c.x;view.cy=c.y}else if(f==="sel"&&sel){view.cx=sel.x;view.cy=sel.y}
+draw();if(frame%3===0||!running)info();requestAnimationFrame(loop)}
+
+/* ---------- interaction ---------- */
+function resize(){var r=cv.getBoundingClientRect();dpr=window.devicePixelRatio||1;W=r.width;H=r.height;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
+function pos(e){var r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]}
+function pick(px,py){var best=null,bd=1e9;bodies.forEach(function(b){var p=w2s(b.x,b.y);if(p[3]<=0)return;var d=Math.hypot(p[0]-px,p[1]-py);if(d<bd&&d<Math.max(16,drawnRadius(b)*p[2]+6)){bd=d;best=b}});return best}
+cv.addEventListener("contextmenu",function(e){e.preventDefault()});
+cv.addEventListener("pointerdown",function(e){cv.setPointerCapture(e.pointerId);var p=pos(e);ptrs.set(e.pointerId,p);
+if(ptrs.size===2){drag=null;var a=Array.from(ptrs.values());pinch=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);return}
+if(e.button===2){drag={mode:"pan",last:p,moved:0,selectOnClick:false}}
+else if($("place").checked){drag={mode:"place",sx:p[0],sy:p[1],cur:p}}
+else if(e.pointerType==="touch"){drag={mode:"pan",last:p,moved:0,selectOnClick:false}}
+else{drag={mode:"rotate",last:p,moved:0,roll:e.ctrlKey}};
+});
+cv.addEventListener("pointermove",function(e){if(!ptrs.has(e.pointerId))return;var p=pos(e);ptrs.set(e.pointerId,p);
+if(ptrs.size===2){var a=Array.from(ptrs.values()),d=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);if(pinch>0)zoomAt((a[0][0]+a[1][0])/2,(a[0][1]+a[1][1])/2,d/pinch);pinch=d;return}
+if(!drag)return;if(drag.mode==="place"){drag.cur=p}
+else{var dx=p[0]-drag.last[0],dy=p[1]-drag.last[1];drag.moved+=Math.abs(dx)+Math.abs(dy);
+if(drag.mode==="rotate"){
+if(e.ctrlKey||drag.roll)camera.roll=clamp(camera.roll+dx*.45,-180,180);
+else{camera.yaw=clamp(camera.yaw+dx*.45,-180,180);camera.pitch=clamp(camera.pitch-dy*.45,5,90)}syncCameraUI();
+}else if(drag.moved>4){if($("follow").value!=="none")$("follow").value="none";panBy(dx,dy)}drag.last=p}
+});
+function up(e){var p=pos(e);ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=0;if(!drag)return;
+if(drag.mode==="place"){var w=s2w(drag.sx,drag.sy),v=s2w(p[0],p[1]);addBody(w[0],w[1],(v[0]-w[0])*0.1,(v[1]-w[1])*0.1)}
+else if(drag.mode==="rotate"&&drag.moved<=4){sel=pick(p[0],p[1]);fillForm();info()}
+drag=null}
+cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",function(e){ptrs.delete(e.pointerId);drag=null});
+cv.addEventListener("wheel",function(e){e.preventDefault();var p=pos(e);zoomAt(p[0],p[1],Math.exp(-e.deltaY*0.0015))},{passive:false});
+
+function addBody(x,y,vx,vy){var m=Math.max(+$("m").value||1,0.01),b=mk($("name").value||"Body "+(uid+1),m,x,y,vx,vy);b.tr=[[x,y]];bodies.push(b);sel=b;accOK=false;fillForm();info()}
+$("add").onclick=function(){addBody(+$("x").value||0,+$("y").value||0,+$("vx").value||0,+$("vy").value||0)};
+$("upd").onclick=function(){if(!sel)return;sel.m=Math.max(+$("m").value||1,0.01);sel.name=$("name").value;sel.x=+$("x").value||0;sel.y=+$("y").value||0;sel.vx=+$("vx").value||0;sel.vy=+$("vy").value||0;sel.tr=[[sel.x,sel.y]];accOK=false;info()};
+$("del").onclick=function(){if(!sel)return;bodies=bodies.filter(function(b){return b!==sel});sel=null;accOK=false;info()};
+$("bodyScale").oninput=function(){bodySizeScale=+this.value;$("bodyScaleVal").textContent=bodySizeScale.toFixed(1)+"×"};
+$("play").onclick=function(){running=!running;$("play").textContent=running?"Pause":"Play"};
+$("step").onclick=function(){running=false;$("play").textContent="Play";step();collide();info()};
+$("reset").onclick=function(){load(pre.value)};
+$("zin").onclick=function(){zoomAt(W/2,H/2,1.4)};$("zout").onclick=function(){zoomAt(W/2,H/2,1/1.4)};$("fit").onclick=function(){$("follow").value="none";fit()};
+$("camYaw").oninput=function(){camera.yaw=+this.value;syncCameraUI()};$("camPitch").oninput=function(){camera.pitch=+this.value;syncCameraUI()};$("camRoll").oninput=function(){camera.roll=+this.value;syncCameraUI()};
+$("topView").onclick=function(){resetCamera(true)};$("resetCamera").onclick=function(){resetCamera(false)};$("clearTrails").onclick=function(){clearTrailHistory()};
+$("place").onchange=function(){cv.className=this.checked?"place":""};
+$("theme").onclick=function(){var r=document.documentElement,dark=r.getAttribute("data-theme")==="dark"||(r.getAttribute("data-theme")!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);r.setAttribute("data-theme",dark?"light":"dark");colors()};
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change",colors);
+document.addEventListener("keydown",function(e){if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;if(e.code==="Space"){e.preventDefault();$("play").click()}else if(e.key==="f")$("fit").click()});
+window.addEventListener("resize",function(){resize()});
+new ResizeObserver(resize).observe(cv);
+
+colors();resize();syncCameraUI();load("Star with four planets");requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
