@@ -51,8 +51,7 @@ label{display:flex;align-items:center;gap:6px;color:var(--mute)}
 </head>
 <body>
 <div id="app">
-<!-- Exact supplied backdrop is loaded from assets/Gravity-Simulator-cosmic-background.webp. -->
-<div id="stage"><!-- SVG nebula backdrop: vector artwork, independent of the simulation canvas. -->
+<div id="stage"><!-- Diffuse canvas-rendered cosmic backdrop; galaxies are made from stars, not arm lines. -->
 <canvas id="c" aria-label="Gravity simulation"></canvas><div id="handCursor" aria-hidden="true">
 <svg class="hand-open" viewBox="0 0 48 48"><path d="M15 26V10a3 3 0 0 1 6 0v12V7a3 3 0 0 1 6 0v15V9a3 3 0 0 1 6 0v17l2-5a3 3 0 0 1 5 2l-4 14c-1.2 4.2-4.1 7-9 7h-5c-3.1 0-5.8-1.5-7.5-4.1L8 30a3 3 0 0 1 5-3l2 2z" fill="#f3f7ff" stroke="#1b2b4a" stroke-width="1.8" stroke-linejoin="round"/></svg>
 <svg class="hand-closed" viewBox="0 0 48 48"><path d="M10 23a3 3 0 0 1 4-2l3 2v-8a3 3 0 0 1 6 0v6-9a3 3 0 0 1 6 0v9-7a3 3 0 0 1 6 0v11l1-3a3 3 0 0 1 6 2l-3 10c-1.2 4.1-4.4 6.5-8.8 6.5h-7.5c-3.2 0-5.9-1.4-7.8-4l-6-8a3 3 0 0 1 2.1-5z" fill="#f3f7ff" stroke="#1b2b4a" stroke-width="1.8" stroke-linejoin="round"/></svg>
@@ -78,7 +77,8 @@ label{display:flex;align-items:center;gap:6px;color:var(--mute)}
 <section><h2>View & Trails</h2>
 <div class="row"><button id="zout" aria-label="Zoom out">−</button><button id="zin" aria-label="Zoom in">+</button><button id="fit">Fit all</button></div>
 <div class="row"><select id="follow" aria-label="Follow"><option value="none">Camera: free</option><option value="sel">Camera: follow selected</option><option value="com">Camera: centre of mass</option></select></div>
-<div class="row"><label><input type="checkbox" id="trails" checked>Show trails</label><label><input type="checkbox" id="vecs">Velocity arrows</label></div>
+<div class="row"><label><input type="checkbox" id="trails" checked>Show trails</label><label><input type="checkbox" id="vecs">Velocity arrows + speed labels</label></div>
+<p class="hint">Each velocity arrow is labelled with speed in simulation distance units per time unit.</p>
 <div class="row"><label><input type="checkbox" id="merge" checked>Merge on collision</label></div>
 <div class="row"><button id="clearTrails">Clear trail history</button></div>
 <p class="hint">Trails record every integration step and remain until cleared or the simulation is reset. Long runs use more memory.</p>
@@ -223,8 +223,22 @@ var rnd=seededRandom(seed);spaceCtx.save();spaceCtx.translate(x,y);spaceCtx.rota
 var halo=spaceCtx.createRadialGradient(0,0,0,0,0,rx*1.6);
 halo.addColorStop(0,"rgba("+rgb+",.22)");halo.addColorStop(.35,"rgba("+rgb+",.09)");halo.addColorStop(1,"rgba("+rgb+",0)");
 spaceCtx.fillStyle=halo;spaceCtx.beginPath();spaceCtx.arc(0,0,rx*1.6,0,Math.PI*2);spaceCtx.fill();
-for(var arm=0;arm<2;arm++){spaceCtx.beginPath();for(var i=0;i<=100;i++){var t=i/100,q=t*5.7+arm*Math.PI,r=rx*(.07+t*.79),px=Math.cos(q)*r,py=Math.sin(q)*r;if(i===0)spaceCtx.moveTo(px,py);else spaceCtx.lineTo(px,py)}spaceCtx.strokeStyle="rgba("+rgb+",.30)";spaceCtx.lineWidth=Math.max(1.2,rx*.012);spaceCtx.stroke()}
-for(var d=0;d<90;d++){var q=rnd()*Math.PI*2,r=Math.sqrt(rnd())*rx*.84;spaceCtx.fillStyle="rgba("+rgb+","+(.025+rnd()*.1)+")";spaceCtx.beginPath();spaceCtx.arc(Math.cos(q)*r,Math.sin(q)*r,.45+rnd()*1.25,0,Math.PI*2);spaceCtx.fill()}
+/* Spiral structure is formed entirely by discrete stars. No arm paths or strokes. */
+for(var armStar=0;armStar<640;armStar++){
+  var armIndex=armStar&1, t=.035+Math.pow(rnd(),.82)*.965;
+  var theta=t*5.7+armIndex*Math.PI+(rnd()-.5)*(.10+.27*t);
+  var radius=rx*(.055+t*.80)+(rnd()-.5)*rx*(.018+.065*t);
+  var px=Math.cos(theta)*radius,py=Math.sin(theta)*radius;
+  var starR=.35+rnd()*1.15,alpha=.18+rnd()*.72,tint=rnd();
+  spaceCtx.fillStyle=tint<.22?"rgba(255,235,219,"+alpha+")":tint<.53?"rgba(198,207,255,"+alpha+")":"rgba("+rgb+","+(alpha*.9)+")";
+  spaceCtx.beginPath();spaceCtx.arc(px,py,starR,0,Math.PI*2);spaceCtx.fill();
+}
+/* A sparse stellar disc adds depth between the arms. */
+for(var d=0;d<190;d++){
+  var q=rnd()*Math.PI*2,r=Math.sqrt(rnd())*rx*.84;
+  spaceCtx.fillStyle="rgba(225,229,255,"+(.12+rnd()*.58)+")";
+  spaceCtx.beginPath();spaceCtx.arc(Math.cos(q)*r,Math.sin(q)*r,.3+rnd()*.85,0,Math.PI*2);spaceCtx.fill();
+}
 var core=spaceCtx.createRadialGradient(0,0,0,0,0,rx*.25);
 core.addColorStop(0,"rgba(225,224,255,.82)");core.addColorStop(.16,"rgba("+rgb+",.5)");core.addColorStop(1,"rgba("+rgb+",0)");
 spaceCtx.fillStyle=core;spaceCtx.beginPath();spaceCtx.arc(0,0,rx*.25,0,Math.PI*2);spaceCtx.fill();spaceCtx.restore();
@@ -244,7 +258,13 @@ if(last!==n-1){var q=project3(b.tr[n-1][0],b.tr[n-1][1],0);if(q){if(!started)ctx
 bodies.forEach(function(b){var p=w2s(b.x,b.y);if(p[3]<=0||!Number.isFinite(p[0])||p[0]<-70||p[1]<-70||p[0]>W+70||p[1]>H+70)return;var r=Math.max(drawnRadius(b)*p[2],1.8);
 ctx.fillStyle=col(b);ctx.beginPath();ctx.arc(p[0],p[1],r,0,6.2832);ctx.fill();
 if(b===sel){ctx.strokeStyle=C.acc;ctx.lineWidth=2;ctx.beginPath();ctx.arc(p[0],p[1],r+5,0,6.2832);ctx.stroke()}
-if($("vecs").checked){var k=12,q=w2s(b.x+b.vx*k,b.y+b.vy*k);if(q[3]>0){ctx.strokeStyle=C.acc;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.stroke()}}
+if($("vecs").checked){var k=12,q=w2s(b.x+b.vx*k,b.y+b.vy*k);if(q[3]>0&&Number.isFinite(q[0])&&Number.isFinite(q[1])){
+/* Draw a directional arrow; its length remains proportional to velocity. */
+var dx=q[0]-p[0],dy=q[1]-p[1],ang=Math.atan2(dy,dx),alen=Math.hypot(dx,dy);
+ctx.strokeStyle=C.acc;ctx.fillStyle=C.acc;ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.stroke();
+if(alen>5){ctx.beginPath();ctx.moveTo(q[0],q[1]);ctx.lineTo(q[0]-6*Math.cos(ang-.48),q[1]-6*Math.sin(ang-.48));ctx.lineTo(q[0]-6*Math.cos(ang+.48),q[1]-6*Math.sin(ang+.48));ctx.closePath();ctx.fill()}
+/* Speed is the magnitude of the physical velocity, not the projected arrow length. */
+var label=Math.hypot(b.vx,b.vy).toFixed(2),lx=q[0]+7,ly=q[1]-7;ctx.font="11px system-ui,sans-serif";ctx.textAlign="left";ctx.textBaseline="middle";var tw=ctx.measureText(label).width;ctx.fillStyle="rgba(3,7,18,.82)";ctx.fillRect(lx-3,ly-8,tw+6,16);ctx.fillStyle="#ffffff";ctx.fillText(label,lx,ly);ctx.textBaseline="alphabetic"}}
 });
 if(sel){var p=w2s(sel.x,sel.y);if(p[3]>0){ctx.fillStyle=C.ink;ctx.font="12px system-ui,sans-serif";ctx.fillText(sel.name||"Body",p[0]+Math.max(drawnRadius(sel)*p[2],1.8)+9,p[1]-8)}}
 if(drag&&drag.mode==="place"){var q=drag.cur;ctx.strokeStyle=C.acc;ctx.lineWidth=2;ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(drag.sx,drag.sy);ctx.lineTo(q[0],q[1]);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=C.acc;ctx.beginPath();ctx.arc(drag.sx,drag.sy,4,0,6.2832);ctx.fill()}
