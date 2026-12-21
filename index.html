@@ -137,7 +137,7 @@ var G=1,DT=0.05,EPS2=4;
 var cv=document.getElementById("c"),ctx=cv.getContext("2d");
 var $=function(i){return document.getElementById(i)};
 var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0;
-var view={cx:0,cy:0,cz:0,s:1},camera={yaw:-25,pitch:60,roll:0},C={},drag=null,ptrs=new Map(),pinch=0,W=0,H=0,dpr=1,bodySizeScale=1;var spaceCanvas=document.createElement("canvas"),spaceCtx=spaceCanvas.getContext("2d");var galaxyStars=[],starTick=0;
+var view={cx:0,cy:0,cz:0,s:1},camera={yaw:-25,pitch:60,roll:0},C={},drag=null,ptrs=new Map(),pinch=0,W=0,H=0,dpr=1,bodySizeScale=1;var spaceCanvas=document.createElement("canvas"),spaceCtx=spaceCanvas.getContext("2d");var backgroundStars=[],starTick=0;
 
 /* ---------- presets ---------- */
 function mk(n,m,x,y,vx,vy,h){return{id:++uid,name:n,m:m,x:x,y:y,vx:vx,vy:vy,ax:0,ay:0,hue:h==null?Math.floor(Math.random()*360):h,tr:[]}}
@@ -220,8 +220,21 @@ function clearTrailHistory(){bodies.forEach(function(b){b.tr=[[b.x,b.y]]})}
 function colors(){var s=getComputedStyle(document.documentElement);C={sky:s.getPropertyValue("--sky").trim(),ink:s.getPropertyValue("--ink").trim(),mute:s.getPropertyValue("--mute").trim(),acc:s.getPropertyValue("--accent").trim(),star:s.getPropertyValue("--star").trim(),lit:s.getPropertyValue("--lit").trim(),line:s.getPropertyValue("--line").trim()}}
 function col(b,a){return b.m>=300?C.star:"hsla("+b.hue+",70%,"+C.lit+","+(a==null?1:a)+")"}
 function paintSpaceBackground(){
-if(!W||!H)return;galaxyStars=[];spaceCanvas.width=Math.max(1,Math.round(W*dpr));spaceCanvas.height=Math.max(1,Math.round(H*dpr));spaceCtx.setTransform(dpr,0,0,dpr,0,0);
-var bg=spaceCtx.createLinearGradient(0,0,W,H);bg.addColorStop(0,"#050313");bg.addColorStop(.42,"#080b24");bg.addColorStop(.72,"#061322");bg.addColorStop(1,"#030b13");spaceCtx.fillStyle=bg;spaceCtx.fillRect(0,0,W,H);
+if(!W||!H)return;
+backgroundStars=[];
+spaceCanvas.width=Math.max(1,Math.round(W*dpr));
+spaceCanvas.height=Math.max(1,Math.round(H*dpr));
+spaceCtx.setTransform(dpr,0,0,dpr,0,0);
+
+var bg=spaceCtx.createLinearGradient(0,0,W,H);
+bg.addColorStop(0,"#050313");
+bg.addColorStop(.42,"#080b24");
+bg.addColorStop(.72,"#061322");
+bg.addColorStop(1,"#030b13");
+spaceCtx.fillStyle=bg;
+spaceCtx.fillRect(0,0,W,H);
+
+/* Retain the diffuse coloured nebula clouds, but remove every galaxy shape. */
 var m=Math.max(W,H);
 paintGlow(W*.17,H*.22,m*.60,m*.34,-.48,"112,48,210",.25);
 paintGlow(W*.72,H*.24,m*.55,m*.30,.62,"34,63,190",.23);
@@ -229,15 +242,31 @@ paintGlow(W*.46,H*.82,m*.63,m*.31,-.23,"0,147,111",.20);
 paintGlow(W*.94,H*.72,m*.38,m*.24,-.8,"93,37,168",.16);
 paintGlow(W*.50,H*.42,m*.36,m*.16,.28,"20,115,157",.10);
 paintGlow(W*.06,H*.91,m*.42,m*.20,.15,"19,110,85",.13);
-paintGalaxy(W*.79,H*.29,Math.max(46,m*.105),Math.max(19,m*.032),-.42,"145,117,255",741);
-paintGalaxy(W*.24,H*.70,Math.max(35,m*.073),Math.max(15,m*.025),.26,"62,189,173",193);
-paintGalaxy(W*.53,H*.12,Math.max(23,m*.045),Math.max(10,m*.016),-.15,"122,139,255",821);
-var rnd=seededRandom(20261221),count=Math.round(W*H/1150);
-for(var i=0;i<count;i++){var x=rnd()*W,y=rnd()*H,r=rnd()<.94?.35+rnd()*.72:.95+rnd()*1.15,c=rnd(),al=.22+rnd()*.68;
-spaceCtx.fillStyle=c<.30?"rgba(167,150,255,"+al+")":c<.58?"rgba(117,190,255,"+al+")":c<.78?"rgba(107,244,204,"+al+")":"rgba(236,238,255,"+al+")";
-spaceCtx.beginPath();spaceCtx.arc(x,y,r,0,Math.PI*2);spaceCtx.fill();
-if(r>1.45){spaceCtx.globalAlpha=.16;spaceCtx.strokeStyle=spaceCtx.fillStyle;spaceCtx.lineWidth=.7;spaceCtx.beginPath();spaceCtx.moveTo(x-r*3,y);spaceCtx.lineTo(x+r*3,y);spaceCtx.moveTo(x,y-r*3);spaceCtx.lineTo(x,y+r*3);spaceCtx.stroke();spaceCtx.globalAlpha=1}}
-var v=spaceCtx.createRadialGradient(W*.5,H*.48,Math.min(W,H)*.18,W*.5,H*.48,m*.72);v.addColorStop(0,"rgba(0,0,0,0)");v.addColorStop(1,"rgba(0,0,8,.50)");spaceCtx.fillStyle=v;spaceCtx.fillRect(0,0,W,H);
+
+/* A denser, evenly distributed starfield. Every star flickers independently. */
+var rnd=seededRandom(20261221);
+var count=Math.min(12000,Math.max(900,Math.round(W*H/480)));
+var colors=["#ffffff","#d9e8ff","#b8dfff","#c9baff","#b9ecdf"];
+for(var i=0;i<count;i++){
+  var bright=rnd();
+  var radius=bright>.965?.95+rnd()*.85:.30+rnd()*.72;
+  var tint=Math.floor(rnd()*colors.length);
+  backgroundStars.push({
+    x:rnd()*W,
+    y:rnd()*H,
+    r:radius,
+    alpha:.28+rnd()*.66,
+    color:colors[tint],
+    phase:rnd()*Math.PI*2,
+    twinkle:.018+rnd()*.075
+  });
+}
+
+var vignette=spaceCtx.createRadialGradient(W*.5,H*.48,Math.min(W,H)*.18,W*.5,H*.48,m*.72);
+vignette.addColorStop(0,"rgba(0,0,0,0)");
+vignette.addColorStop(1,"rgba(0,0,8,.50)");
+spaceCtx.fillStyle=vignette;
+spaceCtx.fillRect(0,0,W,H);
 }
 function seededRandom(seed){return function(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}}
 function paintGlow(x,y,rx,ry,angle,rgb,alpha){
@@ -246,92 +275,22 @@ var g=spaceCtx.createRadialGradient(0,0,0,0,0,rx);
 g.addColorStop(0,"rgba("+rgb+","+alpha+")");g.addColorStop(.4,"rgba("+rgb+","+(alpha*.38)+")");g.addColorStop(1,"rgba("+rgb+",0)");
 spaceCtx.fillStyle=g;spaceCtx.beginPath();spaceCtx.arc(0,0,rx,0,Math.PI*2);spaceCtx.fill();spaceCtx.restore();
 }
-function paintGalaxy(x,y,rx,ry,angle,rgb,seed){
-/* Every galactic arm and branch is made from separate flickering stars.
-   No connecting paths, smeared arm strokes, or galaxy-shaped blur are drawn. */
-var rnd=seededRandom(seed),ca=Math.cos(angle),sa=Math.sin(angle),aspect=ry/rx;
-function addStar(lx,ly,r,alpha,color,twinkle){
-  galaxyStars.push({x:x+lx*ca-ly*sa,y:y+lx*sa+ly*ca,r:r,alpha:alpha,color:color,phase:rnd()*Math.PI*2,twinkle:twinkle});
-}
-function starColor(){
-  var tint=rnd();
-  return tint<.19?"#ffffff":tint<.43?"#b8dfff":tint<.70?"#d1c4ff":"#c7f5e9";
-}
-
-/* Two principal spiral arms, built from individual stellar points. */
-for(var arm=0;arm<2;arm++){
-  for(var i=0;i<240;i++){
-    var t=(i+rnd()*.8)/240;
-    var theta=t*5.7+arm*Math.PI+(rnd()-.5)*(.08+.18*t);
-    var radius=rx*(.07+t*.79)+(rnd()-.5)*rx*(.012+.035*t);
-    var lx=Math.cos(theta)*radius+(rnd()-.5)*rx*.008;
-    var ly=(Math.sin(theta)*radius+(rnd()-.5)*rx*.014)*aspect;
-    addStar(lx,ly,.38+rnd()*.82,.48+rnd()*.42,starColor(),.025+rnd()*.075);
-  }
-}
-
-/* Three secondary branches split away from each principal arm.
-   Their curves are suggested only by the positions of their stars. */
-var branchStarts=[.27,.50,.73];
-for(var mainArm=0;mainArm<2;mainArm++){
-  for(var branch=0;branch<branchStarts.length;branch++){
-    var t0=branchStarts[branch];
-    var rootTheta=t0*5.7+mainArm*Math.PI;
-    var rootRadius=rx*(.07+t0*.79);
-    var side=((branch%2===0)?1:-1)*(mainArm===0?1:-1);
-    var branchLength=.145+(branch%2)*.025;
-
-    for(var j=0;j<46;j++){
-      var u=(j+rnd()*.85)/46;
-      var theta=rootTheta+side*(.075+u*.43)+(rnd()-.5)*(.035+.055*u);
-      var radius=rootRadius+rx*(.012+u*branchLength)+(rnd()-.5)*rx*(.008+.018*u);
-      var lx=Math.cos(theta)*radius;
-      var ly=Math.sin(theta)*radius*aspect;
-      addStar(lx,ly,.30+rnd()*.70,.34+rnd()*.48,starColor(),.025+rnd()*.075);
-    }
-
-    /* Fine offshoots give the arms a natural, feathered branching structure. */
-    for(var twig=0;twig<2;twig++){
-      var anchor=twig===0?.38:.70;
-      var twigTheta=rootTheta+side*(.075+anchor*.43);
-      var twigRadius=rootRadius+rx*(.012+anchor*branchLength);
-      var twigSide=twig===0?-side:side*.62;
-      for(var k=0;k<15;k++){
-        var v=(k+rnd()*.8)/15;
-        var a=twigTheta+twigSide*(.025+v*.19)+(rnd()-.5)*.045;
-        var rr=twigRadius+rx*(.008+v*.075)+(rnd()-.5)*rx*.012;
-        var tx=Math.cos(a)*rr;
-        var ty=Math.sin(a)*rr*aspect;
-        addStar(tx,ty,.27+rnd()*.58,.25+rnd()*.42,starColor(),.02+rnd()*.07);
-      }
-    }
-  }
-}
-
-/* Diffuse inter-arm stellar population, still rendered as distinct dots. */
-for(var d=0;d<110;d++){
-  var q=rnd()*Math.PI*2,r=Math.sqrt(rnd())*rx*.84;
-  var tint=rnd(),color=tint<.3?"#d9e8ff":tint<.6?"#c9baff":"#b9ecdf";
-  addStar(Math.cos(q)*r,Math.sin(q)*r*aspect,.3+rnd()*.65,.22+rnd()*.42,color,.018+rnd()*.06);
-}
-
-/* Compact central star population; no filled or blurred core. */
-for(var c=0;c<36;c++){
-  var cq=rnd()*Math.PI*2,cr=Math.sqrt(rnd())*rx*.16;
-  addStar(Math.cos(cq)*cr,Math.sin(cq)*cr*aspect,.42+rnd()*.8,.58+rnd()*.36,"#f1edff",.035+rnd()*.08);
-}
-}
-function drawGalaxyStars(){
+function drawStarfield(){
   starTick++;
-  for(var i=0;i<galaxyStars.length;i++){
-    var s=galaxyStars[i],pulse=.32+.68*(.5+.5*Math.sin(starTick*s.twinkle+s.phase));
-    ctx.globalAlpha=s.alpha*pulse;ctx.fillStyle=s.color;
-    ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fill();
+  for(var i=0;i<backgroundStars.length;i++){
+    var star=backgroundStars[i];
+    var pulse=.18+.82*(.5+.5*Math.sin(starTick*star.twinkle+star.phase));
+    ctx.globalAlpha=star.alpha*pulse;
+    ctx.fillStyle=star.color;
+    ctx.beginPath();
+    ctx.arc(star.x,star.y,star.r,0,Math.PI*2);
+    ctx.fill();
   }
   ctx.globalAlpha=1;
 }
+
 function draw(){
-ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(spaceCanvas,0,0,W,H);drawGalaxyStars();
+ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(spaceCanvas,0,0,W,H);drawStarfield();
 if($("trails").checked){
 ctx.lineWidth=1.35;ctx.lineJoin="round";
 bodies.forEach(function(b){var n=b.tr.length;if(n<2)return;ctx.strokeStyle=col(b,.58);ctx.beginPath();
