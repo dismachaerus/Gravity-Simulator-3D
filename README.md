@@ -20,7 +20,7 @@ The project is in its planning and development stage. The capabilities below des
 
 ### 1. 3D N-body gravity engine
 
-- Three-dimensional position, velocity, and acceleration for every body (`x`, `y`, and `z)).
+- Three-dimensional position, velocity, and acceleration for every body (`x`, `y`, and `z`).
 - Pairwise Newtonian gravitational interactions, with a clearly documented gravitational constant and configurable units.
 - Configurable gravitational softening to handle close approaches and numerical singularities where appropriate.
 - Support for systems containing stars, planets, moons, comets, spacecraft, and user-defined bodies.
@@ -133,9 +133,21 @@ The project will not treat an attractive animation as evidence of a correct simu
 
 Test tolerances will be chosen for each numerical method and scenario rather than assuming exact conservation from a finite-step numerical simulation.
 
+## Current prototype
+
+A first self-contained browser prototype is committed as **[index.html](index.html)**. It currently provides:
+
+- A planar Newtonian N-body model with editable bodies and several example presets.
+- A perspective camera with yaw, pitch, and roll; left-drag orbit; right-drag pan; wheel/pinch zoom; and camera reset/top-down controls.
+- Persistent trajectory history with an explicit clear control.
+- A reference grid, velocity vectors, centre-of-mass/selected-body following, and optional merge-on-collision behavior.
+- Body rendering whose displayed radius follows the cube root of mass (the equal-density sphere relationship), with a visual-size slider. The display scale does not change gravity or collision radii.
+
+**Important limitation:** the current prototype is not yet a genuine 3D N-body simulator. Body positions, velocities, and gravitational motion remain confined to the x-y plane; the 3D camera changes the view, not the physics. This prototype is an interface and camera starting point, not the completed 3D engine.
+
 ## Development status
 
-<em>In development — initial architecture and requirements definition.</em>
+<em>In development — first browser prototype available; original-application audit and 3D physics design pending.</em>
 
 The original program's files will be examined before its feature set and behavior are treated as verified requirements. The new 3D engine and interface will be developed from scratch; existing behavior will be reproduced or improved deliberately, not assumed.
 
