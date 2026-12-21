@@ -98,7 +98,7 @@ var G=1,DT=0.05,EPS2=4;
 var cv=document.getElementById("c"),ctx=cv.getContext("2d");
 var $=function(i){return document.getElementById(i)};
 var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0;
-var view={cx:0,cy:0,s:1},camera={yaw:-25,pitch:60,roll:0},C={},drag=null,ptrs=new Map(),pinch=0,W=0,H=0,dpr=1,bodySizeScale=1;
+var view={cx:0,cy:0,cz:0,s:1},camera={yaw:-25,pitch:60,roll:0},C={},drag=null,ptrs=new Map(),pinch=0,W=0,H=0,dpr=1,bodySizeScale=1;
 
 /* ---------- presets ---------- */
 function mk(n,m,x,y,vx,vy,h){return{id:++uid,name:n,m:m,x:x,y:y,vx:vx,vy:vy,ax:0,ay:0,hue:h==null?Math.floor(Math.random()*360):h,tr:[]}}
@@ -112,7 +112,7 @@ var presets={
 };
 var pre=$("preset");Object.keys(presets).forEach(function(k){var o=document.createElement("option");o.textContent="Preset: "+k;o.value=k;pre.appendChild(o)});
 
-function load(k){bodies=presets[k]();t=0;sel=null;accOK=false;view.cx=0;view.cy=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;recordTrailSamples();syncCameraUI();fit();info()}
+function load(k){bodies=presets[k]();t=0;sel=null;accOK=false;view.cx=0;view.cy=0;view.cz=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;recordTrailSamples();syncCameraUI();fit();info()}
 pre.onchange=function(){load(pre.value)};
 
 /* ---------- physics ---------- */
@@ -145,7 +145,7 @@ up:[-r0[0]*sr+u0[0]*cr,-r0[1]*sr+u0[1]*cr,-r0[2]*sr+u0[2]*cr],n:n};
 }
 function cameraDistance(){return Math.max(240,2.4*Math.max(W,H)/Math.max(view.s,0.000001))}
 function project3(x,y,z){
-var b=basis(),dx=x-view.cx,dy=y-view.cy,dz=z||0,D=cameraDistance();
+var b=basis(),dx=x-view.cx,dy=y-view.cy,dz=(z||0)-view.cz,D=cameraDistance();
 var sx=dx*b.right[0]+dy*b.right[1]+dz*b.right[2];
 var sy=dx*b.up[0]+dy*b.up[1]+dz*b.up[2];
 var along=dx*b.n[0]+dy*b.n[1]+dz*b.n[2],depth=D-along;
@@ -156,14 +156,14 @@ return{x:W/2+sx*view.s*k,y:H/2-sy*view.s*k,scale:view.s*k,depth:depth};
 function w2s(x,y){var p=project3(x,y,0);return p?[p.x,p.y,p.scale,p.depth]:[NaN,NaN,0,-1]}
 function s2w(px,py){
 var b=basis(),D=cameraDistance(),kx=(px-W/2)/(view.s*D),ky=(H/2-py)/(view.s*D);
-var ox=view.cx+D*b.n[0],oy=view.cy+D*b.n[1],oz=D*b.n[2];
+var ox=view.cx+D*b.n[0],oy=view.cy+D*b.n[1],oz=view.cz+D*b.n[2];
 var dx=-b.n[0]+kx*b.right[0]+ky*b.up[0],dy=-b.n[1]+kx*b.right[1]+ky*b.up[1],dz=-b.n[2]+kx*b.right[2]+ky*b.up[2];
 if(Math.abs(dz)<1e-9)return[view.cx,view.cy];
 var q=-oz/dz;if(q<0)return[view.cx,view.cy];return[ox+q*dx,oy+q*dy];
 }
 function fit(){if(!bodies.length||!W)return;var c=com(),d=bodies.map(function(b){return Math.hypot(b.x-c.x,b.y-c.y)}).sort(function(a,b){return a-b}),r=d[Math.floor(d.length*0.92)]||d[d.length-1]||50;
-r=Math.max(r*1.25,30);view.cx=c.x;view.cy=c.y;view.s=Math.min(W,H)/2/r}
-function panBy(dx,dy){var b=basis(),k=1/view.s;view.cx+=(-dx*b.right[0]+dy*b.up[0])*k;view.cy+=(-dx*b.right[1]+dy*b.up[1])*k}
+r=Math.max(r*1.25,30);view.cx=c.x;view.cy=c.y;view.cz=0;view.s=Math.min(W,H)/2/r}
+function panBy(dx,dy){var b=basis(),k=1/view.s;/* Translate the camera target in full 3D. Near edge-on views, screen-up is almost perpendicular to the orbital x-y plane; the z component is therefore essential for intuitive vertical panning. */view.cx+=(-dx*b.right[0]+dy*b.up[0])*k;view.cy+=(-dx*b.right[1]+dy*b.up[1])*k;view.cz+=(-dx*b.right[2]+dy*b.up[2])*k}
 function zoomAt(px,py,f){
 var anchor=s2w(px,py);view.s=clamp(view.s*f,0.0005,500);
 /* Re-centre iteratively so the point under the cursor stays nearly fixed under perspective. */
