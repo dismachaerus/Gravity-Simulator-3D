@@ -133,6 +133,14 @@ The project will not treat an attractive animation as evidence of a correct simu
 
 Test tolerances will be chosen for each numerical method and scenario rather than assuming exact conservation from a finite-step numerical simulation.
 
+## Live preview
+
+The browser prototype is intended to be available at:
+
+**[Open Gravity Simulator 3D](https://ifaac.github.io/Gravity-Simulator-3D/)**
+
+The repository includes a GitHub Actions publishing workflow at `.github/workflows/pages.yml`. For the first deployment, enable **Settings → Pages → Build and deployment → Source: GitHub Actions** in this repository. The publishing workflow can then deploy the page.
+
 ## Current prototype
 
 A first self-contained browser prototype is committed as **[index.html](index.html)**. It currently provides:
