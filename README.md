@@ -1,178 +1,168 @@
 # Gravity Simulator 3D
 
-**An open-source, browser-based laboratory for 3D gravity, orbital mechanics, and N-body dynamics.**
+**An open-source, browser-based Newtonian N-body simulator with genuine three-dimensional motion.**
 
-Gravity Simulator 3D is a from-scratch project to build an interactive environment for exploring gravitational systems in three dimensions. The goal is to combine a scientifically grounded simulation engine with a capable 3D visualization and camera system, while remaining accessible in a modern desktop browser.
+Gravity Simulator 3D models the mutual gravitational interaction of bodies moving in three-dimensional space. Every body has a position and velocity in all three axes, and gravity can change all three velocity components. The application runs as a self-contained HTML page in a modern browser.
 
 > **Physics first. Visualization second.**
 
-The project is in its planning and development stage. The capabilities below describe the intended design; they are not claims that the features have already been implemented. We will inspect the supplied original application files before finalizing compatibility requirements and the implementation plan.
+The project is being developed as an accessible laboratory for orbital mechanics and N-body dynamics. The current browser application already includes the 3D gravity engine, perspective camera, editable initial conditions, trajectories, example systems, and optional collision merging.
 
-## Project goals
+## Current capabilities
 
-- Simulate genuine three-dimensional gravitational interactions between multiple bodies.
-- Make the simulation inspectable: expose useful physical quantities, diagnostics, and numerical settings.
-- Provide precise, intuitive control over the 3D scene and camera.
-- Support experiments ranging from simple two-body orbits to complex many-body systems.
-- Run locally in the browser without requiring a server or a dedicated GPU.
+### 1. Three-dimensional N-body gravity
 
-## Planned features
+Each body carries the state
 
-### 1. 3D N-body gravity engine
+\[
+\mathbf r_i=(x_i,y_i,z_i),\qquad
+\mathbf v_i=(v_{x,i},v_{y,i},v_{z,i}).
+\]
 
-- Three-dimensional position, velocity, and acceleration for every body (`x`, `y`, and `z`).
-- Pairwise Newtonian gravitational interactions, with a clearly documented gravitational constant and configurable units.
-- Configurable gravitational softening to handle close approaches and numerical singularities where appropriate.
-- Support for systems containing stars, planets, moons, comets, spacecraft, and user-defined bodies.
-- Scalable computation strategies, selected according to accuracy and performance requirements.
-- Deterministic, reproducible simulation runs when the same initial conditions and settings are used.
+The simulator calculates pairwise Newtonian gravitational acceleration using the full three-dimensional separation. With gravitational softening \(\varepsilon\),
 
-### 2. Numerical integration and simulation controls
+\[
+d_{ij}^{2}
+= (x_j-x_i)^2+(y_j-y_i)^2+(z_j-z_i)^2+\varepsilon^2,
+\]
 
-- Multiple integration methods, with their assumptions, strengths, and limitations documented.
-- A symplectic method such as leapfrog / velocity-Verlet for long-term orbital experiments.
-- Configurable timestep and simulation speed.
-- Play, pause, resume, single-step, reset, and restart controls.
-- Numerical safeguards and clear handling of invalid or extreme configurations.
-- Tests for simple cases with known analytical or independently computed solutions.
+\[
+\mathbf a_i
+=G\sum_{j\ne i}
+m_j\frac{\mathbf r_j-\mathbf r_i}{(d_{ij}^{2})^{3/2}}.
+\]
 
-### 3. Full 3D camera and navigation
+The x, y, and z components are accumulated separately using compensated summation. The interaction is pairwise and mutual: each pair contributes equal and opposite forces.
 
-- **Yaw, pitch, and roll** camera control.
-- Orbit around a selected body, a chosen point, or the system's center of mass.
-- Pan horizontally and vertically.
-- Zoom in and out, including mouse-wheel scrolling.
-- Dolly movement toward and away from the scene.
-- Perspective and orthographic projection modes.
-- Fit all bodies in view and focus on a selected body.
-- Follow a selected body or the system's center of mass.
-- Mouse, keyboard, and touch-friendly navigation where practical.
-- Smooth transitions between camera targets and viewing modes.
+### 2. Numerical integration
+
+The current engine uses a kick-drift-kick leapfrog (velocity-Verlet-style) update:
+
+1. Apply a half-step velocity kick using the current acceleration.
+2. Advance all three position coordinates by one full timestep.
+3. Recalculate the three-dimensional gravitational acceleration.
+4. Apply the remaining half-step velocity kick.
+
+The current model constants are:
+
+| Parameter | Value |
+|---|---:|
+| Gravitational constant, \(G\) | 1 |
+| Integration timestep, \(DT\) | 0.01 simulation time units |
+| Squared softening length, \(EPS2\) | 0.04 simulation distance units squared |
+| Softening length, \(\varepsilon=\sqrt{EPS2}\) | 0.2 simulation distance units |
+
+These are the simulator's original dimensionless model units. The application does not currently claim that they are SI, AU, Earth-mass, or day units.
+
+### 3. Planar examples remain planar
+
+The existing example presets and their initial-condition definitions are retained. The 3D extension adds zero-valued z position and z velocity by default; it does not rewrite the presets to create artificial vertical motion.
+
+A system initialized with every body at \(z=0\) and \(v_z=0\) remains in that plane under the symmetric Newtonian equations. To explore non-planar motion, give a body a nonzero z position or z velocity, or create a system with out-of-plane initial conditions.
+
+The included presets are:
+
+- **Star with four planets**
+- **Binary star and a planet**
+- **Figure-eight three-body**
+- **Comet flyby**
+- **Disc of 200 bodies**
+
+The comet preset's Halley initial y-velocity was adjusted to \(-0.9\) in the published model to avoid the previous Sun collision. Other preset initial conditions are not retuned by the 3D extension.
 
 ### 4. Bodies and initial conditions
 
-- Add, edit, duplicate, and remove bodies.
-- Configure mass, name, position, velocity, and visual radius independently.
-- Place bodies interactively in the 3D scene.
-- Set initial velocity vectors and inspect orbital state.
-- Select and inspect individual bodies.
-- Create and edit initial conditions for custom experiments.
+The body editor supports:
 
-### 5. Orbital mechanics and reference frames
+- Mass and name.
+- Position: x, y, and z.
+- Velocity: x, y, and z.
+- Adding, updating, selecting, and deleting bodies.
+- Placing a body by dragging on the canvas, with z position and z velocity entered in the editor.
 
-- Visualize trajectories and orbital paths in three dimensions.
-- Display velocity and acceleration vectors.
-- Show coordinate axes, reference planes, and optional orbital guides.
-- Switch or compare useful reference frames, including inertial and rotating views.
-- Track selected bodies and the system's center of mass.
-- Inspect relative positions and velocities between bodies.
+The z and z-velocity fields make it possible to give a body an initial state outside the original orbital plane.
 
-### 6. Visualization
+### 5. Three-dimensional camera and navigation
 
-- Configurable trails and trail lengths.
-- Body labels and identifying information.
-- Velocity and acceleration vector overlays.
-- Coordinate axes, grid, orbital planes, and reference markers.
-- Adjustable visual scale and display settings.
-- Clear visual distinction between physical body size and display size.
-- Light and dark themes, with a responsive interface.
+- Yaw, pitch, and roll camera controls.
+- Camera pitch can view from either side of the original orbital plane.
+- Left-drag to orbit the view; right-drag to pan.
+- Ctrl + left-drag to roll.
+- Mouse-wheel and touch-pinch zoom.
+- Top-down and reset-camera controls.
+- Follow the selected body or the system's centre of mass, or use the free camera.
+- Fit all bodies in view.
 
-### 7. Collisions and close encounters
+The camera is a perspective view of the simulated three-dimensional coordinates; it is not merely a 3D-looking projection of a planar calculation.
 
-- Detect close approaches and body intersections.
-- Optional collision handling, with the collision model explicitly documented.
-- Where merging is enabled, conserve total mass and linear momentum in the merge calculation.
-- Make collision events visible and inspectable.
-- Keep physical collision assumptions separate from purely visual effects.
+### 6. Trajectories and velocity vectors
 
-### 8. Scientific diagnostics
+- Persistent trajectory history stores x, y, and z for every sample.
+- Trails are projected from their full spatial coordinates.
+- Optional velocity arrows use all three velocity components.
+- Speed labels report the magnitude of the full 3D velocity.
+- Trail history can be cleared explicitly.
 
-- Total kinetic energy and gravitational potential energy.
-- Total energy and relative energy drift over time.
-- Total linear momentum.
-- Total angular momentum.
-- Center-of-mass position and velocity.
-- Close-encounter and collision event information.
-- Numerical diagnostics that help users distinguish physical behavior from integration error.
+### 7. Collisions and merging
 
-### 9. Presets, experiments, and data
+Optional collision handling checks the full three-dimensional distance between bodies. The current simplified collision-radius rule is
 
-- Example systems and educational scenarios.
-- Custom initial-condition setup.
-- Save and load simulation configurations.
-- Export useful numerical data for external analysis.
-- Reproduce experiments from saved settings.
-- Share configurations in a portable format, where feasible.
+\[
+R(m)=1.2\,\sqrt[3]{m}.
+\]
 
-## Design principles
+When two bodies merge, the resulting position and velocity are mass-weighted in all three components, and the masses are added. This is an idealized collision model, not a detailed model of material strength, fragmentation, or realistic planetary radii.
 
-1. **Correctness before spectacle.** The physics engine and its tests take priority over visual effects.
-2. **Transparency.** Units, equations, numerical methods, approximations, and limitations should be documented.
-3. **Measurable accuracy.** Numerical behavior should be checked against analytical solutions, conservation diagnostics, and regression tests.
-4. **User control.** Camera, simulation, and visualization settings should be accessible rather than hidden behind automatic behavior.
-5. **Practical performance.** The application should work on ordinary desktop hardware and degrade gracefully as system size grows.
+Displayed body size is a visual aid based on a cube-root-of-mass relationship and can be adjusted independently. It does not change the gravitational calculation or the collision test.
 
-## Technical direction
+### 8. Centre of mass and reference frame
 
-The intended first delivery is a self-contained browser application using standard web technologies. It should be possible to open and run it locally without a backend service. A dedicated GPU must not be a requirement.
+The centre of mass is calculated in x, y, and z. The **Set total momentum to zero** control is an explicit user action: it subtracts the system's centre-of-mass velocity from every body's three velocity components. This changes the inertial reference frame while preserving relative velocities; it is not applied automatically when an example loads.
 
-Implementation choices—including the rendering approach, data structures, integration methods, and performance optimizations—will be made after inspecting the original application files and establishing measurable requirements. Any optimization that changes numerical behavior will be documented and tested.
+The camera can follow the centre of mass, but this is a viewing choice and does not alter the simulated motion.
 
-## Validation plan
+## Running the simulator
 
-The project will not treat an attractive animation as evidence of a correct simulation. Planned checks include:
+The application is a self-contained browser page:
 
-- Two-body circular and elliptical orbit tests.
-- Three-body and other benchmark initial-condition tests.
-- Free-motion and zero-gravity checks.
-- Momentum and center-of-mass consistency checks.
-- Energy and angular-momentum monitoring over controlled runs.
-- Timestep refinement and comparison between integration methods.
-- Collision and merge tests, including mass and momentum accounting.
-- Repeatability tests for identical initial conditions.
+- Open **[index.html](index.html)** directly in a modern desktop browser, or
+- Use the **[live GitHub Pages version](https://ifaac.github.io/Gravity-Simulator-3D/)**.
 
-Test tolerances will be chosen for each numerical method and scenario rather than assuming exact conservation from a finite-step numerical simulation.
+No application server or dedicated GPU is required.
 
-## Live preview
+## Numerical model and limitations
 
-The browser prototype is intended to be available at:
+The current application is a Newtonian point-mass N-body model with softened pairwise gravity. It is not a relativistic simulator or a high-precision planetary ephemeris.
 
-**[Open Gravity Simulator 3D](https://ifaac.github.io/Gravity-Simulator-3D/)**
+The timestep is fixed. Close encounters, chaotic systems, and fast-moving bodies can require smaller timesteps for reliable resolution. Collision checks are discrete and use the simplified radius rule described above; they are not a continuous collision-detection or physical-material model. The current version does not yet include adaptive timesteps, a choice of integration algorithms, or a full suite of automated scientific diagnostics.
 
-The repository includes a GitHub Actions publishing workflow at `.github/workflows/pages.yml`. For the first deployment, enable **Settings → Pages → Build and deployment → Source: GitHub Actions** in this repository. The publishing workflow can then deploy the page.
+A planar initial condition remains a valid special case of the three-dimensional engine. If all z coordinates and z velocities are zero, the z acceleration is also zero and the original x-y motion is retained. A development regression check compared a sample planar system for 1,000 integration steps in the old and extended engines: its x-y positions and velocities matched exactly. A separate out-of-plane two-body acceleration check matched the analytic softened-force expression. These checks are not yet packaged as an automated test suite in the repository.
 
-## Current prototype
+## Development principles
 
-A first self-contained browser prototype is committed as **[index.html](index.html)**. It currently provides:
-
-- A planar Newtonian N-body model with editable bodies and several example presets.
-- A perspective camera with yaw, pitch, and roll; left-drag orbit; right-drag pan; wheel/pinch zoom; and camera reset/top-down controls. The pointer uses an open-hand cursor and closes while dragging.
-- Persistent trajectory history with an explicit clear control.
-- A soft, diffuse SVG deep-space backdrop with subdued stars and gentle violet, blue, and green nebula clouds; high-contrast filaments and streaks are intentionally avoided.
-- Velocity vectors, centre-of-mass/selected-body following, and optional merge-on-collision behavior.
-- Body rendering whose displayed radius follows the cube root of mass (the equal-density sphere relationship), with a visual-size slider. The display scale does not change gravity or collision radii.
-
-**Important limitation:** the current prototype is not yet a genuine 3D N-body simulator. Body positions, velocities, and gravitational motion remain confined to the x-y plane; the 3D camera changes the view, not the physics. This prototype is an interface and camera starting point, not the completed 3D engine.
-
-## Development status
-
-<em>In development — first browser prototype available; original-application audit and 3D physics design pending.</em>
-
-The original program's files will be examined before its feature set and behavior are treated as verified requirements. The new 3D engine and interface will be developed from scratch; existing behavior will be reproduced or improved deliberately, not assumed.
+1. **Correctness before spectacle.** The physics engine and numerical checks take priority over visual effects.
+2. **Preserve initial conditions.** Example systems are scientific starting points; their masses, positions, and velocities should not be changed casually.
+3. **Transparency.** Units, equations, numerical methods, approximations, and limitations must be documented.
+4. **Measurable accuracy.** Numerical behavior should be checked against analytical solutions, conservation diagnostics, and regression tests.
+5. **User control.** Simulation, reference-frame, camera, and visualization settings should not silently rewrite an experiment.
 
 ## Roadmap
 
-- [ ] Inspect and catalogue the supplied original application files.
-- [ ] Document existing behavior and distinguish verified features from assumptions.
-- [ ] Define units, equations, data model, and numerical requirements.
-- [ ] Build and test the 3D gravitational simulation core.
-- [ ] Implement the 3D scene and complete camera navigation.
-- [ ] Add body editing, reference frames, trails, and vector visualization.
-- [ ] Add collision handling and scientific diagnostics.
-- [ ] Add presets, save/load, and data export.
-- [ ] Run numerical validation and performance testing.
-- [ ] Prepare documentation and a browser-ready release.
+- [x] Implement three-dimensional position, velocity, acceleration, and pairwise gravity.
+- [x] Extend the leapfrog update to all three axes.
+- [x] Extend trajectories, camera projection, and body editing to z.
+- [x] Extend collision checks, merging, and centre-of-mass calculations to three dimensions.
+- [x] Preserve the existing planar presets as planar special cases.
+- [ ] Add a committed automated numerical regression-test suite.
+- [ ] Add energy, angular-momentum, and momentum diagnostics to the interface.
+- [ ] Add selectable integration methods and timestep refinement tools.
+- [ ] Add save/load and numerical data export.
+- [ ] Profile performance and evaluate scalable methods for larger N-body systems.
+
+## Acknowledgement
+
+The project is informed by the wider community of gravity-simulation developers and educators whose work makes orbital mechanics easier to explore and understand.
 
 ## License
 
-A license will be selected and added before the project is distributed. Until then, no license should be inferred.
+A license has not yet been selected. Until one is added to the repository, no license should be inferred.
