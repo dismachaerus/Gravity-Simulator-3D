@@ -63,8 +63,6 @@ The included presets are:
 - **Comet flyby**
 - **Disc of 200 bodies**
 
-The comet preset's Halley initial y-velocity was adjusted to **−0.9** in the published model to avoid the previous Sun collision. Other preset initial conditions are not retuned by the 3D extension.
-
 ### 4. Bodies and initial conditions
 
 The body editor supports:
