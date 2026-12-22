@@ -51,7 +51,7 @@ label{display:flex;align-items:center;gap:6px;color:var(--mute)}
 </head>
 <body>
 <div id="app">
-<div id="stage"><!-- Original canvas-rendered cosmic nebula; spiral galaxies are discrete flickering stars. -->
+<div id="stage"><!-- Camera-aware procedural starfield. -->
 <canvas id="c" aria-label="Gravity simulation"></canvas><div id="handCursor" aria-hidden="true">
 <svg class="hand-open" viewBox="0 0 48 48"><path d="M15 26V10a3 3 0 0 1 6 0v12V7a3 3 0 0 1 6 0v15V9a3 3 0 0 1 6 0v17l2-5a3 3 0 0 1 5 2l-4 14c-1.2 4.2-4.1 7-9 7h-5c-3.1 0-5.8-1.5-7.5-4.1L8 30a3 3 0 0 1 5-3l2 2z" fill="#f3f7ff" stroke="#1b2b4a" stroke-width="1.8" stroke-linejoin="round"/></svg>
 <svg class="hand-closed" viewBox="0 0 48 48"><path d="M10 23a3 3 0 0 1 4-2l3 2v-8a3 3 0 0 1 6 0v6-9a3 3 0 0 1 6 0v9-7a3 3 0 0 1 6 0v11l1-3a3 3 0 0 1 6 2l-3 10c-1.2 4.1-4.4 6.5-8.8 6.5h-7.5c-3.2 0-5.9-1.4-7.8-4l-6-8a3 3 0 0 1 2.1-5z" fill="#f3f7ff" stroke="#1b2b4a" stroke-width="1.8" stroke-linejoin="round"/></svg>
@@ -141,7 +141,7 @@ var G=1,DT=0.01,EPS2=0.04;
 var cv=document.getElementById("c"),ctx=cv.getContext("2d");
 var $=function(i){return document.getElementById(i)};
 var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0;
-var view={cx:0,cy:0,cz:0,s:1},camera={yaw:-25,pitch:60,roll:0},C={},drag=null,ptrs=new Map(),pinch=0,W=0,H=0,dpr=1,bodySizeScale=1;var spaceCanvas=document.createElement("canvas"),spaceCtx=spaceCanvas.getContext("2d");var backgroundStars=[],starTick=0;
+var view={cx:0,cy:0,cz:0,s:1},camera={yaw:-25,pitch:60,roll:0},C={},drag=null,ptrs=new Map(),pinch=0,W=0,H=0,dpr=1,bodySizeScale=1;var spaceCanvas=document.createElement("canvas"),spaceCtx=spaceCanvas.getContext("2d");var backgroundStars=[],starTick=0,backgroundPanX=0,backgroundPanY=0;
 
 /* ---------- presets ---------- */
 function mk(n,m,x,y,vx,vy,h,z,vz){return{id:++uid,name:n,m:m,x:x,y:y,z:z==null?0:z,vx:vx,vy:vy,vz:vz==null?0:vz,ax:0,ay:0,az:0,hue:h==null?Math.floor(Math.random()*360):h,tr:[]}}
@@ -155,7 +155,7 @@ var presets={
 };
 var pre=$("preset");Object.keys(presets).forEach(function(k){var o=document.createElement("option");o.textContent="Preset: "+k;o.value=k;pre.appendChild(o)});
 
-function load(k){bodies=presets[k]();t=0;sel=null;accOK=false;view.cx=0;view.cy=0;view.cz=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;recordTrailSamples();syncCameraUI();fit();info()}
+function load(k){bodies=presets[k]();t=0;sel=null;accOK=false;view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;recordTrailSamples();syncCameraUI();fit();info()}
 pre.onchange=function(){load(pre.value)};
 
 /* ---------- physics ---------- */
@@ -253,7 +253,7 @@ var q=((planeZ==null?0:planeZ)-oz)/dz;if(q<0)return[view.cx,view.cy];return[ox+q
 }
 function fit(){if(!bodies.length||!W)return;var c=com(),d=bodies.map(function(b){return Math.hypot(b.x-c.x,b.y-c.y,b.z-c.z)}).sort(function(a,b){return a-b}),r=d[Math.floor(d.length*0.92)]||d[d.length-1]||50;
 r=Math.max(r*1.25,30);view.cx=c.x;view.cy=c.y;view.cz=c.z;view.s=Math.min(W,H)/2/r}
-function panBy(dx,dy){var b=basis(),k=1/view.s;/* Translate the camera target in full 3D. Near edge-on views, screen-up is almost perpendicular to the orbital x-y plane; the z component is therefore essential for intuitive vertical panning. */view.cx+=(-dx*b.right[0]+dy*b.up[0])*k;view.cy+=(-dx*b.right[1]+dy*b.up[1])*k;view.cz+=(-dx*b.right[2]+dy*b.up[2])*k}
+function panBy(dx,dy){var b=basis(),k=1/view.s;/* Give the distant starfield a small parallax response to camera translation. */backgroundPanX=(backgroundPanX+dx*.12)%Math.max(W,1);backgroundPanY=(backgroundPanY+dy*.12)%Math.max(H,1);/* Translate the camera target in full 3D. Near edge-on views, screen-up is almost perpendicular to the orbital x-y plane; the z component is therefore essential for intuitive vertical panning. */view.cx+=(-dx*b.right[0]+dy*b.up[0])*k;view.cy+=(-dx*b.right[1]+dy*b.up[1])*k;view.cz+=(-dx*b.right[2]+dy*b.up[2])*k}
 function zoomAt(px,py,f){
 var anchor=s2w(px,py);view.s=clamp(view.s*f,0.0005,500);
 /* Re-centre iteratively so the point under the cursor stays nearly fixed under perspective. */
@@ -288,15 +288,18 @@ spaceCtx.fillRect(0,0,W,H);
 
 /* Dense, independent flickering stars; each is rendered as a small point. */
 var rnd=seededRandom(20261221);
-var count=Math.min(18000,Math.max(1400,Math.round(W*H/240)));
+/* Store stars as fixed directions on a celestial sphere, not fixed screen pixels. */
+var count=Math.min(30000,Math.max(12000,Math.round(W*H/55)));
 var colors=["#ffffff","#d9e8ff","#b8dfff","#c9baff","#b9ecdf"];
 for(var i=0;i<count;i++){
   var bright=rnd();
   var radius=bright>.975?.95+rnd()*.85:.30+rnd()*.72;
   var tint=Math.floor(rnd()*colors.length);
+  var vertical=1-2*rnd(),azimuth=rnd()*Math.PI*2,ring=Math.sqrt(Math.max(0,1-vertical*vertical));
   backgroundStars.push({
-    x:rnd()*W,
-    y:rnd()*H,
+    dx:ring*Math.cos(azimuth),
+    dy:ring*Math.sin(azimuth),
+    dz:vertical,
     r:radius,
     alpha:.30+rnd()*.68,
     color:colors[tint],
@@ -317,13 +320,22 @@ function seededRandom(seed){return function(){seed=(seed*1664525+1013904223)>>>0
 
 function drawStarfield(){
   starTick++;
+  var b=basis(),focal=Math.max(80,Math.min(W,H)*.58);
   for(var i=0;i<backgroundStars.length;i++){
     var star=backgroundStars[i];
+    /* Project each fixed sky direction through the current yaw, pitch and roll. */
+    var forward=-(star.dx*b.n[0]+star.dy*b.n[1]+star.dz*b.n[2]);
+    if(forward<=.04)continue;
+    var horizontal=star.dx*b.right[0]+star.dy*b.right[1]+star.dz*b.right[2];
+    var vertical=star.dx*b.up[0]+star.dy*b.up[1]+star.dz*b.up[2];
+    var sx=W/2+horizontal*focal/forward+backgroundPanX;
+    var sy=H/2-vertical*focal/forward+backgroundPanY;
+    if(sx< -3||sy< -3||sx>W+3||sy>H+3)continue;
     var pulse=.18+.82*(.5+.5*Math.sin(starTick*star.twinkle+star.phase));
     ctx.globalAlpha=star.alpha*pulse;
     ctx.fillStyle=star.color;
     ctx.beginPath();
-    ctx.arc(star.x,star.y,star.r,0,Math.PI*2);
+    ctx.arc(sx,sy,star.r,0,Math.PI*2);
     ctx.fill();
   }
   ctx.globalAlpha=1;
