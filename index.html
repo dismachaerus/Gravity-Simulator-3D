@@ -352,7 +352,11 @@ for(var i=0;i<n;i+=stride){var p=project3(b.tr[i][0],b.tr[i][1],b.tr[i][2]);if(!
 if(last!==n-1){var q=project3(b.tr[n-1][0],b.tr[n-1][1],b.tr[n-1][2]);if(q){if(!started)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y)}}ctx.stroke();
 });
 }
-bodies.forEach(function(b){var p=w2s(b.x,b.y,b.z);if(p[3]<=0||!Number.isFinite(p[0])||p[0]<-70||p[1]<-70||p[0]>W+70||p[1]>H+70)return;var r=Math.max(drawnRadius(b)*p[2],1.8);
+/* Painter's order: draw farther visible body centres first, nearer ones last.
+   Sort a separate render list so the simulation's body order is never changed. */
+var drawOrder=bodies.map(function(b){return{body:b,projection:w2s(b.x,b.y,b.z)}})
+  .sort(function(a,b){return b.projection[3]-a.projection[3]});
+drawOrder.forEach(function(item){var b=item.body,p=item.projection;if(p[3]<=0||!Number.isFinite(p[0])||p[0]<-70||p[1]<-70||p[0]>W+70||p[1]>H+70)return;var r=Math.max(drawnRadius(b)*p[2],1.8);
 ctx.fillStyle=col(b);ctx.beginPath();ctx.arc(p[0],p[1],r,0,6.2832);ctx.fill();
 if(b===sel){ctx.strokeStyle=C.acc;ctx.lineWidth=2;ctx.beginPath();ctx.arc(p[0],p[1],r+5,0,6.2832);ctx.stroke()}
 if($("vecs").checked){var k=12,q=w2s(b.x+b.vx*k,b.y+b.vy*k,b.z+b.vz*k);if(q[3]>0&&Number.isFinite(q[0])&&Number.isFinite(q[1])){
