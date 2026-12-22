@@ -465,7 +465,7 @@ function fillForm(){if(!sel)return;$("m").value=String(sel.m);$("name").value=se
 
 /* ---------- loop ---------- */
 var frame=0;
-function loop(){if(running){var n=+$("speed").value;for(var i=0;i<n;i++){step();collide()}frame++}
+function loop(){if(running){var n=+$("speed").value;/* Check collisions after every fixed integration step. */for(var i=0;i<n;i++){step();collide()}frame++}
 var f=$("follow").value;if(f==="com"){var c=com();view.cx=c.x;view.cy=c.y;view.cz=c.z}else if(f==="sel"&&sel){view.cx=sel.x;view.cy=sel.y;view.cz=sel.z}
 draw();if(frame%3===0||!running)info();requestAnimationFrame(loop)}
 
