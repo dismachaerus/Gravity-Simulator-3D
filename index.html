@@ -17,10 +17,10 @@
 <meta property="og:image:alt" content="Gravity Simulator 3D showing a central star and orbital paths in a three-dimensional space view.">
 <meta name="twitter:card" content="summary_large_image">
 <style>
-:root{--page:#eef1f7;--panel:#fff;--line:#cfd7e6;--ink:#141b2d;--mute:#5a6784;--accent:#2f5bd8;--sky:#070515;--star:#b86e00;--lit:42%;--hl:rgba(47,91,216,.12);
+:root{--page:#eef1f7;--panel:#fff;--line:#cfd7e6;--ink:#141b2d;--mute:#5a6784;--accent:#2f5bd8;--sky:#070515;--star:#b86e00;--lit:42%;--hl:rgba(47,91,216,.12);--body-hue-shift:0;--body-saturation:90%;--body-lightness:66%;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--page:#070b15;--panel:#0e1527;--line:#223052;--ink:#dce5f7;--mute:#8d9bbd;--accent:#7ea4ff;--sky:#03040d;--star:#ffcf7a;--lit:64%;--hl:rgba(126,164,255,.14)}}
-:root[data-theme="dark"]{--page:#070b15;--panel:#0e1527;--line:#223052;--ink:#dce5f7;--mute:#8d9bbd;--accent:#7ea4ff;--sky:#03040d;--star:#ffcf7a;--lit:64%;--hl:rgba(126,164,255,.14)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--page:#070b15;--panel:#0e1527;--line:#223052;--ink:#dce5f7;--mute:#8d9bbd;--accent:#7ea4ff;--sky:#03040d;--star:#ffcf7a;--lit:64%;--hl:rgba(126,164,255,.14);--body-hue-shift:150;--body-saturation:96%;--body-lightness:72%}}
+:root[data-theme="dark"]{--page:#070b15;--panel:#0e1527;--line:#223052;--ink:#dce5f7;--mute:#8d9bbd;--accent:#7ea4ff;--sky:#03040d;--star:#ffcf7a;--lit:64%;--hl:rgba(126,164,255,.14);--body-hue-shift:150;--body-saturation:96%;--body-lightness:72%}
 html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
 body{margin:0;height:100%;background:var(--page);color:var(--ink);font:14px/1.45 "Avenir Next","Segoe UI",system-ui,sans-serif}
@@ -227,11 +227,11 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
 var G=1,DT=0.01,EPS2=0.04;
 var cv=document.getElementById("c"),ctx=cv.getContext("2d");
 var $=function(i){return document.getElementById(i)};
-var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0;
+var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0;
 var view={cx:0,cy:0,cz:0,s:1},camera={yaw:-25,pitch:60,roll:0},C={},drag=null,ptrs=new Map(),pinch=0,W=0,H=0,dpr=1,bodySizeScale=1;var spaceCanvas=document.createElement("canvas"),spaceCtx=spaceCanvas.getContext("2d");var backgroundStars=[],starTick=0,backgroundPanX=0,backgroundPanY=0;
 
 /* ---------- presets ---------- */
-function mk(n,m,x,y,vx,vy,h,z,vz){return{id:++uid,name:n,m:m,x:x,y:y,z:z==null?0:z,vx:vx,vy:vy,vz:vz==null?0:vz,ax:0,ay:0,az:0,hue:h==null?Math.floor(Math.random()*360):h,tr:[]}}
+function mk(n,m,x,y,vx,vy,h,z,vz){return{id:++uid,name:n,m:m,x:x,y:y,z:z==null?0:z,vx:vx,vy:vy,vz:vz==null?0:vz,ax:0,ay:0,az:0,hue:((colorIndex++)*137.50776405003785+42)%360,tr:[]}}
 function orbit(c,n,m,r,a,h){var v=Math.sqrt(G*c.m/r);return mk(n,m,c.x+r*Math.cos(a),c.y+r*Math.sin(a),c.vx-v*Math.sin(a),c.vy+v*Math.cos(a),h)}
 var presets={
 "Star with four planets":function(){var s=mk("Central Star",1000,0,0,0,0,40),a=[s];[[60,1,"Proxima Centauri b"],[100,2.5,"GJ 3998 b"],[160,0.6,"TRAPPIST-1 e"],[250,6,"OGLE-2005-BLG-390L b"]].forEach(function(p,i){a.push(orbit(s,p[2],p[1],p[0],Math.random()*6.28,[10,150,200,260][i]))});return a},
@@ -242,7 +242,7 @@ var presets={
 };
 var pre=$("preset");Object.keys(presets).forEach(function(k){var o=document.createElement("option");o.textContent="Preset: "+k;o.value=k;pre.appendChild(o)});
 
-function load(k){bodies=presets[k]();t=0;sel=null;accOK=false;view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;recordTrailSamples();syncCameraUI();fit();info()}
+function load(k){colorIndex=0;bodies=presets[k]();t=0;sel=null;accOK=false;view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;recordTrailSamples();syncCameraUI();fit();info()}
 pre.onchange=function(){load(pre.value)};
 
 /* ---------- physics ---------- */
@@ -355,8 +355,8 @@ function recordTrailSamples(){bodies.forEach(function(b){if(!b.tr)b.tr=[];b.tr.p
 function clearTrailHistory(){bodies.forEach(function(b){b.tr=[[b.x,b.y,b.z]]})}
 
 /* ---------- drawing ---------- */
-function colors(){var s=getComputedStyle(document.documentElement);C={sky:s.getPropertyValue("--sky").trim(),ink:s.getPropertyValue("--ink").trim(),mute:s.getPropertyValue("--mute").trim(),acc:s.getPropertyValue("--accent").trim(),star:s.getPropertyValue("--star").trim(),lit:s.getPropertyValue("--lit").trim(),line:s.getPropertyValue("--line").trim()}}
-function col(b,a){return b.m>=300?C.star:"hsla("+b.hue+",70%,"+C.lit+","+(a==null?1:a)+")"}
+function colors(){var s=getComputedStyle(document.documentElement);C={sky:s.getPropertyValue("--sky").trim(),ink:s.getPropertyValue("--ink").trim(),mute:s.getPropertyValue("--mute").trim(),acc:s.getPropertyValue("--accent").trim(),star:s.getPropertyValue("--star").trim(),lit:s.getPropertyValue("--lit").trim(),bodyHueShift:parseFloat(s.getPropertyValue("--body-hue-shift"))||0,bodySaturation:s.getPropertyValue("--body-saturation").trim()||"90%",bodyLightness:s.getPropertyValue("--body-lightness").trim()||"66%",line:s.getPropertyValue("--line").trim()}}
+function col(b,a){return "hsla("+((b.hue+C.bodyHueShift)%360)+","+C.bodySaturation+","+C.bodyLightness+","+(a==null?1:a)+")"}
 function paintSpaceBackground(){
 if(!W||!H)return;
 backgroundStars=[];
