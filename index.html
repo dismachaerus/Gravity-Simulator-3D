@@ -227,31 +227,35 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
 var G=1,DT=0.01,EPS2=0.04;
 var cv=document.getElementById("c"),ctx=cv.getContext("2d");
 var $=function(i){return document.getElementById(i)};
-var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0;
+var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0,currentPreset=null;
+var SUN_EARTH_MOON_PRESET="Sun – Earth – Moon (23 Dec 2026)";
+var SUN_EARTH_MOON_EPOCH_UTC_MS=Date.UTC(2026,11,22,22,32,24);
+var SIM_SECONDS_PER_UNIT=Math.sqrt(Math.pow(149597870700/5000,3)/(1.3271244004193938e20/8000000));
 var view={cx:0,cy:0,cz:0,s:1},camera={yaw:-25,pitch:60,roll:0},C={},drag=null,ptrs=new Map(),pinch=0,W=0,H=0,dpr=1,bodySizeScale=1,panReferenceScale=1;var spaceCanvas=document.createElement("canvas"),spaceCtx=spaceCanvas.getContext("2d");var backgroundStars=[],starTick=0,backgroundPanX=0,backgroundPanY=0;
 
 /* ---------- presets ---------- */
-function mk(n,m,x,y,vx,vy,h,z,vz){return{id:++uid,name:n,m:m,x:x,y:y,z:z==null?0:z,vx:vx,vy:vy,vz:vz==null?0:vz,ax:0,ay:0,az:0,hue:((colorIndex++)*137.50776405003785+42)%360,tr:[]}}
+function mk(n,m,x,y,vx,vy,h,z,vz,visualRadius){return{id:++uid,name:n,m:m,x:x,y:y,z:z==null?0:z,vx:vx,vy:vy,vz:vz==null?0:vz,visualRadius:visualRadius==null?null:visualRadius,ax:0,ay:0,az:0,hue:((colorIndex++)*137.50776405003785+42)%360,tr:[]}}
 function orbit(c,n,m,r,a,h){var v=Math.sqrt(G*c.m/r);return mk(n,m,c.x+r*Math.cos(a),c.y+r*Math.sin(a),c.vx-v*Math.sin(a),c.vy+v*Math.cos(a),h)}
 var presets={
 "Star with four planets":function(){var s=mk("Central Star",1000,0,0,0,0,40),a=[s];[[60,1,"Proxima Centauri b"],[100,2.5,"GJ 3998 b"],[160,0.6,"TRAPPIST-1 e"],[250,6,"OGLE-2005-BLG-390L b"]].forEach(function(p,i){a.push(orbit(s,p[2],p[1],p[0],Math.random()*6.28,[10,150,200,260][i]))});return a},
 "Binary star and a planet":function(){var a=[mk("Star A",500,-40,0,0,-1.77,35),mk("Star B",500,40,0,0,1.77,15)];a.push(orbit(mk("c",1000,0,0,0,0),"Planet",1,250,0.8,200));return a},
 "Figure-eight three-body":function(){var L=100,k=Math.sqrt(10),u=0.466203685*k,w=0.43236573*k;return[mk("A",1000,-0.97000436*L,0.24308753*L,u,w,200),mk("B",1000,0.97000436*L,-0.24308753*L,u,w,30),mk("C",1000,0,0,-2*u,-2*w,120)]},
 // Epoch: 2026-12-23 00:32:24 Europe/Athens (2026-12-22 22:32:24 UTC).
-// Swiss Ephemeris Moshier true heliocentric state vectors, J2000 ecliptic.
-// AU and AU/day converted to the existing G=1 simulator units; then shifted
-// into the centre-of-mass frame of this three-body model. Masses are unchanged.
+// Swiss Ephemeris Moshier geometric heliocentric state, J2000 ecliptic.
+// Moshier is a semi-analytical approximation to JPL DE404; see the linked
+// Swiss Ephemeris documentation for its stated planetary and lunar accuracy.
+// AU and AU/day are converted to G=1 units, then shifted to this system COM.
 "Sun – Earth – Moon (23 Dec 2026)":function(){return[
-  mk("Sun",8000000,0.000186875928815774,-0.014952963719766,0.00012360207008156,0.00000198070703519107,40,0.000000931302134387972,-0.000000000712421163128441),
-  mk("Earth",24.027916929,-61.5018617701264,4917.89810291623,-40.635409298575,-0.655714254674618,200,-0.318221975896661,0.000907439716189714),
-  mk("Moon",0.295544269,-58.3526961734098,4929.42286074308,-42.0658525792828,-0.305228862501343,50,0.662486629789559,-0.0544910475447394)
+  mk("Sun",8000000,0.000186875928815774,-0.014952963719766,0.00012360207008156,0.00000198070703519107,40,0.000000931302134387972,-0.000000000712421163128441,23.25233630481079),
+  mk("Earth",24.027916929,-61.5018617701264,4917.89810291623,-40.635409298575,-0.655714254674618,200,-0.318221975896661,0.000907439716189714,0.21293752277986136),
+  mk("Moon",0.295544269,-58.3526961734098,4929.42286074308,-42.0658525792828,-0.305228862501343,50,0.662486629789559,-0.0544910475447394,0.058069008331146)
 ]},
 "Comet flyby":function(){var s=mk("Sun",1000,0,0,0,0,40);return[s,orbit(s,"Jupiter",3,100,0,210),orbit(s,"Ceres",0.5,160,3,140),mk("1P/Halley",0.05,-380,170,3.2,-0.9,180)]},
 "Disc of 200 bodies":function(){var s=mk("Core",2500,0,0,0,0,40),a=[s];for(var i=0;i<200;i++){var r=50+Math.random()*280,o=orbit(s,"",0.1+Math.random()*0.6,r,Math.random()*6.28,200+Math.random()*80);o.vx*=1+(Math.random()-.5)*.06;o.vy*=1+(Math.random()-.5)*.06;o.name="Rock "+(i+1);a.push(o)}return a}
 };
 var pre=$("preset");Object.keys(presets).forEach(function(k){var o=document.createElement("option");o.textContent="Preset: "+k;o.value=k;pre.appendChild(o)});
 
-function load(k){colorIndex=0;bodies=presets[k]();t=0;sel=null;accOK=false;view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;recordTrailSamples();syncCameraUI();fit();clearForm();info()}
+function load(k){currentPreset=k;colorIndex=0;bodies=presets[k]();t=0;sel=null;accOK=false;view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;recordTrailSamples();syncCameraUI();fit();clearForm();info()}
 pre.onchange=function(){load(pre.value)};
 
 /* ---------- physics ---------- */
@@ -302,7 +306,7 @@ accel();
 for(i=0;i<bodies.length;i++){b=bodies[i];b.vx+=b.ax*h;b.vy+=b.ay*h;b.vz+=b.az*h}
 t+=DT;recordTrailSamples()}
 function physicalRadius(b){return 1.2*Math.cbrt(b.m)}
-function drawnRadius(b){return 1.8*Math.cbrt(b.m)*bodySizeScale}
+function drawnRadius(b){return b.visualRadius==null?1.8*Math.cbrt(b.m)*bodySizeScale:b.visualRadius*bodySizeScale}
 function collide(){if(!$("merge").checked)return;var i,j,a,b,d,M,k;
 for(i=0;i<bodies.length;i++){for(j=i+1;j<bodies.length;j++){a=bodies[i];b=bodies[j];d=Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 if(d<physicalRadius(a)+physicalRadius(b)){if(b.m>a.m){k=a;a=b;b=k}M=a.m+b.m;
@@ -452,7 +456,7 @@ if(last!==n-1){var q=project3(b.tr[n-1][0],b.tr[n-1][1],b.tr[n-1][2]);if(q){if(!
    Sort a separate render list so the simulation's body order is never changed. */
 var drawOrder=bodies.map(function(b){return{body:b,projection:w2s(b.x,b.y,b.z)}})
   .sort(function(a,b){return b.projection[3]-a.projection[3]});
-drawOrder.forEach(function(item){var b=item.body,p=item.projection;if(p[3]<=0||!Number.isFinite(p[0])||p[0]<-70||p[1]<-70||p[0]>W+70||p[1]>H+70)return;var r=Math.max(drawnRadius(b)*p[2],1.8);
+drawOrder.forEach(function(item){var b=item.body,p=item.projection;if(p[3]<=0||!Number.isFinite(p[0])||p[0]<-70||p[1]<-70||p[0]>W+70||p[1]>H+70)return;var r=b.visualRadius==null?Math.max(drawnRadius(b)*p[2],1.8):drawnRadius(b)*p[2];if(!(r>0))return;
 ctx.fillStyle=col(b);ctx.beginPath();ctx.arc(p[0],p[1],r,0,6.2832);ctx.fill();
 if(b===sel){ctx.strokeStyle=C.acc;ctx.lineWidth=2;ctx.beginPath();ctx.arc(p[0],p[1],r+5,0,6.2832);ctx.stroke()}
 if($("vecs").checked){var k=12,q=w2s(b.x+b.vx*k,b.y+b.vy*k,b.z+b.vz*k);if(q[3]>0&&Number.isFinite(q[0])&&Number.isFinite(q[1])){
@@ -467,7 +471,9 @@ if(sel){var p=w2s(sel.x,sel.y,sel.z);if(p[3]>0){ctx.fillStyle=C.ink;ctx.font="12
 if(drag&&drag.mode==="place"){var q=drag.cur;ctx.strokeStyle=C.acc;ctx.lineWidth=2;ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(drag.sx,drag.sy);ctx.lineTo(q[0],q[1]);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=C.acc;ctx.beginPath();ctx.arc(drag.sx,drag.sy,4,0,6.2832);ctx.fill()}
 }
 
+function simulationDateUTC(){return new Date(SUN_EARTH_MOON_EPOCH_UTC_MS+t*SIM_SECONDS_PER_UNIT*1000).toISOString().slice(0,19).replace("T"," ")+" UTC"}
 function info(){var h="t = <b>"+t.toPrecision(7)+"</b> · <b>"+bodies.length+"</b> bodies · zoom <b>"+view.s.toPrecision(3)+"</b>× · camera <b>"+Math.round(camera.yaw)+"° / "+Math.round(camera.pitch)+"° / "+Math.round(camera.roll)+"°</b>";
+if(currentPreset===SUN_EARTH_MOON_PRESET)h+="<br>Simulation date: <b>"+simulationDateUTC()+"</b>";
 if(sel)h+="<br>"+(sel.name||"Body")+": m <b>"+sel.m.toPrecision(7)+"</b> · speed <b>"+Math.hypot(sel.vx,sel.vy,sel.vz).toPrecision(7)+"</b> · z <b>"+sel.z.toPrecision(7)+"</b>";
 $("hud").innerHTML=h;$("sel").textContent=sel?"Selected: "+(sel.name||"Body")+" (editing)":"No body selected"}
 function fillForm(){if(!sel)return;$("m").value=String(sel.m);$("name").value=sel.name;$("x").value=String(sel.x);$("y").value=String(sel.y);$("z").value=String(sel.z);$("vx").value=String(sel.vx);$("vy").value=String(sel.vy);$("vz").value=String(sel.vz)}
