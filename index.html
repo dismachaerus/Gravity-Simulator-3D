@@ -152,7 +152,7 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
 <div class="row"><button class="main" id="play">Pause</button><button id="step">Step</button><button id="reset">Reset</button><button id="theme">Theme</button></div>
 <div class="row"><button id="zeroMomentum">Set total momentum to zero</button></div>
 <p class="hint">Subtracts the centre-of-mass velocity from every body, removing common drift while preserving relative velocities. Trail history is restarted in the new reference frame.</p>
-<label for="speed">Speed</label><input type="range" id="speed" min="1" max="60" value="8">
+<label for="speed">Speed <span id="speedVal">8.0×</span></label><input type="range" id="speed" min="1" max="60" value="8">
 <div class="row" style="margin-top:8px"><select id="preset" aria-label="Preset"></select></div>
 </section>
 
@@ -247,7 +247,7 @@ var presets={
 };
 var pre=$("preset");Object.keys(presets).forEach(function(k){var o=document.createElement("option");o.textContent="Preset: "+k;o.value=k;pre.appendChild(o)});
 
-function load(k){colorIndex=0;bodies=presets[k]();t=0;sel=null;accOK=false;view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;recordTrailSamples();syncCameraUI();fit();info()}
+function load(k){colorIndex=0;bodies=presets[k]();t=0;sel=bodies[0]||null;accOK=false;view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;recordTrailSamples();syncCameraUI();fit();fillForm();info()}
 pre.onchange=function(){load(pre.value)};
 
 /* ---------- physics ---------- */
@@ -467,6 +467,7 @@ function info(){var h="t = <b>"+t.toPrecision(7)+"</b> · <b>"+bodies.length+"</
 if(sel)h+="<br>"+(sel.name||"Body")+": m <b>"+sel.m.toPrecision(7)+"</b> · speed <b>"+Math.hypot(sel.vx,sel.vy,sel.vz).toPrecision(7)+"</b> · z <b>"+sel.z.toPrecision(7)+"</b>";
 $("hud").innerHTML=h;$("sel").textContent=sel?"Selected: "+(sel.name||"Body")+" (editing)":"No body selected"}
 function fillForm(){if(!sel)return;$("m").value=String(sel.m);$("name").value=sel.name;$("x").value=String(sel.x);$("y").value=String(sel.y);$("z").value=String(sel.z);$("vx").value=String(sel.vx);$("vy").value=String(sel.vy);$("vz").value=String(sel.vz)}
+function syncSpeedUI(){$("speedVal").textContent=(+$("speed").value).toFixed(1)+"×"}
 
 /* ---------- loop ---------- */
 var frame=0;
@@ -530,6 +531,7 @@ $("add").onclick=function(){addBody(+$("x").value||0,+$("y").value||0,+$("z").va
 $("upd").onclick=function(){if(!sel)return;sel.m=Math.max(+$("m").value||1,0.01);sel.name=$("name").value;sel.x=+$("x").value||0;sel.y=+$("y").value||0;sel.z=+$("z").value||0;sel.vx=+$("vx").value||0;sel.vy=+$("vy").value||0;sel.vz=+$("vz").value||0;sel.tr=[[sel.x,sel.y,sel.z]];accOK=false;info()};
 $("del").onclick=function(){if(!sel)return;bodies=bodies.filter(function(b){return b!==sel});sel=null;accOK=false;info()};
 $("bodyScale").oninput=function(){bodySizeScale=+this.value;$("bodyScaleVal").textContent=bodySizeScale.toFixed(1)+"×"};
+$("speed").oninput=syncSpeedUI;
 $("play").onclick=function(){running=!running;$("play").textContent=running?"Pause":"Play"};
 $("step").onclick=function(){running=false;$("play").textContent="Play";step();collide();info()};
 $("reset").onclick=function(){load(pre.value)};
@@ -543,7 +545,7 @@ document.addEventListener("keydown",function(e){if(/INPUT|SELECT|TEXTAREA/.test(
 window.addEventListener("resize",function(){resize()});
 new ResizeObserver(resize).observe(cv);
 
-colors();resize();syncCameraUI();load("Star with four planets");requestAnimationFrame(loop);
+colors();resize();syncCameraUI();syncSpeedUI();load("Star with four planets");requestAnimationFrame(loop);
 })();
 </script>
 </body>
