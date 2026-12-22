@@ -230,7 +230,8 @@ var $=function(i){return document.getElementById(i)};
 var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0,currentPreset=null;
 var SUN_EARTH_MOON_PRESET="Sun – Earth – Moon (23 Dec 2026)";
 var SUN_EARTH_MOON_EPOCH_UTC_MS=Date.UTC(2026,11,22,22,32,24);
-var SIM_SECONDS_PER_UNIT=Math.sqrt(Math.pow(149597870700/5000,3)/(1.3271244004193938e20/8000000));
+// Solar GM from JPL DE440; defines the physical duration of one G=1 time unit.
+var SIM_SECONDS_PER_UNIT=Math.sqrt(Math.pow(149597870700/5000,3)/(1.32712440041279419e20/8000000));
 var view={cx:0,cy:0,cz:0,s:1},camera={yaw:-25,pitch:60,roll:0},C={},drag=null,ptrs=new Map(),pinch=0,W=0,H=0,dpr=1,bodySizeScale=1,panReferenceScale=1;var spaceCanvas=document.createElement("canvas"),spaceCtx=spaceCanvas.getContext("2d");var backgroundStars=[],starTick=0,backgroundPanX=0,backgroundPanY=0;
 
 /* ---------- presets ---------- */
