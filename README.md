@@ -14,27 +14,85 @@ The project is being developed as an accessible laboratory for orbital mechanics
 
 Each body has a three-dimensional position and velocity:
 
-- Position: **rᵢ = (xᵢ, yᵢ, zᵢ)**
-- Velocity: **vᵢ = (vₓ,ᵢ, vᵧ,ᵢ, v_z,ᵢ)**
+$$
+\mathbf{r}_i = (x_i, y_i, z_i),
+\qquad
+\mathbf{v}_i = (v_{x,i}, v_{y,i}, v_{z,i}).
+$$
 
-The simulator calculates pairwise Newtonian gravitational acceleration using the full three-dimensional separation. With gravitational softening length ε, the softened distance between bodies *i* and *j* is:
+The simulator calculates pairwise Newtonian gravitational acceleration using the full three-dimensional separation. With gravitational softening length $\varepsilon$, the softened distance between bodies $i$ and $j$ is:
 
-**dᵢⱼ = √[(xⱼ − xᵢ)² + (yⱼ − yᵢ)² + (zⱼ − zᵢ)² + ε²]**
+$$
+d_{ij}
+=
+\sqrt{
+(x_j-x_i)^2
++
+(y_j-y_i)^2
++
+(z_j-z_i)^2
++
+\varepsilon^2
+}.
+$$
 
-The acceleration of body *i* is the sum of the contributions from every other body:
+The acceleration of body $i$ is the sum of the contributions from every other body:
 
-**aᵢ = G Σⱼ≠ᵢ mⱼ (rⱼ − rᵢ) / dᵢⱼ³**
+$$
+\boxed{
+\mathbf{a}_i
+=
+G \sum_{j \ne i}
+m_j
+\frac{\mathbf{r}_j-\mathbf{r}_i}{d_{ij}^{3}}
+}
+$$
 
-Here, *mⱼ* is the mass of body *j*, and *rⱼ − rᵢ* is the vector pointing from body *i* to body *j*. The x, y, and z components are calculated separately. Contributions are accumulated using compensated summation. The interaction is pairwise and mutual: each pair contributes equal and opposite forces.
+In component form, the three acceleration components are:
+
+$$
+\begin{aligned}
+a_{x,i} &= G \sum_{j \ne i} m_j \frac{x_j-x_i}{d_{ij}^{3}}, \\\\
+a_{y,i} &= G \sum_{j \ne i} m_j \frac{y_j-y_i}{d_{ij}^{3}}, \\\\
+a_{z,i} &= G \sum_{j \ne i} m_j \frac{z_j-z_i}{d_{ij}^{3}}.
+\end{aligned}
+$$
+
+Here, $m_j$ is the mass of body $j$, and $\mathbf{r}_j-\mathbf{r}_i$ is the vector pointing from body $i$ to body $j$. The contributions are accumulated using compensated summation. The interaction is pairwise and mutual: each pair contributes equal and opposite forces.
 
 ### 2. Numerical integration
 
-The current engine uses a kick-drift-kick leapfrog (velocity-Verlet-style) update. For a timestep Δt:
+The current engine uses a kick-drift-kick leapfrog (velocity-Verlet-style) update. For a timestep $\Delta t$, the update is:
 
-1. **Half kick:** v(t + Δt/2) = v(t) + (Δt/2) a(t)
-2. **Drift:** r(t + Δt) = r(t) + Δt v(t + Δt/2)
-3. Recalculate gravity at the updated positions.
-4. **Half kick:** v(t + Δt) = v(t + Δt/2) + (Δt/2) a(t + Δt)
+**Half-step velocity kick**
+
+$$
+\mathbf{v}_{n+\frac{1}{2}}
+=
+\mathbf{v}_n
++
+\frac{\Delta t}{2}\,\mathbf{a}(\mathbf{r}_n)
+$$
+
+**Full position drift**
+
+$$
+\mathbf{r}_{n+1}
+=
+\mathbf{r}_n
++
+\Delta t\,\mathbf{v}_{n+\frac{1}{2}}
+$$
+
+**Recalculate gravitational acceleration** at the new positions, then apply the second half-step kick:
+
+$$
+\mathbf{v}_{n+1}
+=
+\mathbf{v}_{n+\frac{1}{2}}
++
+\frac{\Delta t}{2}\,\mathbf{a}(\mathbf{r}_{n+1})
+$$
 
 These operations are applied to all three spatial and velocity components.
 
@@ -42,10 +100,10 @@ The current model constants are:
 
 | Parameter | Value |
 |---|---:|
-| Gravitational constant, G | 1 |
-| Integration timestep, Δt | 0.01 simulation time units |
-| Squared softening length, ε² | 0.04 simulation distance units squared |
-| Softening length, ε = √0.04 | 0.2 simulation distance units |
+| Gravitational constant, $G$ | $1$ |
+| Integration timestep, $\Delta t$ | $0.01$ simulation time units |
+| Squared softening length, $\varepsilon^2$ | $0.04$ simulation distance units squared |
+| Softening length, $\varepsilon=\sqrt{0.04}$ | $0.2$ simulation distance units |
 
 These are the simulator's original dimensionless model units. The application does not currently claim that they are SI, AU, Earth-mass, or day units.
 
@@ -53,7 +111,7 @@ These are the simulator's original dimensionless model units. The application do
 
 The existing example presets and their initial-condition definitions are retained. The 3D extension adds zero-valued z position and z velocity by default; it does not rewrite the presets to create artificial vertical motion.
 
-A system initialized with every body at **z = 0** and **v_z = 0** remains in that plane under the symmetric Newtonian equations. To explore non-planar motion, give a body a nonzero z position or z velocity, or create a system with out-of-plane initial conditions.
+A system initialized with every body at $z=0$ and $v_z=0$ remains in that plane under the symmetric Newtonian equations. To explore non-planar motion, give a body a nonzero z position or z velocity, or create a system with out-of-plane initial conditions.
 
 The included presets are:
 
@@ -62,6 +120,8 @@ The included presets are:
 - **Figure-eight three-body**
 - **Comet flyby**
 - **Disc of 200 bodies**
+
+The comet preset's Halley initial y-velocity was adjusted to $-0.9$ in the published model to avoid the previous Sun collision. Other preset initial conditions are not retuned by the 3D extension.
 
 ### 4. Bodies and initial conditions
 
@@ -100,7 +160,9 @@ The camera is a perspective view of the simulated three-dimensional coordinates;
 
 Optional collision handling checks the full three-dimensional distance between bodies. The current simplified collision-radius rule is:
 
-**R(m) = 1.2 ∛m**
+$$
+R(m)=1.2\,m^{1/3}.
+$$
 
 When two bodies merge, the resulting position and velocity are mass-weighted in all three components, and the masses are added. This is an idealized collision model, not a detailed model of material strength, fragmentation, or realistic planetary radii.
 
