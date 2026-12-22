@@ -56,6 +56,82 @@ label{display:flex;align-items:center;gap:6px;color:var(--mute)}
 .grid label{display:block;font-size:12px}
 .hint{color:var(--mute);font-size:12px;margin:6px 0 0}
 #sel{color:var(--accent);font-weight:600;margin:0 0 8px}
+
+/* Psychedelic control-panel treatment: visual styling only. */
+aside{
+  color:#f4eaff;
+  background:
+    radial-gradient(ellipse at 92% 5%,rgba(255,45,190,.25),transparent 34%),
+    radial-gradient(ellipse at 5% 48%,rgba(39,225,255,.16),transparent 38%),
+    radial-gradient(ellipse at 85% 92%,rgba(128,70,255,.26),transparent 36%),
+    linear-gradient(155deg,#100b2c 0%,#17103b 48%,#091d35 100%);
+  border-left:1px solid rgba(147,112,255,.72);
+  box-shadow:inset 1px 0 0 rgba(255,255,255,.045),-12px 0 36px rgba(8,5,28,.16);
+}
+aside h1{
+  color:#fff2ff;
+  text-shadow:0 0 18px rgba(255,76,210,.48),0 0 30px rgba(89,210,255,.18);
+}
+aside .sub{color:#c8bce9}
+aside section{
+  border-top:1px solid transparent;
+  border-image:linear-gradient(90deg,rgba(49,226,255,.7),rgba(176,82,255,.7),rgba(255,69,190,.55)) 1;
+}
+aside h2{color:#f5dcff;text-shadow:0 0 12px rgba(173,98,255,.28)}
+aside label{color:#d8d1f6}
+aside .hint{color:#a99bcf}
+aside #sel{color:#73edff;text-shadow:0 0 12px rgba(70,224,255,.36)}
+aside button{
+  color:#fff4ff;
+  border:1px solid rgba(183,153,255,.62);
+  background:linear-gradient(118deg,rgba(79,45,150,.96),rgba(126,44,151,.94) 52%,rgba(32,94,145,.96));
+  box-shadow:0 3px 12px rgba(5,3,24,.25),inset 0 1px 0 rgba(255,255,255,.12);
+  transition:filter .16s ease,border-color .16s ease,box-shadow .16s ease;
+}
+aside button:hover{
+  color:#fff;
+  border-color:#83f2ff;
+  filter:brightness(1.16) saturate(1.18);
+  box-shadow:0 0 0 1px rgba(90,227,255,.18),0 0 18px rgba(115,86,255,.32),inset 0 1px 0 rgba(255,255,255,.2);
+}
+aside button.main{
+  color:#180b36;
+  border-color:#ff9de9;
+  background:linear-gradient(112deg,#ff62c8 0%,#c16cff 48%,#5deaff 100%);
+  box-shadow:0 4px 18px rgba(209,75,255,.25),0 0 22px rgba(71,219,255,.12),inset 0 1px 0 rgba(255,255,255,.5);
+  text-shadow:0 1px 0 rgba(255,255,255,.25);
+}
+aside button.main:hover{
+  color:#100824;
+  border-color:#fff;
+  filter:brightness(1.08) saturate(1.2);
+  box-shadow:0 0 24px rgba(255,83,210,.42),0 0 30px rgba(66,221,255,.25);
+}
+aside button.danger{
+  border-color:rgba(255,125,155,.7);
+  background:linear-gradient(115deg,rgba(133,35,102,.96),rgba(111,39,92,.94));
+}
+aside button.danger:hover{border-color:#ff9aaa;color:#fff0f3}
+aside select,
+aside input[type="number"],
+aside input[type="text"]{
+  color:#f4edff;
+  border-color:rgba(153,132,220,.72);
+  background:rgba(12,10,37,.78);
+  box-shadow:inset 0 1px 5px rgba(0,0,0,.2);
+}
+aside select:focus,
+aside input:focus{
+  border-color:#75eaff;
+  outline-color:#75eaff;
+  box-shadow:0 0 0 2px rgba(96,226,255,.14),0 0 16px rgba(138,84,255,.16);
+}
+aside select option{background:#171039;color:#f4edff}
+aside input[type="range"]{accent-color:#e66aff}
+aside input[type="checkbox"]{accent-color:#e66aff}
+aside::-webkit-scrollbar{width:9px}
+aside::-webkit-scrollbar-track{background:rgba(6,7,30,.55)}
+aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7ee);border:2px solid #100d2e;border-radius:8px}
 @media (max-width:760px){#app{flex-direction:column}aside{width:100%;height:46%;border-left:0;border-top:1px solid var(--line)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
