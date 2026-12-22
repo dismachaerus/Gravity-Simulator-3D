@@ -35,7 +35,8 @@ canvas.grabbing,canvas.place{cursor:none}
 #handCursor .hand-closed{display:none}
 #handCursor.closed .hand-open{display:none}
 #handCursor.closed .hand-closed{display:block}
-#hud{position:absolute;left:12px;top:12px;padding:6px 10px;border:1px solid var(--line);background:var(--panel);border-radius:6px;font-variant-numeric:tabular-nums;color:var(--mute);pointer-events:none;max-width:calc(100% - 24px)}
+#hud{position:absolute;left:12px;top:12px;z-index:4;padding:6px 10px;border:1px solid var(--line);background:var(--panel);border-radius:6px;font-variant-numeric:tabular-nums;color:var(--mute);pointer-events:none;max-width:calc(100% - 24px)}
+#simClock{display:none;position:absolute;right:12px;top:12px;z-index:4;padding:8px 12px;border:1px solid rgba(115,234,255,.72);border-radius:8px;background:rgba(7,9,28,.92);color:#f4f7ff;font:600 12px/1.45 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.02em;white-space:nowrap;pointer-events:none;box-shadow:0 4px 18px rgba(0,0,0,.32)}
 #hud b{color:var(--ink);font-weight:600}
 aside{width:320px;flex:none;overflow-y:auto;background:var(--panel);border-left:1px solid var(--line);padding:14px}
 h1{font-size:17px;margin:0 0 2px;letter-spacing:.01em}
@@ -142,7 +143,7 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
 <canvas id="c" aria-label="Gravity simulation"></canvas><div id="handCursor" aria-hidden="true">
 <svg class="hand-open" viewBox="0 0 48 48"><path d="M15 26V10a3 3 0 0 1 6 0v12V7a3 3 0 0 1 6 0v15V9a3 3 0 0 1 6 0v17l2-5a3 3 0 0 1 5 2l-4 14c-1.2 4.2-4.1 7-9 7h-5c-3.1 0-5.8-1.5-7.5-4.1L8 30a3 3 0 0 1 5-3l2 2z" fill="#f3f7ff" stroke="#1b2b4a" stroke-width="1.8" stroke-linejoin="round"/></svg>
 <svg class="hand-closed" viewBox="0 0 48 48"><path d="M10 23a3 3 0 0 1 4-2l3 2v-8a3 3 0 0 1 6 0v6-9a3 3 0 0 1 6 0v9-7a3 3 0 0 1 6 0v11l1-3a3 3 0 0 1 6 2l-3 10c-1.2 4.1-4.4 6.5-8.8 6.5h-7.5c-3.2 0-5.9-1.4-7.8-4l-6-8a3 3 0 0 1 2.1-5z" fill="#f3f7ff" stroke="#1b2b4a" stroke-width="1.8" stroke-linejoin="round"/></svg>
-</div><div id="hud"></div></div>
+</div><div id="hud"></div><div id="simClock" aria-live="off"></div></div>
 <aside>
 <h1>Gravity Simulator 3D</h1>
 <p class="sub">A real-time, three-dimensional Newtonian N-body model. Every body gravitationally influences every other body along all three spatial axes.</p>
@@ -247,9 +248,9 @@ var presets={
 // Swiss Ephemeris documentation for its stated planetary and lunar accuracy.
 // AU and AU/day are converted to G=1 units, then shifted to this system COM.
 "Sun – Earth – Moon (23 Dec 2026)":function(){return[
-  mk("Sun",8000000,0.000186875928815774,-0.014952963719766,0.00012360207008156,0.00000198070703519107,40,0.000000931302134387972,-0.000000000712421163128441,23.25233630481079),
-  mk("Earth",24.027916929,-61.5018617701264,4917.89810291623,-40.635409298575,-0.655714254674618,200,-0.318221975896661,0.000907439716189714,0.21293752277986136),
-  mk("Moon",0.295544269,-58.3526961734098,4929.42286074308,-42.0658525792828,-0.305228862501343,50,0.662486629789559,-0.0544910475447394,0.058069008331146)
+  mk("Sun",8000000,0.000186875928815774,-0.014952963719766,0.00012360207008156,0.00000198070703519107,40,0.000000931302134387972,-0.000000000712421163128441,116.2616815240540),
+  mk("Earth",24.027916929,-61.5018617701264,4917.89810291623,-40.635409298575,-0.655714254674618,200,-0.318221975896661,0.000907439716189714,1.064687613899307),
+  mk("Moon",0.295544269,-58.3526961734098,4929.42286074308,-42.0658525792828,-0.305228862501343,50,0.662486629789559,-0.0544910475447394,0.2903450416557300)
 ]},
 "Comet flyby":function(){var s=mk("Sun",1000,0,0,0,0,40);return[s,orbit(s,"Jupiter",3,100,0,210),orbit(s,"Ceres",0.5,160,3,140),mk("1P/Halley",0.05,-380,170,3.2,-0.9,180)]},
 "Disc of 200 bodies":function(){var s=mk("Core",2500,0,0,0,0,40),a=[s];for(var i=0;i<200;i++){var r=50+Math.random()*280,o=orbit(s,"",0.1+Math.random()*0.6,r,Math.random()*6.28,200+Math.random()*80);o.vx*=1+(Math.random()-.5)*.06;o.vy*=1+(Math.random()-.5)*.06;o.name="Rock "+(i+1);a.push(o)}return a}
@@ -474,7 +475,7 @@ if(drag&&drag.mode==="place"){var q=drag.cur;ctx.strokeStyle=C.acc;ctx.lineWidth
 
 function simulationDateUTC(){return new Date(SUN_EARTH_MOON_EPOCH_UTC_MS+t*SIM_SECONDS_PER_UNIT*1000).toISOString().slice(0,19).replace("T"," ")+" UTC"}
 function info(){var h="t = <b>"+t.toPrecision(7)+"</b> · <b>"+bodies.length+"</b> bodies · zoom <b>"+view.s.toPrecision(3)+"</b>× · camera <b>"+Math.round(camera.yaw)+"° / "+Math.round(camera.pitch)+"° / "+Math.round(camera.roll)+"°</b>";
-if(currentPreset===SUN_EARTH_MOON_PRESET)h+="<br>Simulation date: <b>"+simulationDateUTC()+"</b>";
+var clock=$("simClock");if(currentPreset===SUN_EARTH_MOON_PRESET){clock.style.display="block";clock.textContent="SIMULATION TIME · "+simulationDateUTC()}else{clock.style.display="none";clock.textContent=""}
 if(sel)h+="<br>"+(sel.name||"Body")+": m <b>"+sel.m.toPrecision(7)+"</b> · speed <b>"+Math.hypot(sel.vx,sel.vy,sel.vz).toPrecision(7)+"</b> · z <b>"+sel.z.toPrecision(7)+"</b>";
 $("hud").innerHTML=h;$("sel").textContent=sel?"Selected: "+(sel.name||"Body")+" (editing)":"No body selected"}
 function fillForm(){if(!sel)return;$("m").value=String(sel.m);$("name").value=sel.name;$("x").value=String(sel.x);$("y").value=String(sel.y);$("z").value=String(sel.z);$("vx").value=String(sel.vx);$("vy").value=String(sel.vy);$("vz").value=String(sel.vz)}
