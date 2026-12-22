@@ -12,27 +12,17 @@ The project is being developed as an accessible laboratory for orbital mechanics
 
 ### 1. Three-dimensional N-body gravity
 
-Each body carries the state
+Each body has a position (x, y, z) and a velocity (vx, vy, vz).
 
-\[
-\mathbf r_i=(x_i,y_i,z_i),\qquad
-\mathbf v_i=(v_{x,i},v_{y,i},v_{z,i}).
-\]
+The simulator calculates pairwise Newtonian gravitational acceleration using the full three-dimensional separation. With gravitational softening (epsilon), the softened squared distance between bodies i and j is:
 
-The simulator calculates pairwise Newtonian gravitational acceleration using the full three-dimensional separation. With gravitational softening \(\varepsilon\),
+d_ij_squared = (x_j - x_i)^2 + (y_j - y_i)^2 + (z_j - z_i)^2 + epsilon^2
 
-\[
-d_{ij}^{2}
-= (x_j-x_i)^2+(y_j-y_i)^2+(z_j-z_i)^2+\varepsilon^2,
-\]
+The acceleration of body i is calculated from all other bodies:
 
-\[
-\mathbf a_i
-=G\sum_{j\ne i}
-m_j\frac{\mathbf r_j-\mathbf r_i}{(d_{ij}^{2})^{3/2}}.
-\]
+a_i = G * sum over j != i of [m_j * (r_j - r_i) / (d_ij_squared)^(3/2)]
 
-The x, y, and z components are accumulated separately using compensated summation. The interaction is pairwise and mutual: each pair contributes equal and opposite forces.
+Here, r_i and r_j are the three-dimensional position vectors, and m_j is the mass of body j. In component form, the simulator calculates the x, y, and z acceleration components separately. The contributions are accumulated using compensated summation. The interaction is pairwise and mutual: each pair contributes equal and opposite forces.
 
 ### 2. Numerical integration
 
@@ -47,10 +37,10 @@ The current model constants are:
 
 | Parameter | Value |
 |---|---:|
-| Gravitational constant, \(G\) | 1 |
-| Integration timestep, \(DT\) | 0.01 simulation time units |
-| Squared softening length, \(EPS2\) | 0.04 simulation distance units squared |
-| Softening length, \(\varepsilon=\sqrt{EPS2}\) | 0.2 simulation distance units |
+| Gravitational constant, G | 1 |
+| Integration timestep, DT | 0.01 simulation time units |
+| Squared softening length, EPS2 | 0.04 simulation distance units squared |
+| Softening length, epsilon = sqrt(EPS2) | 0.2 simulation distance units |
 
 These are the simulator's original dimensionless model units. The application does not currently claim that they are SI, AU, Earth-mass, or day units.
 
@@ -58,7 +48,7 @@ These are the simulator's original dimensionless model units. The application do
 
 The existing example presets and their initial-condition definitions are retained. The 3D extension adds zero-valued z position and z velocity by default; it does not rewrite the presets to create artificial vertical motion.
 
-A system initialized with every body at \(z=0\) and \(v_z=0\) remains in that plane under the symmetric Newtonian equations. To explore non-planar motion, give a body a nonzero z position or z velocity, or create a system with out-of-plane initial conditions.
+A system initialized with every body at z = 0 and vz = 0 remains in that plane under the symmetric Newtonian equations. To explore non-planar motion, give a body a nonzero z position or z velocity, or create a system with out-of-plane initial conditions.
 
 The included presets are:
 
@@ -68,7 +58,7 @@ The included presets are:
 - **Comet flyby**
 - **Disc of 200 bodies**
 
-The comet preset's Halley initial y-velocity was adjusted to \(-0.9\) in the published model to avoid the previous Sun collision. Other preset initial conditions are not retuned by the 3D extension.
+The comet preset's Halley initial y-velocity was adjusted to -0.9 in the published model to avoid the previous Sun collision. Other preset initial conditions are not retuned by the 3D extension.
 
 ### 4. Bodies and initial conditions
 
@@ -105,11 +95,9 @@ The camera is a perspective view of the simulated three-dimensional coordinates;
 
 ### 7. Collisions and merging
 
-Optional collision handling checks the full three-dimensional distance between bodies. The current simplified collision-radius rule is
+Optional collision handling checks the full three-dimensional distance between bodies. The current simplified collision-radius rule is:
 
-\[
-R(m)=1.2\,\sqrt[3]{m}.
-\]
+R(m) = 1.2 * cube_root(m)
 
 When two bodies merge, the resulting position and velocity are mass-weighted in all three components, and the masses are added. This is an idealized collision model, not a detailed model of material strength, fragmentation, or realistic planetary radii.
 
