@@ -36,7 +36,15 @@ canvas.grabbing,canvas.place{cursor:none}
 #handCursor.closed .hand-open{display:none}
 #handCursor.closed .hand-closed{display:block}
 #hud{position:absolute;left:12px;top:12px;z-index:4;padding:6px 10px;border:1px solid var(--line);background:var(--panel);border-radius:6px;font-variant-numeric:tabular-nums;color:var(--mute);pointer-events:none;max-width:calc(100% - 24px)}
-#simClock{display:none;position:absolute;right:12px;top:12px;z-index:4;padding:8px 12px;border:1px solid rgba(115,234,255,.72);border-radius:8px;background:rgba(7,9,28,.92);color:#f4f7ff;font:600 12px/1.45 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.02em;white-space:nowrap;pointer-events:none;box-shadow:0 4px 18px rgba(0,0,0,.32)}
+#simClock{display:none;position:absolute;right:12px;top:12px;z-index:4;width:min(390px,calc(100% - 24px));padding:10px 12px;border:1px solid rgba(115,234,255,.72);border-radius:8px;background:rgba(7,9,28,.94);color:#f4f7ff;font:600 12px/1.45 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.02em;white-space:normal;pointer-events:none;box-shadow:0 4px 18px rgba(0,0,0,.32)}
+#simClock .stats-kicker{font-size:10px;letter-spacing:.1em;color:#9eb8dc;margin-bottom:5px}
+#simClock .elapsed-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding-bottom:8px;margin-bottom:7px;border-bottom:1px solid rgba(158,184,220,.25);color:#c7d7ef;font-size:11px}
+#simClock .elapsed-value{font-size:17px;color:#fff;font-weight:700;white-space:nowrap}
+#simClock table{width:100%;border-collapse:collapse;font-size:10.5px;letter-spacing:0}
+#simClock th{color:#9eb8dc;font-size:9px;font-weight:650;text-align:right;padding:2px 3px 5px}
+#simClock td{text-align:right;padding:4px 3px;border-top:1px solid rgba(158,184,220,.16);white-space:nowrap}
+#simClock th:first-child,#simClock td:first-child{text-align:left}
+#simClock .physical-note{margin-top:7px;color:#9eb8dc;font-size:9px;font-weight:400;letter-spacing:0}
 #hud b{color:var(--ink);font-weight:600}
 aside{width:320px;flex:none;overflow-y:auto;background:var(--panel);border-left:1px solid var(--line);padding:14px}
 h1{font-size:17px;margin:0 0 2px;letter-spacing:.01em}
@@ -233,6 +241,9 @@ var SUN_EARTH_MOON_PRESET="Sun – Earth – Moon (23 Dec 2026)";
 var SUN_EARTH_MOON_EPOCH_UTC_MS=Date.UTC(2026,11,22,22,32,24);
 // Solar GM from JPL DE440; defines the physical duration of one G=1 time unit.
 var SIM_SECONDS_PER_UNIT=Math.sqrt(Math.pow(149597870700/5000,3)/(1.32712440041279419e20/8000000));
+// Display conversions: SI length/time units and DE440 solar GM with conventional G.
+var SIM_KM_PER_VELOCITY_UNIT=(149597870700/5000)/(SIM_SECONDS_PER_UNIT*1000);
+var SIM_KG_PER_MASS_UNIT=(1.32712440041279419e20/6.67430e-11)/8000000;
 var view={cx:0,cy:0,cz:0,s:1},camera={yaw:-25,pitch:60,roll:0},C={},drag=null,ptrs=new Map(),pinch=0,W=0,H=0,dpr=1,bodySizeScale=1,panReferenceScale=1;var spaceCanvas=document.createElement("canvas"),spaceCtx=spaceCanvas.getContext("2d");var backgroundStars=[],starTick=0,backgroundPanX=0,backgroundPanY=0;
 
 /* ---------- presets ---------- */
@@ -467,16 +478,19 @@ var dx=q[0]-p[0],dy=q[1]-p[1],ang=Math.atan2(dy,dx),alen=Math.hypot(dx,dy);
 ctx.strokeStyle=C.acc;ctx.fillStyle=C.acc;ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.stroke();
 if(alen>5){ctx.beginPath();ctx.moveTo(q[0],q[1]);ctx.lineTo(q[0]-6*Math.cos(ang-.48),q[1]-6*Math.sin(ang-.48));ctx.lineTo(q[0]-6*Math.cos(ang+.48),q[1]-6*Math.sin(ang+.48));ctx.closePath();ctx.fill()}
 /* Speed is the magnitude of the physical velocity, not the projected arrow length. */
-var label=Math.hypot(b.vx,b.vy,b.vz).toPrecision(6),lx=q[0]+7,ly=q[1]-7;ctx.font="11px system-ui,sans-serif";ctx.textAlign="left";ctx.textBaseline="middle";var tw=ctx.measureText(label).width;ctx.fillStyle="rgba(3,7,18,.82)";ctx.fillRect(lx-3,ly-8,tw+6,16);ctx.fillStyle="#ffffff";ctx.fillText(label,lx,ly);ctx.textBaseline="alphabetic"}}
+var label=currentPreset===SUN_EARTH_MOON_PRESET?formatPhysicalSpeed(b)+" km/s":Math.hypot(b.vx,b.vy,b.vz).toPrecision(6),lx=q[0]+7,ly=q[1]-7;ctx.font="11px system-ui,sans-serif";ctx.textAlign="left";ctx.textBaseline="middle";var tw=ctx.measureText(label).width;ctx.fillStyle="rgba(3,7,18,.82)";ctx.fillRect(lx-3,ly-8,tw+6,16);ctx.fillStyle="#ffffff";ctx.fillText(label,lx,ly);ctx.textBaseline="alphabetic"}}
 });
 if(sel){var p=w2s(sel.x,sel.y,sel.z);if(p[3]>0){ctx.fillStyle=C.ink;ctx.font="12px system-ui,sans-serif";ctx.fillText(sel.name||"Body",p[0]+Math.max(drawnRadius(sel)*p[2],1.8)+9,p[1]-8)}}
 if(drag&&drag.mode==="place"){var q=drag.cur;ctx.strokeStyle=C.acc;ctx.lineWidth=2;ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(drag.sx,drag.sy);ctx.lineTo(q[0],q[1]);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=C.acc;ctx.beginPath();ctx.arc(drag.sx,drag.sy,4,0,6.2832);ctx.fill()}
 }
 
-function simulationDateUTC(){return new Date(SUN_EARTH_MOON_EPOCH_UTC_MS+t*SIM_SECONDS_PER_UNIT*1000).toISOString().slice(0,19).replace("T"," ")+" UTC"}
-function info(){var h="t = <b>"+t.toPrecision(7)+"</b> · <b>"+bodies.length+"</b> bodies · zoom <b>"+view.s.toPrecision(3)+"</b>× · camera <b>"+Math.round(camera.yaw)+"° / "+Math.round(camera.pitch)+"° / "+Math.round(camera.roll)+"°</b>";
-var clock=$("simClock");if(currentPreset===SUN_EARTH_MOON_PRESET){clock.style.display="block";clock.textContent="SIMULATION TIME · "+simulationDateUTC()}else{clock.style.display="none";clock.textContent=""}
-if(sel)h+="<br>"+(sel.name||"Body")+": m <b>"+sel.m.toPrecision(7)+"</b> · speed <b>"+Math.hypot(sel.vx,sel.vy,sel.vz).toPrecision(7)+"</b> · z <b>"+sel.z.toPrecision(7)+"</b>";
+function physicalMassKg(b){return b.m*SIM_KG_PER_MASS_UNIT}
+function physicalSpeedKms(b){return Math.hypot(b.vx,b.vy,b.vz)*SIM_KM_PER_VELOCITY_UNIT}
+function formatPhysicalSpeed(b){var v=physicalSpeedKms(b);return v<0.01?v.toFixed(6):v.toFixed(3)}
+function escapeHtml(value){return String(value).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
+function info(){var physicalMode=currentPreset===SUN_EARTH_MOON_PRESET;var h=(physicalMode?"":"t = <b>"+t.toPrecision(7)+"</b> · ")+"<b>"+bodies.length+"</b> bodies · zoom <b>"+view.s.toPrecision(3)+"</b>× · camera <b>"+Math.round(camera.yaw)+"° / "+Math.round(camera.pitch)+"° / "+Math.round(camera.roll)+"°</b>";
+var clock=$("simClock");if(physicalMode){var elapsedDays=t*SIM_SECONDS_PER_UNIT/86400;var rows=bodies.map(function(b){return "<tr><td>"+escapeHtml(b.name||"Body")+"</td><td>"+physicalMassKg(b).toExponential(4)+"</td><td>"+formatPhysicalSpeed(b)+"</td></tr>"}).join("");clock.style.display="block";clock.innerHTML='<div class="stats-kicker">SUN · EARTH · MOON · PHYSICAL DATA</div><div class="elapsed-row"><span>ELAPSED TIME</span><strong class="elapsed-value">'+elapsedDays.toFixed(3)+' days</strong></div><table><thead><tr><th>BODY</th><th>MASS (kg)</th><th>SPEED (km/s)</th></tr></thead><tbody>'+rows+'</tbody></table><div class="physical-note">Mass scale: JPL DE440 GM / G · Speed: 3D system centre-of-mass frame</div>'}else{clock.style.display="none";clock.innerHTML=""}
+if(sel&&!physicalMode)h+="<br>"+escapeHtml(sel.name||"Body")+": m <b>"+sel.m.toPrecision(7)+"</b> · speed <b>"+Math.hypot(sel.vx,sel.vy,sel.vz).toPrecision(7)+"</b>";
 $("hud").innerHTML=h;$("sel").textContent=sel?"Selected: "+(sel.name||"Body")+" (editing)":"No body selected"}
 function fillForm(){if(!sel)return;$("m").value=String(sel.m);$("name").value=sel.name;$("x").value=String(sel.x);$("y").value=String(sel.y);$("z").value=String(sel.z);$("vx").value=String(sel.vx);$("vy").value=String(sel.vy);$("vz").value=String(sel.vz)}
 function clearForm(){$("m").value="1";$("name").value="";$("x").value="0";$("y").value="0";$("z").value="0";$("vx").value="0";$("vy").value="0";$("vz").value="0"}
