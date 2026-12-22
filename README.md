@@ -52,8 +52,8 @@ In component form, the three acceleration components are:
 
 $$
 \begin{aligned}
-a_{x,i} &= G \sum_{j \ne i} m_j \frac{x_j-x_i}{d_{ij}^{3}}, \\\\
-a_{y,i} &= G \sum_{j \ne i} m_j \frac{y_j-y_i}{d_{ij}^{3}}, \\\\
+a_{x,i} &= G \sum_{j \ne i} m_j \frac{x_j-x_i}{d_{ij}^{3}}, \\
+a_{y,i} &= G \sum_{j \ne i} m_j \frac{y_j-y_i}{d_{ij}^{3}}, \\
 a_{z,i} &= G \sum_{j \ne i} m_j \frac{z_j-z_i}{d_{ij}^{3}}.
 \end{aligned}
 $$
