@@ -260,7 +260,7 @@ var presets={
 };
 var pre=$("preset");Object.keys(presets).forEach(function(k){var o=document.createElement("option");o.textContent="Preset: "+k;o.value=k;pre.appendChild(o)});
 
-function load(k){currentPreset=k;colorIndex=0;bodies=presets[k]();t=0;sel=null;accOK=false;view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;recordTrailSamples();syncCameraUI();fit();clearForm();info()}
+function load(k){currentPreset=k;colorIndex=0;bodies=presets[k]();t=0;sel=null;accOK=false;followOffset={x:0,y:0,z:0};view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;recordTrailSamples();syncCameraUI();fit();clearForm();info()}
 pre.onchange=function(){load(pre.value)};
 
 /* ---------- physics ---------- */
