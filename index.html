@@ -321,6 +321,7 @@ if(sel===b)sel=a;bodies=bodies.filter(function(q){return q!==b});accOK=false;i=-
 function com(){
   var M={sum:0,correction:0},x={sum:0,correction:0},y={sum:0,correction:0},z={sum:0,correction:0};
   bodies.forEach(function(b){
+    if(!Number.isFinite(b.m)||!Number.isFinite(b.x)||!Number.isFinite(b.y)||!Number.isFinite(b.z))return;
     kahanAddScalar(M,b.m);
     kahanAddScalar(x,b.m*b.x);
     kahanAddScalar(y,b.m*b.y);
@@ -328,7 +329,6 @@ function com(){
   });
   return M.sum?{x:x.sum/M.sum,y:y.sum/M.sum,z:z.sum/M.sum}:{x:0,y:0,z:0};
 }
-
 /* ---------- 3D camera and projection ---------- */
 function clamp(x,a,b){return Math.max(a,Math.min(b,x))}
 function quatNormalize(q){var m=Math.hypot(q[0],q[1],q[2],q[3]);return m>1e-15&&Number.isFinite(m)?[q[0]/m,q[1]/m,q[2]/m,q[3]/m]:[1,0,0,0]}
@@ -340,33 +340,61 @@ function cameraRotateWorld(x,y,z,angle){camera.q=quatNormalize(quatMultiply(quat
 function cameraRotateLocal(x,y,z,angle){camera.q=quatNormalize(quatMultiply(camera.q,quatAxisAngle(x,y,z,angle)))}
 function basis(){var q=quatNormalize(camera.q||[1,0,0,0]);return{right:quatRotate(q,[1,0,0]),up:quatRotate(q,[0,1,0]),n:quatRotate(q,[0,0,1])}}
 var cameraDistanceCache=240;
-function updateCameraDistance(){var D=Math.max(240,2.4*Math.max(W,H)/Math.max(view.s,0.000001)),maxR=0;for(var i=0;i<bodies.length;i++){var b=bodies[i];maxR=Math.max(maxR,Math.hypot(b.x-view.cx,b.y-view.cy,b.z-view.cz))}cameraDistanceCache=Math.max(D,2*maxR+240)}
-function cameraDistance(){return cameraDistanceCache}
+function updateCameraDistance(){
+  /* Camera orbit radius is fixed between explicit Fit All operations.
+     Zoom changes focal scale, not the camera's distance from the system. */
+  var radii=[];
+  for(var i=0;i<bodies.length;i++){
+    var b=bodies[i];
+    if(!Number.isFinite(b.x)||!Number.isFinite(b.y)||!Number.isFinite(b.z))continue;
+    var r=Math.hypot(b.x-view.cx,b.y-view.cy,b.z-view.cz);
+    if(Number.isFinite(r))radii.push(r);
+  }
+  radii.sort(function(a,b){return a-b});
+  var r=radii.length?radii[Math.floor((radii.length-1)*0.92)]:0;
+  var D=2*r+240;
+  cameraDistanceCache=Number.isFinite(D)?Math.max(240,D):240;
+}function cameraDistance(){return cameraDistanceCache}
 function project3(x,y,z){
-var b=basis(),dx=x-view.cx,dy=y-view.cy,dz=(z||0)-view.cz,D=cameraDistance();
+z=z==null?0:z;
+var D=cameraDistance();
+if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z)||
+   !Number.isFinite(view.cx)||!Number.isFinite(view.cy)||!Number.isFinite(view.cz)||
+   !Number.isFinite(view.s)||!Number.isFinite(D)||D<=0)return null;
+var b=basis(),dx=x-view.cx,dy=y-view.cy,dz=z-view.cz;
 var sx=dx*b.right[0]+dy*b.right[1]+dz*b.right[2];
 var sy=dx*b.up[0]+dy*b.up[1]+dz*b.up[2];
 var along=dx*b.n[0]+dy*b.n[1]+dz*b.n[2],depth=D-along;
-if(depth<=D*0.015)return null;
-var k=D/depth;
-return{x:W/2+sx*view.s*k,y:H/2-sy*view.s*k,scale:view.s*k,depth:depth};
+if(!Number.isFinite(depth)||depth<=D*0.015)return null;
+var k=D/depth,px=W/2+sx*view.s*k,py=H/2-sy*view.s*k,scale=view.s*k;
+if(!Number.isFinite(px)||!Number.isFinite(py)||!Number.isFinite(scale))return null;
+return{x:px,y:py,scale:scale,depth:depth};
 }
 function w2s(x,y,z){var p=project3(x,y,z==null?0:z);return p?[p.x,p.y,p.scale,p.depth]:[NaN,NaN,0,-1]}
 function s2w(px,py,planeZ){
-updateCameraDistance();var b=basis(),D=cameraDistance(),kx=(px-W/2)/(view.s*D),ky=(H/2-py)/(view.s*D);
+var b=basis(),D=cameraDistance(),kx=(px-W/2)/(view.s*D),ky=(H/2-py)/(view.s*D);
 var ox=view.cx+D*b.n[0],oy=view.cy+D*b.n[1],oz=view.cz+D*b.n[2];
 var dx=-b.n[0]+kx*b.right[0]+ky*b.up[0],dy=-b.n[1]+kx*b.right[1]+ky*b.up[1],dz=-b.n[2]+kx*b.right[2]+ky*b.up[2];
 if(Math.abs(dz)<1e-9)return[view.cx,view.cy];
 var q=((planeZ==null?0:planeZ)-oz)/dz;if(q<0)return[view.cx,view.cy];return[ox+q*dx,oy+q*dy];
 }
-function fit(){if(!bodies.length||!W)return;var c=com(),d=bodies.map(function(b){return Math.hypot(b.x-c.x,b.y-c.y,b.z-c.z)}).sort(function(a,b){return a-b}),r=d[Math.floor(d.length*0.92)]||d[d.length-1]||50;
-r=Math.max(r*1.25,30);view.cx=c.x;view.cy=c.y;view.cz=c.z;view.s=Math.min(W,H)/2/r;panReferenceScale=view.s;updateCameraDistance()}
-function panBy(dx,dy,anchorCorrection,projectedScale){var b=basis(),zoomRatio=view.s/Math.max(panReferenceScale,0.000001),factor=anchorCorrection?1:Math.min(16,Math.sqrt(Math.max(1,zoomRatio))),k=anchorCorrection?1/Math.max(projectedScale||view.s,0.000001):factor/view.s;backgroundPanX=(backgroundPanX+dx*factor*.12)%Math.max(W,1);backgroundPanY=(backgroundPanY+dy*factor*.12)%Math.max(H,1);var tx=(-dx*b.right[0]+dy*b.up[0])*k,ty=(-dx*b.right[1]+dy*b.up[1])*k,tz=(-dx*b.right[2]+dy*b.up[2])*k;view.cx+=tx;view.cy+=ty;view.cz+=tz;if($("follow").value!=="none"){followOffset.x+=tx;followOffset.y+=ty;followOffset.z+=tz}updateCameraDistance()}
+function fit(){
+  var validBodies=bodies.filter(function(b){return Number.isFinite(b.x)&&Number.isFinite(b.y)&&Number.isFinite(b.z)});
+  if(!validBodies.length||!W)return;
+  var c=com(),d=validBodies.map(function(b){return Math.hypot(b.x-c.x,b.y-c.y,b.z-c.z)}).filter(Number.isFinite).sort(function(a,b){return a-b});
+  if(!d.length)return;
+  var r=d[Math.floor(d.length*0.92)]||d[d.length-1]||50;
+  r=Math.max(r*1.25,30);view.cx=c.x;view.cy=c.y;view.cz=c.z;view.s=Math.min(W,H)/2/r;panReferenceScale=view.s;updateCameraDistance();
+}
+function panBy(dx,dy,anchorCorrection,projectedScale){
+var b=basis(),zoomRatio=view.s/Math.max(panReferenceScale,0.000001),factor=anchorCorrection?1:Math.min(16,Math.sqrt(Math.max(1,zoomRatio))),k=anchorCorrection?1/Math.max(projectedScale||view.s,0.000001):factor/view.s;
+var tx=(-dx*b.right[0]+dy*b.up[0])*k,ty=(-dx*b.right[1]+dy*b.up[1])*k,tz=(-dx*b.right[2]+dy*b.up[2])*k;
+view.cx+=tx;view.cy+=ty;view.cz+=tz;
+if($("follow").value!=="none"){followOffset.x+=tx;followOffset.y+=ty;followOffset.z+=tz}
+}
 function zoomAt(px,py,f){
-/* Zoom around the existing camera target. Cursor anchoring translated the
-   target during wheel zoom, moving the orbit pivot far away from the system. */
+/* Optical zoom: preserve camera position and orbit distance; change focal scale only. */
 view.s=clamp(view.s*f,0.0005,500);
-updateCameraDistance();
 }
 function wrapDegrees(a){return((a+180)%360+360)%360-180}
 function cameraEulerAngles(){var b=basis(),p=Math.asin(clamp(b.n[2],-1,1)),cp=Math.cos(p),y;if(Math.abs(cp)>1e-7)y=Math.atan2(b.n[0],-b.n[1]);else y=(camera.yaw||0)*Math.PI/180;var sy=Math.sin(y),cy=Math.cos(y),sp=Math.sin(p),r0=[cy,sy,0],u0=[-sp*sy,sp*cy,cp],roll=Math.atan2(b.right[0]*u0[0]+b.right[1]*u0[1]+b.right[2]*u0[2],b.right[0]*r0[0]+b.right[1]*r0[1]+b.right[2]*r0[2]);return[wrapDegrees(y*180/Math.PI),p*180/Math.PI,wrapDegrees(roll*180/Math.PI)]}
@@ -453,7 +481,6 @@ function drawStarfield(){
 }
 
 function draw(){
-updateCameraDistance();
 ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(spaceCanvas,0,0,W,H);drawStarfield();
 if($("trails").checked){
 ctx.lineWidth=1.35;ctx.lineJoin="round";
