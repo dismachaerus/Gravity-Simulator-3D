@@ -36,15 +36,6 @@ canvas.grabbing,canvas.place{cursor:none}
 #handCursor.closed .hand-open{display:none}
 #handCursor.closed .hand-closed{display:block}
 #hud{position:absolute;left:12px;top:12px;z-index:4;padding:6px 10px;border:1px solid var(--line);background:var(--panel);border-radius:6px;font-variant-numeric:tabular-nums;color:var(--mute);pointer-events:none;max-width:calc(100% - 24px)}
-#simClock{display:none;position:absolute;right:12px;top:12px;z-index:4;width:min(390px,calc(100% - 24px));padding:10px 12px;border:1px solid rgba(115,234,255,.72);border-radius:8px;background:rgba(7,9,28,.94);color:#f4f7ff;font:600 12px/1.45 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.02em;white-space:normal;pointer-events:none;box-shadow:0 4px 18px rgba(0,0,0,.32)}
-#simClock .stats-kicker{font-size:10px;letter-spacing:.1em;color:#9eb8dc;margin-bottom:5px}
-#simClock .elapsed-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding-bottom:8px;margin-bottom:7px;border-bottom:1px solid rgba(158,184,220,.25);color:#c7d7ef;font-size:11px}
-#simClock .elapsed-value{font-size:17px;color:#fff;font-weight:700;white-space:nowrap}
-#simClock table{width:100%;border-collapse:collapse;font-size:10.5px;letter-spacing:0}
-#simClock th{color:#9eb8dc;font-size:9px;font-weight:650;text-align:right;padding:2px 3px 5px}
-#simClock td{text-align:right;padding:4px 3px;border-top:1px solid rgba(158,184,220,.16);white-space:nowrap}
-#simClock th:first-child,#simClock td:first-child{text-align:left}
-#simClock .physical-note{margin-top:7px;color:#9eb8dc;font-size:9px;font-weight:400;letter-spacing:0}
 #hud b{color:var(--ink);font-weight:600}
 aside{width:320px;flex:none;overflow-y:auto;background:var(--panel);border-left:1px solid var(--line);padding:14px}
 h1{font-size:17px;margin:0 0 2px;letter-spacing:.01em}
@@ -151,7 +142,7 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
 <canvas id="c" aria-label="Gravity simulation"></canvas><div id="handCursor" aria-hidden="true">
 <svg class="hand-open" viewBox="0 0 48 48"><path d="M15 26V10a3 3 0 0 1 6 0v12V7a3 3 0 0 1 6 0v15V9a3 3 0 0 1 6 0v17l2-5a3 3 0 0 1 5 2l-4 14c-1.2 4.2-4.1 7-9 7h-5c-3.1 0-5.8-1.5-7.5-4.1L8 30a3 3 0 0 1 5-3l2 2z" fill="#f3f7ff" stroke="#1b2b4a" stroke-width="1.8" stroke-linejoin="round"/></svg>
 <svg class="hand-closed" viewBox="0 0 48 48"><path d="M10 23a3 3 0 0 1 4-2l3 2v-8a3 3 0 0 1 6 0v6-9a3 3 0 0 1 6 0v9-7a3 3 0 0 1 6 0v11l1-3a3 3 0 0 1 6 2l-3 10c-1.2 4.1-4.4 6.5-8.8 6.5h-7.5c-3.2 0-5.9-1.4-7.8-4l-6-8a3 3 0 0 1 2.1-5z" fill="#f3f7ff" stroke="#1b2b4a" stroke-width="1.8" stroke-linejoin="round"/></svg>
-</div><div id="hud"></div><div id="simClock" aria-live="off"></div></div>
+</div><div id="hud"></div></div>
 <aside>
 <h1>Gravity Simulator 3D</h1>
 <p class="sub">A real-time, three-dimensional Newtonian N-body model. Every body gravitationally influences every other body along all three spatial axes.</p>
@@ -488,9 +479,8 @@ function physicalMassKg(b){return b.m*SIM_KG_PER_MASS_UNIT}
 function physicalSpeedKms(b){return Math.hypot(b.vx,b.vy,b.vz)*SIM_KM_PER_VELOCITY_UNIT}
 function formatPhysicalSpeed(b){var v=physicalSpeedKms(b);return v<0.01?v.toFixed(6):v.toFixed(3)}
 function escapeHtml(value){return String(value).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
-function info(){var physicalMode=currentPreset===SUN_EARTH_MOON_PRESET;var h=(physicalMode?"":"t = <b>"+t.toPrecision(7)+"</b> · ")+"<b>"+bodies.length+"</b> bodies · zoom <b>"+view.s.toPrecision(3)+"</b>× · camera <b>"+Math.round(camera.yaw)+"° / "+Math.round(camera.pitch)+"° / "+Math.round(camera.roll)+"°</b>";
-var clock=$("simClock");if(physicalMode){var elapsedDays=t*SIM_SECONDS_PER_UNIT/86400;var rows=bodies.map(function(b){return "<tr><td>"+escapeHtml(b.name||"Body")+"</td><td>"+physicalMassKg(b).toExponential(4)+"</td><td>"+formatPhysicalSpeed(b)+"</td></tr>"}).join("");clock.style.display="block";clock.innerHTML='<div class="stats-kicker">SUN · EARTH · MOON · PHYSICAL DATA</div><div class="elapsed-row"><span>ELAPSED TIME</span><strong class="elapsed-value">'+elapsedDays.toFixed(3)+' days</strong></div><table><thead><tr><th>BODY</th><th>MASS (kg)</th><th>SPEED (km/s)</th></tr></thead><tbody>'+rows+'</tbody></table><div class="physical-note">Mass scale: JPL DE440 GM / G · Speed: 3D system centre-of-mass frame</div>'}else{clock.style.display="none";clock.innerHTML=""}
-if(sel&&!physicalMode)h+="<br>"+escapeHtml(sel.name||"Body")+": m <b>"+sel.m.toPrecision(7)+"</b> · speed <b>"+Math.hypot(sel.vx,sel.vy,sel.vz).toPrecision(7)+"</b>";
+function info(){var physicalMode=currentPreset===SUN_EARTH_MOON_PRESET;var h=(physicalMode?"elapsed <b>"+(t*SIM_SECONDS_PER_UNIT/86400).toFixed(3)+" days</b>":"t = <b>"+t.toPrecision(7)+"</b>")+" · <b>"+bodies.length+"</b> bodies · zoom <b>"+view.s.toPrecision(3)+"</b>× · camera <b>"+Math.round(camera.yaw)+"° / "+Math.round(camera.pitch)+"° / "+Math.round(camera.roll)+"°</b>";
+if(sel){if(physicalMode)h+="<br>"+escapeHtml(sel.name||"Body")+": mass <b>"+physicalMassKg(sel).toExponential(4)+" kg</b> · speed <b>"+formatPhysicalSpeed(sel)+" km/s</b>";else h+="<br>"+escapeHtml(sel.name||"Body")+": m <b>"+sel.m.toPrecision(7)+"</b> · speed <b>"+Math.hypot(sel.vx,sel.vy,sel.vz).toPrecision(7)+"</b>"}
 $("hud").innerHTML=h;$("sel").textContent=sel?"Selected: "+(sel.name||"Body")+" (editing)":"No body selected"}
 function fillForm(){if(!sel)return;$("m").value=String(sel.m);$("name").value=sel.name;$("x").value=String(sel.x);$("y").value=String(sel.y);$("z").value=String(sel.z);$("vx").value=String(sel.vx);$("vy").value=String(sel.vy);$("vz").value=String(sel.vz)}
 function clearForm(){$("m").value="1";$("name").value="";$("x").value="0";$("y").value="0";$("z").value="0";$("vx").value="0";$("vy").value="0";$("vz").value="0"}
