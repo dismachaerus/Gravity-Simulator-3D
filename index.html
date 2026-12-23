@@ -358,19 +358,42 @@ var q=((planeZ==null?0:planeZ)-oz)/dz;if(q<0)return[view.cx,view.cy];return[ox+q
 }
 function fit(){if(!bodies.length||!W)return;var c=com(),d=bodies.map(function(b){return Math.hypot(b.x-c.x,b.y-c.y,b.z-c.z)}).sort(function(a,b){return a-b}),r=d[Math.floor(d.length*0.92)]||d[d.length-1]||50;
 r=Math.max(r*1.25,30);view.cx=c.x;view.cy=c.y;view.cz=c.z;view.s=Math.min(W,H)/2/r;panReferenceScale=view.s}
-function panBy(dx,dy,anchorCorrection){var b=basis(),zoomRatio=view.s/Math.max(panReferenceScale,0.000001),factor=anchorCorrection?1:Math.min(16,Math.sqrt(Math.max(1,zoomRatio))),k=factor/view.s;/* Keep panning responsive at deep zoom: increase the camera pan gain smoothly with zoom relative to the last Fit All view. */backgroundPanX=(backgroundPanX+dx*factor*.12)%Math.max(W,1);backgroundPanY=(backgroundPanY+dy*factor*.12)%Math.max(H,1);/* Translate the camera target in full 3D. */var tx=(-dx*b.right[0]+dy*b.up[0])*k,ty=(-dx*b.right[1]+dy*b.up[1])*k,tz=(-dx*b.right[2]+dy*b.up[2])*k;view.cx+=tx;view.cy+=ty;view.cz+=tz;if($("follow").value!=="none"){followOffset.x+=tx;followOffset.y+=ty;followOffset.z+=tz}}
+function panBy(dx,dy){var b=basis(),zoomRatio=view.s/Math.max(panReferenceScale,0.000001),factor=Math.min(16,Math.sqrt(Math.max(1,zoomRatio))),k=factor/view.s;/* Keep panning responsive at deep zoom: increase the camera pan gain smoothly with zoom relative to the last Fit All view. */backgroundPanX=(backgroundPanX+dx*factor*.12)%Math.max(W,1);backgroundPanY=(backgroundPanY+dy*factor*.12)%Math.max(H,1);/* Translate the camera target in full 3D. */var tx=(-dx*b.right[0]+dy*b.up[0])*k,ty=(-dx*b.right[1]+dy*b.up[1])*k,tz=(-dx*b.right[2]+dy*b.up[2])*k;view.cx+=tx;view.cy+=ty;view.cz+=tz;if($("follow").value!=="none"){followOffset.x+=tx;followOffset.y+=ty;followOffset.z+=tz}}
 function zoomAt(px,py,f){
-var anchor=s2w(px,py);view.s=clamp(view.s*f,0.0005,500);
-/* Re-centre iteratively so the point under the cursor stays nearly fixed under perspective. */
-for(var i=0;i<2;i++){var p=project3(anchor[0],anchor[1],0);if(!p)break;panBy(px-p.x,py-p.y,true)}
+var old=view.s;view.s=clamp(view.s*f,0.0005,500);
+if($("follow").value!=="none"){/* the followed target keeps its place on screen */
+var g=old/view.s;followOffset.x*=g;followOffset.y*=g;followOffset.z*=g;return}
+/* Keep the point under the cursor fixed, at the depth of the view target. */
+var b=basis(),k=1/old-1/view.s,mx=(px-W/2)*k,my=(H/2-py)*k;
+view.cx+=mx*b.right[0]+my*b.up[0];view.cy+=mx*b.right[1]+my*b.up[1];view.cz+=mx*b.right[2]+my*b.up[2];
+}
+/* Turn the camera around the bodies (selected or followed body, else barycentre),
+   not around whatever empty point panning left at the screen centre. */
+function setCamera(yaw,pitch,roll){
+var f=$("follow").value,c=sel&&f!=="com"?sel:com();
+var o=basis(),d=[view.cx-c.x,view.cy-c.y,view.cz-c.z];
+var u=[o.right,o.up,o.n].map(function(a){return d[0]*a[0]+d[1]*a[1]+d[2]*a[2]});
+camera.yaw=yaw;camera.pitch=pitch;camera.roll=roll;
+var b=basis(),v=[0,1,2].map(function(i){return u[0]*b.right[i]+u[1]*b.up[i]+u[2]*b.n[i]});
+view.cx=c.x+v[0];view.cy=c.y+v[1];view.cz=c.z+v[2];
+if(f!=="none")followOffset={x:v[0],y:v[1],z:v[2]};
+syncCameraUI();
 }
 function syncCameraUI(){
 $("camYaw").value=Math.round(camera.yaw);$("camPitch").value=Math.round(camera.pitch);$("camRoll").value=Math.round(camera.roll);
 $("yawVal").textContent=Math.round(camera.yaw)+"°";$("pitchVal").textContent=Math.round(camera.pitch)+"°";$("rollVal").textContent=Math.round(camera.roll)+"°";
 }
-function resetCamera(top){if(top){camera.yaw=0;camera.pitch=90;camera.roll=0}else{camera.yaw=-25;camera.pitch=60;camera.roll=0}syncCameraUI();}
-function recordTrailSamples(){bodies.forEach(function(b){if(!b.tr)b.tr=[];b.tr.push([b.x,b.y,b.z])})}
-function clearTrailHistory(){bodies.forEach(function(b){b.tr=[[b.x,b.y,b.z]]})}
+function resetCamera(top){if(top)setCamera(0,90,0);else setCamera(-25,60,0)}
+function recordTrailSamples(){var c=com();bodies.forEach(function(b){if(!b.tr)b.tr=[];b.tr.push([b.x,b.y,b.z,c.x,c.y,c.z])})}
+function clearTrailHistory(){var c=com();bodies.forEach(function(b){b.tr=[[b.x,b.y,b.z,c.x,c.y,c.z]]})}
+/* Trail sample i of body b, expressed in the frame the camera is following. */
+function trailPoint(b,i){
+var p=b.tr[i],f=$("follow").value;
+if(f==="com"){var c=com0;return[p[0]-p[3]+c.x,p[1]-p[4]+c.y,p[2]-p[5]+c.z]}
+if(f==="sel"&&sel){var r=sel.tr[sel.tr.length-b.tr.length+i];if(!r)return null;return[p[0]-r[0]+sel.x,p[1]-r[1]+sel.y,p[2]-r[2]+sel.z]}
+return p;
+}
+var com0={x:0,y:0,z:0};
 
 /* ---------- drawing ---------- */
 function colors(){var s=getComputedStyle(document.documentElement);C={sky:s.getPropertyValue("--sky").trim(),ink:s.getPropertyValue("--ink").trim(),mute:s.getPropertyValue("--mute").trim(),acc:s.getPropertyValue("--accent").trim(),star:s.getPropertyValue("--star").trim(),lit:s.getPropertyValue("--lit").trim(),bodyHueShift:parseFloat(s.getPropertyValue("--body-hue-shift"))||0,bodySaturation:s.getPropertyValue("--body-saturation").trim()||"90%",bodyLightness:s.getPropertyValue("--body-lightness").trim()||"66%",line:s.getPropertyValue("--line").trim()}}
@@ -449,12 +472,13 @@ function drawStarfield(){
 function draw(){
 ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(spaceCanvas,0,0,W,H);drawStarfield();
 if($("trails").checked){
+com0=com();
 ctx.lineWidth=1.35;ctx.lineJoin="round";
 bodies.forEach(function(b){var n=b.tr.length;if(n<2)return;ctx.strokeStyle=col(b,.58);ctx.beginPath();
 /* Keep the complete history in memory, but sample long paths for responsive rendering. */
-var stride=Math.max(1,Math.ceil((n-1)/3500)),started=false,last=-1;
-for(var i=0;i<n;i+=stride){var p=project3(b.tr[i][0],b.tr[i][1],b.tr[i][2]);if(!p){started=false;continue}if(!started){ctx.moveTo(p.x,p.y);started=true}else ctx.lineTo(p.x,p.y);last=i}
-if(last!==n-1){var q=project3(b.tr[n-1][0],b.tr[n-1][1],b.tr[n-1][2]);if(q){if(!started)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y)}}ctx.stroke();
+var stride=Math.pow(2,Math.max(0,Math.ceil(Math.log2((n-1)/3500)))),started=false,last=-1;
+for(var i=0;i<n;i+=stride){var w=trailPoint(b,i),p=w&&project3(w[0],w[1],w[2]);if(!p){started=false;continue}if(!started){ctx.moveTo(p.x,p.y);started=true}else ctx.lineTo(p.x,p.y);last=i}
+if(last!==n-1){var e=trailPoint(b,n-1),q=e&&project3(e[0],e[1],e[2]);if(q){if(!started)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y)}}ctx.stroke();
 });
 }
 /* Painter's order: draw farther visible body centres first, nearer ones last.
@@ -517,8 +541,8 @@ if(ptrs.size===2){var a=Array.from(ptrs.values()),d=Math.hypot(a[0][0]-a[1][0],a
 if(!drag)return;if(drag.mode==="place"){drag.cur=p}
 else{var dx=p[0]-drag.last[0],dy=p[1]-drag.last[1];drag.moved+=Math.abs(dx)+Math.abs(dy);
 if(drag.mode==="rotate"){
-if(e.ctrlKey||drag.roll)camera.roll=clamp(camera.roll+dx*.45,-180,180);
-else{camera.yaw=clamp(camera.yaw+dx*.45,-180,180);camera.pitch=clamp(camera.pitch-dy*.45,-90,90)}syncCameraUI();
+if(e.ctrlKey||drag.roll)setCamera(camera.yaw,camera.pitch,clamp(camera.roll+dx*.45,-180,180));
+else setCamera(clamp(camera.yaw+dx*.45,-180,180),clamp(camera.pitch-dy*.45,-90,90),camera.roll);
 }else if(drag.moved>4){panBy(dx,dy)}drag.last=p}
 });
 function up(e){var p=pos(e);ptrs.delete(e.pointerId);showHand(p,false,750);if(ptrs.size<2)pinch=0;if(!drag)return;
@@ -528,7 +552,7 @@ drag=null;cv.classList.remove("grabbing")}
 cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",function(e){ptrs.delete(e.pointerId);drag=null;cv.classList.remove("grabbing");hideHand()});cv.addEventListener("pointerleave",function(){if(!drag&&ptrs.size===0)hideHand()});
 cv.addEventListener("wheel",function(e){e.preventDefault();var p=pos(e);zoomAt(p[0],p[1],Math.exp(-e.deltaY*0.0015))},{passive:false});
 
-function addBody(x,y,z,vx,vy,vz){var m=Math.max(+$("m").value||1,0.01),b=mk($("name").value||"Body "+(uid+1),m,x,y,vx,vy,null,z,vz);b.tr=[[x,y,z]];bodies.push(b);sel=b;accOK=false;fillForm();info()}
+function addBody(x,y,z,vx,vy,vz){var m=Math.max(+$("m").value||1,0.01),b=mk($("name").value||"Body "+(uid+1),m,x,y,vx,vy,null,z,vz);bodies.push(b);var c=com();b.tr=[[x,y,z,c.x,c.y,c.z]];sel=b;accOK=false;fillForm();info()}
 $("readme").onclick=function(){$("readmeDialog").showModal()};
 $("closeReadme").onclick=function(){$("readmeDialog").close()};
 $("readmeDialog").addEventListener("click",function(e){if(e.target===$("readmeDialog"))$("readmeDialog").close()});
@@ -542,13 +566,14 @@ $("zeroMomentum").onclick=function(){
   });
   if(!(totalMass.sum>0))return;
   var vxCM=px.sum/totalMass.sum,vyCM=py.sum/totalMass.sum,vzCM=pz.sum/totalMass.sum;
-  bodies.forEach(function(b){b.vx-=vxCM;b.vy-=vyCM;b.vz-=vzCM;b.tr=[[b.x,b.y,b.z]]});
+  bodies.forEach(function(b){b.vx-=vxCM;b.vy-=vyCM;b.vz-=vzCM});
+  clearTrailHistory();
   accOK=false;
   if(sel)fillForm();
   info();
 };
 $("add").onclick=function(){addBody(+$("x").value||0,+$("y").value||0,+$("z").value||0,+$("vx").value||0,+$("vy").value||0,+$("vz").value||0)};
-$("upd").onclick=function(){if(!sel)return;sel.m=Math.max(+$("m").value||1,0.01);sel.name=$("name").value;sel.x=+$("x").value||0;sel.y=+$("y").value||0;sel.z=+$("z").value||0;sel.vx=+$("vx").value||0;sel.vy=+$("vy").value||0;sel.vz=+$("vz").value||0;sel.tr=[[sel.x,sel.y,sel.z]];accOK=false;info()};
+$("upd").onclick=function(){if(!sel)return;sel.m=Math.max(+$("m").value||1,0.01);sel.name=$("name").value;sel.x=+$("x").value||0;sel.y=+$("y").value||0;sel.z=+$("z").value||0;sel.vx=+$("vx").value||0;sel.vy=+$("vy").value||0;sel.vz=+$("vz").value||0;var c=com();sel.tr=[[sel.x,sel.y,sel.z,c.x,c.y,c.z]];accOK=false;info()};
 $("del").onclick=function(){if(!sel)return;bodies=bodies.filter(function(b){return b!==sel});sel=null;accOK=false;info()};
 $("bodyScale").oninput=function(){bodySizeScale=+this.value;$("bodyScaleVal").textContent=bodySizeScale.toFixed(1)+"×"};
 $("speed").oninput=syncSpeedUI;
@@ -557,7 +582,7 @@ $("step").onclick=function(){running=false;$("play").textContent="Play";step();c
 $("reset").onclick=function(){load(pre.value)};
 $("zin").onclick=function(){zoomAt(W/2,H/2,1.4)};$("zout").onclick=function(){zoomAt(W/2,H/2,1/1.4)};$("fit").onclick=function(){$("follow").value="none";fit()};
 $("follow").onchange=function(){if(this.value!=="none")followOffset={x:0,y:0,z:0}};
-$("camYaw").oninput=function(){camera.yaw=+this.value;syncCameraUI()};$("camPitch").oninput=function(){camera.pitch=+this.value;syncCameraUI()};$("camRoll").oninput=function(){camera.roll=+this.value;syncCameraUI()};
+$("camYaw").oninput=function(){setCamera(+this.value,camera.pitch,camera.roll)};$("camPitch").oninput=function(){setCamera(camera.yaw,+this.value,camera.roll)};$("camRoll").oninput=function(){setCamera(camera.yaw,camera.pitch,+this.value)};
 $("topView").onclick=function(){resetCamera(true)};$("resetCamera").onclick=function(){resetCamera(false)};$("clearTrails").onclick=function(){clearTrailHistory()};
 $("place").onchange=function(){cv.className=this.checked?"place":""};
 $("theme").onclick=function(){var r=document.documentElement,dark=r.getAttribute("data-theme")==="dark"||(r.getAttribute("data-theme")!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);r.setAttribute("data-theme",dark?"light":"dark");colors()};
