@@ -338,7 +338,7 @@ var r0=[cy,sy,0],u0=[-sp*sy,sp*cy,cp],n=[cp*sy,-cp*cy,sp];
 return{right:[r0[0]*cr+u0[0]*sr,r0[1]*cr+u0[1]*sr,r0[2]*cr+u0[2]*sr],
 up:[-r0[0]*sr+u0[0]*cr,-r0[1]*sr+u0[1]*cr,-r0[2]*sr+u0[2]*cr],n:n};
 }
-function updateCameraDistance(){var D=Math.max(240,2.4*Math.max(W,H)/Math.max(view.s,0.000001)),n=basis().n,maxAlong=0;for(var i=0;i<bodies.length;i++){var b=bodies[i],along=(b.x-view.cx)*n[0]+(b.y-view.cy)*n[1]+(b.z-view.cz)*n[2];if(along>maxAlong)maxAlong=along}cameraDistanceCache=Math.max(D,maxAlong/0.94+1)}
+function updateCameraDistance(){var D=Math.max(240,2.4*Math.max(W,H)/Math.max(view.s,0.000001)),n=basis().n,maxAlong=0;for(var i=0;i<bodies.length;i++){var b=bodies[i],along=(b.x-view.cx)*n[0]+(b.y-view.cy)*n[1]+(b.z-view.cz)*n[2];if(along>maxAlong)maxAlong=along}cameraDistanceCache=Math.max(D,2*maxAlong+240)}
 function cameraDistance(){return cameraDistanceCache}
 function project3(x,y,z){
 var b=basis(),dx=x-view.cx,dy=y-view.cy,dz=(z||0)-view.cz,D=cameraDistance();
@@ -359,11 +359,13 @@ var q=((planeZ==null?0:planeZ)-oz)/dz;if(q<0)return[view.cx,view.cy];return[ox+q
 }
 function fit(){if(!bodies.length||!W)return;var c=com(),d=bodies.map(function(b){return Math.hypot(b.x-c.x,b.y-c.y,b.z-c.z)}).sort(function(a,b){return a-b}),r=d[Math.floor(d.length*0.92)]||d[d.length-1]||50;
 r=Math.max(r*1.25,30);view.cx=c.x;view.cy=c.y;view.cz=c.z;view.s=Math.min(W,H)/2/r;panReferenceScale=view.s}
-function panBy(dx,dy,anchorCorrection){var b=basis(),zoomRatio=view.s/Math.max(panReferenceScale,0.000001),factor=anchorCorrection?1:Math.min(16,Math.sqrt(Math.max(1,zoomRatio,1/zoomRatio))),k=factor/view.s;/* Keep panning responsive both when zooming in and when zooming out, relative to the last Fit All scale. */backgroundPanX=(backgroundPanX+dx*factor*.12)%Math.max(W,1);backgroundPanY=(backgroundPanY+dy*factor*.12)%Math.max(H,1);/* Translate the camera target in full 3D. */var tx=(-dx*b.right[0]+dy*b.up[0])*k,ty=(-dx*b.right[1]+dy*b.up[1])*k,tz=(-dx*b.right[2]+dy*b.up[2])*k;view.cx+=tx;view.cy+=ty;view.cz+=tz;if($("follow").value!=="none"){followOffset.x+=tx;followOffset.y+=ty;followOffset.z+=tz}}
+function panBy(dx,dy,anchorCorrection,projectedScale){var b=basis(),zoomRatio=view.s/Math.max(panReferenceScale,0.000001),factor=anchorCorrection?1:Math.min(16,Math.sqrt(Math.max(1,zoomRatio))),k=anchorCorrection?1/Math.max(projectedScale||view.s,0.000001):factor/view.s;/* Pan gain increases as the user zooms in; zooming out never reduces the normal screen-space pan rate. */backgroundPanX=(backgroundPanX+dx*factor*.12)%Math.max(W,1);backgroundPanY=(backgroundPanY+dy*factor*.12)%Math.max(H,1);/* Translate the camera target in full 3D. */var tx=(-dx*b.right[0]+dy*b.up[0])*k,ty=(-dx*b.right[1]+dy*b.up[1])*k,tz=(-dx*b.right[2]+dy*b.up[2])*k;view.cx+=tx;view.cy+=ty;view.cz+=tz;if($("follow").value!=="none"){followOffset.x+=tx;followOffset.y+=ty;followOffset.z+=tz}}
 function zoomAt(px,py,f){
-var anchor=s2w(px,py);view.s=clamp(view.s*f,0.0005,500);
-/* Re-centre iteratively so the point under the cursor stays nearly fixed under perspective. */
-for(var i=0;i<2;i++){updateCameraDistance();var p=project3(anchor[0],anchor[1],0);if(!p)break;panBy(px-p.x,py-p.y,true)}
+/* Anchor zoom to the camera-facing plane through the current view target. This plane remains well-defined at every pitch. */
+var b=basis(),sx=(px-W/2)/Math.max(view.s,0.000001),sy=(H/2-py)/Math.max(view.s,0.000001),anchor=[view.cx+sx*b.right[0]+sy*b.up[0],view.cy+sx*b.right[1]+sy*b.up[1],view.cz+sx*b.right[2]+sy*b.up[2]];
+view.s=clamp(view.s*f,0.0005,500);
+/* Correct with the anchor point's actual perspective scale, not the centre scale. */
+for(var i=0;i<4;i++){updateCameraDistance();var p=project3(anchor[0],anchor[1],anchor[2]);if(!p)break;var dx=px-p.x,dy=py-p.y;if(Math.hypot(dx,dy)<0.05)break;panBy(dx,dy,true,p.scale)}
 }
 function syncCameraUI(){
 $("camYaw").value=Math.round(camera.yaw);$("camPitch").value=Math.round(camera.pitch);$("camRoll").value=Math.round(camera.roll);
