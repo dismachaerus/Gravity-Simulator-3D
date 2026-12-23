@@ -236,7 +236,7 @@ var SIM_SECONDS_PER_UNIT=Math.sqrt(Math.pow(149597870700/5000,3)/(1.327124400412
 // Display conversions: SI length/time units and DE440 solar GM with conventional G.
 var SIM_KM_PER_VELOCITY_UNIT=(149597870700/5000)/(SIM_SECONDS_PER_UNIT*1000);
 var SIM_KG_PER_MASS_UNIT=(1.32712440041279419e20/6.67430e-11)/8000000;
-var view={cx:0,cy:0,cz:0,s:1},camera={yaw:-25,pitch:60,roll:0},followOffset={x:0,y:0,z:0},C={},drag=null,ptrs=new Map(),pinch=0,W=0,H=0,dpr=1,bodySizeScale=1,panReferenceScale=1,cameraDistanceCache=240;var spaceCanvas=document.createElement("canvas"),spaceCtx=spaceCanvas.getContext("2d");var backgroundStars=[],starTick=0,backgroundPanX=0,backgroundPanY=0;
+var view={cx:0,cy:0,cz:0,s:1},camera={yaw:-25,pitch:60,roll:0},followOffset={x:0,y:0,z:0},C={},drag=null,ptrs=new Map(),pinch=0,W=0,H=0,dpr=1,bodySizeScale=1,panReferenceScale=1;var spaceCanvas=document.createElement("canvas"),spaceCtx=spaceCanvas.getContext("2d");var backgroundStars=[],starTick=0,backgroundPanX=0,backgroundPanY=0;
 
 /* ---------- presets ---------- */
 function mk(n,m,x,y,vx,vy,h,z,vz,visualRadius){return{id:++uid,name:n,m:m,x:x,y:y,z:z==null?0:z,vx:vx,vy:vy,vz:vz==null?0:vz,visualRadius:visualRadius==null?null:visualRadius,ax:0,ay:0,az:0,hue:((colorIndex++)*137.50776405003785+42)%360,tr:[]}}
@@ -338,8 +338,7 @@ var r0=[cy,sy,0],u0=[-sp*sy,sp*cy,cp],n=[cp*sy,-cp*cy,sp];
 return{right:[r0[0]*cr+u0[0]*sr,r0[1]*cr+u0[1]*sr,r0[2]*cr+u0[2]*sr],
 up:[-r0[0]*sr+u0[0]*cr,-r0[1]*sr+u0[1]*cr,-r0[2]*sr+u0[2]*cr],n:n};
 }
-function updateCameraDistance(){var D=Math.max(240,2.4*Math.max(W,H)/Math.max(view.s,0.000001)),n=basis().n,maxAbsAlong=0;for(var i=0;i<bodies.length;i++){var b=bodies[i],along=(b.x-view.cx)*n[0]+(b.y-view.cy)*n[1]+(b.z-view.cz)*n[2];maxAbsAlong=Math.max(maxAbsAlong,Math.abs(along))}cameraDistanceCache=Math.max(D,2*maxAbsAlong+240)}
-function cameraDistance(){return cameraDistanceCache}
+function cameraDistance(){return Math.max(240,2.4*Math.max(W,H)/Math.max(view.s,0.000001))}
 function project3(x,y,z){
 var b=basis(),dx=x-view.cx,dy=y-view.cy,dz=(z||0)-view.cz,D=cameraDistance();
 var sx=dx*b.right[0]+dy*b.right[1]+dz*b.right[2];
@@ -351,7 +350,7 @@ return{x:W/2+sx*view.s*k,y:H/2-sy*view.s*k,scale:view.s*k,depth:depth};
 }
 function w2s(x,y,z){var p=project3(x,y,z==null?0:z);return p?[p.x,p.y,p.scale,p.depth]:[NaN,NaN,0,-1]}
 function s2w(px,py,planeZ){
-updateCameraDistance();var b=basis(),D=cameraDistance(),kx=(px-W/2)/(view.s*D),ky=(H/2-py)/(view.s*D);
+var b=basis(),D=cameraDistance(),kx=(px-W/2)/(view.s*D),ky=(H/2-py)/(view.s*D);
 var ox=view.cx+D*b.n[0],oy=view.cy+D*b.n[1],oz=view.cz+D*b.n[2];
 var dx=-b.n[0]+kx*b.right[0]+ky*b.up[0],dy=-b.n[1]+kx*b.right[1]+ky*b.up[1],dz=-b.n[2]+kx*b.right[2]+ky*b.up[2];
 if(Math.abs(dz)<1e-9)return[view.cx,view.cy];
@@ -359,13 +358,11 @@ var q=((planeZ==null?0:planeZ)-oz)/dz;if(q<0)return[view.cx,view.cy];return[ox+q
 }
 function fit(){if(!bodies.length||!W)return;var c=com(),d=bodies.map(function(b){return Math.hypot(b.x-c.x,b.y-c.y,b.z-c.z)}).sort(function(a,b){return a-b}),r=d[Math.floor(d.length*0.92)]||d[d.length-1]||50;
 r=Math.max(r*1.25,30);view.cx=c.x;view.cy=c.y;view.cz=c.z;view.s=Math.min(W,H)/2/r;panReferenceScale=view.s}
-function panBy(dx,dy,anchorCorrection,projectedScale){var b=basis(),zoomRatio=view.s/Math.max(panReferenceScale,0.000001),factor=anchorCorrection?1:Math.min(16,Math.sqrt(Math.max(1,zoomRatio))),k=anchorCorrection?1/Math.max(projectedScale||view.s,0.000001):factor/view.s;/* Pan gain increases as the user zooms in; zooming out never reduces the normal screen-space pan rate. */backgroundPanX=(backgroundPanX+dx*factor*.12)%Math.max(W,1);backgroundPanY=(backgroundPanY+dy*factor*.12)%Math.max(H,1);/* Translate the camera target in full 3D. */var tx=(-dx*b.right[0]+dy*b.up[0])*k,ty=(-dx*b.right[1]+dy*b.up[1])*k,tz=(-dx*b.right[2]+dy*b.up[2])*k;view.cx+=tx;view.cy+=ty;view.cz+=tz;if($("follow").value!=="none"){followOffset.x+=tx;followOffset.y+=ty;followOffset.z+=tz}}
+function panBy(dx,dy,anchorCorrection){var b=basis(),zoomRatio=view.s/Math.max(panReferenceScale,0.000001),factor=anchorCorrection?1:Math.min(16,Math.sqrt(Math.max(1,zoomRatio))),k=factor/view.s;/* Keep panning responsive at deep zoom: increase the camera pan gain smoothly with zoom relative to the last Fit All view. */backgroundPanX=(backgroundPanX+dx*factor*.12)%Math.max(W,1);backgroundPanY=(backgroundPanY+dy*factor*.12)%Math.max(H,1);/* Translate the camera target in full 3D. */var tx=(-dx*b.right[0]+dy*b.up[0])*k,ty=(-dx*b.right[1]+dy*b.up[1])*k,tz=(-dx*b.right[2]+dy*b.up[2])*k;view.cx+=tx;view.cy+=ty;view.cz+=tz;if($("follow").value!=="none"){followOffset.x+=tx;followOffset.y+=ty;followOffset.z+=tz}}
 function zoomAt(px,py,f){
-/* Anchor zoom to the camera-facing plane through the current view target. This plane remains well-defined at every pitch. */
-var b=basis(),sx=(px-W/2)/Math.max(view.s,0.000001),sy=(H/2-py)/Math.max(view.s,0.000001),anchor=[view.cx+sx*b.right[0]+sy*b.up[0],view.cy+sx*b.right[1]+sy*b.up[1],view.cz+sx*b.right[2]+sy*b.up[2]];
-view.s=clamp(view.s*f,0.0005,500);
-/* Correct with the anchor point's actual perspective scale, not the centre scale. */
-for(var i=0;i<4;i++){updateCameraDistance();var p=project3(anchor[0],anchor[1],anchor[2]);if(!p)break;var dx=px-p.x,dy=py-p.y;if(Math.hypot(dx,dy)<0.05)break;panBy(dx,dy,true,p.scale)}
+var anchor=s2w(px,py);view.s=clamp(view.s*f,0.0005,500);
+/* Re-centre iteratively so the point under the cursor stays nearly fixed under perspective. */
+for(var i=0;i<2;i++){var p=project3(anchor[0],anchor[1],0);if(!p)break;panBy(px-p.x,py-p.y,true)}
 }
 function syncCameraUI(){
 $("camYaw").value=Math.round(camera.yaw);$("camPitch").value=Math.round(camera.pitch);$("camRoll").value=Math.round(camera.roll);
@@ -450,7 +447,6 @@ function drawStarfield(){
 }
 
 function draw(){
-updateCameraDistance();
 ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(spaceCanvas,0,0,W,H);drawStarfield();
 if($("trails").checked){
 ctx.lineWidth=1.35;ctx.lineJoin="round";
@@ -465,7 +461,7 @@ if(last!==n-1){var q=project3(b.tr[n-1][0],b.tr[n-1][1],b.tr[n-1][2]);if(q){if(!
    Sort a separate render list so the simulation's body order is never changed. */
 var drawOrder=bodies.map(function(b){return{body:b,projection:w2s(b.x,b.y,b.z)}})
   .sort(function(a,b){return b.projection[3]-a.projection[3]});
-drawOrder.forEach(function(item){var b=item.body,p=item.projection;if(p[3]<=0||!Number.isFinite(p[0])||!Number.isFinite(p[1])||!Number.isFinite(p[2]))return;var r=b.visualRadius==null?Math.max(drawnRadius(b)*p[2],1.8):drawnRadius(b)*p[2];if(!(r>0))return;var pad=Math.max(70,r+10);if(p[0]<-pad||p[1]<-pad||p[0]>W+pad||p[1]>H+pad)return;
+drawOrder.forEach(function(item){var b=item.body,p=item.projection;if(p[3]<=0||!Number.isFinite(p[0])||p[0]<-70||p[1]<-70||p[0]>W+70||p[1]>H+70)return;var r=b.visualRadius==null?Math.max(drawnRadius(b)*p[2],1.8):drawnRadius(b)*p[2];if(!(r>0))return;
 ctx.fillStyle=col(b);ctx.beginPath();ctx.arc(p[0],p[1],r,0,6.2832);ctx.fill();
 if(b===sel){ctx.strokeStyle=C.acc;ctx.lineWidth=2;ctx.beginPath();ctx.arc(p[0],p[1],r+5,0,6.2832);ctx.stroke()}
 if($("vecs").checked){var k=12,q=w2s(b.x+b.vx*k,b.y+b.vy*k,b.z+b.vz*k);if(q[3]>0&&Number.isFinite(q[0])&&Number.isFinite(q[1])){
