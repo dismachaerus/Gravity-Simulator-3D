@@ -374,7 +374,7 @@ function syncCameraUI(){var a=cameraEulerAngles();camera.yaw=a[0];camera.pitch=a
 function setCameraYaw(value){var d=(value-camera.yaw)*Math.PI/180;cameraRotateWorld(0,0,1,d);camera.yaw=wrapDegrees(value);syncCameraUI()}
 function setCameraPitch(value){var d=(value-camera.pitch)*Math.PI/180;cameraRotateLocal(1,0,0,-d);syncCameraUI()}
 function setCameraRoll(value){var d=(value-camera.roll)*Math.PI/180;cameraRotateLocal(0,0,1,d);syncCameraUI()}
-function resetCamera(top){var y=top?0:-25,p=top?90:60;camera.q=cameraQuaternion(y,p,0);camera.yaw=y;camera.pitch=p;camera.roll=0;if(!top){$("follow").value="none";followOffset={x:0,y:0,z:0};fit()}else updateCameraDistance();syncCameraUI()}
+function resetCamera(top){var y=top?0:-25,p=top?90:60;camera.q=cameraQuaternion(y,p,0);camera.yaw=y;camera.pitch=p;camera.roll=0;syncCameraUI()}
 function recordTrailSamples(){bodies.forEach(function(b){if(!b.tr)b.tr=[];b.tr.push([b.x,b.y,b.z])})}
 function clearTrailHistory(){bodies.forEach(function(b){b.tr=[[b.x,b.y,b.z]]})}
 
