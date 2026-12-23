@@ -118,6 +118,7 @@ The included presets are:
 - **Star with four planets**
 - **Binary star and a planet**
 - **Figure-eight three-body**
+- **Sun-Earth-Moon (23 Dec 2026)**
 - **Comet flyby**
 - **Disc of 200 bodies**
 
