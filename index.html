@@ -338,7 +338,7 @@ var r0=[cy,sy,0],u0=[-sp*sy,sp*cy,cp],n=[cp*sy,-cp*cy,sp];
 return{right:[r0[0]*cr+u0[0]*sr,r0[1]*cr+u0[1]*sr,r0[2]*cr+u0[2]*sr],
 up:[-r0[0]*sr+u0[0]*cr,-r0[1]*sr+u0[1]*cr,-r0[2]*sr+u0[2]*cr],n:n};
 }
-function updateCameraDistance(){var D=Math.max(240,2.4*Math.max(W,H)/Math.max(view.s,0.000001)),n=basis().n,maxAlong=0;for(var i=0;i<bodies.length;i++){var b=bodies[i],along=(b.x-view.cx)*n[0]+(b.y-view.cy)*n[1]+(b.z-view.cz)*n[2];if(along>maxAlong)maxAlong=along}cameraDistanceCache=Math.max(D,2*maxAlong+240)}
+function updateCameraDistance(){var D=Math.max(240,2.4*Math.max(W,H)/Math.max(view.s,0.000001)),n=basis().n,maxAbsAlong=0;for(var i=0;i<bodies.length;i++){var b=bodies[i],along=(b.x-view.cx)*n[0]+(b.y-view.cy)*n[1]+(b.z-view.cz)*n[2];maxAbsAlong=Math.max(maxAbsAlong,Math.abs(along))}cameraDistanceCache=Math.max(D,2*maxAbsAlong+240)}
 function cameraDistance(){return cameraDistanceCache}
 function project3(x,y,z){
 var b=basis(),dx=x-view.cx,dy=y-view.cy,dz=(z||0)-view.cz,D=cameraDistance();
