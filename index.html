@@ -245,7 +245,7 @@ var presets={
 "Star with four planets":function(){var s=mk("Central Star",1000,0,0,0,0,40),a=[s];[[60,1,"Proxima Centauri b"],[100,2.5,"GJ 3998 b"],[160,0.6,"TRAPPIST-1 e"],[250,6,"OGLE-2005-BLG-390L b"]].forEach(function(p,i){a.push(orbit(s,p[2],p[1],p[0],Math.random()*6.28,[10,150,200,260][i]))});return a},
 "Binary star and a planet":function(){var a=[mk("Star A",500,-40,0,0,-1.77,35),mk("Star B",500,40,0,0,1.77,15)];a.push(orbit(mk("c",1000,0,0,0,0),"Planet",1,250,0.8,200));return a},
 "Figure-eight three-body":function(){var L=100,k=Math.sqrt(10),u=0.466203685*k,w=0.43236573*k;return[mk("A",1000,-0.97000436*L,0.24308753*L,u,w,200),mk("B",1000,0.97000436*L,-0.24308753*L,u,w,30),mk("C",1000,0,0,-2*u,-2*w,120)]},
-// Epoch: 2026-12-23 00:32:24 Europe/Athens (2026-12-22 22:32:24 UTC).
+// Epoch: 2026-12-23 00:32:24 Europe/Geneva (2026-12-22 22:32:24 UTC).
 // Swiss Ephemeris Moshier geometric heliocentric state, J2000 ecliptic.
 // Moshier is a semi-analytical approximation to JPL DE404; see the linked
 // Swiss Ephemeris documentation for its stated planetary and lunar accuracy.
