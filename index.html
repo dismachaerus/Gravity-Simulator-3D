@@ -338,7 +338,7 @@ var r0=[cy,sy,0],u0=[-sp*sy,sp*cy,cp],n=[cp*sy,-cp*cy,sp];
 return{right:[r0[0]*cr+u0[0]*sr,r0[1]*cr+u0[1]*sr,r0[2]*cr+u0[2]*sr],
 up:[-r0[0]*sr+u0[0]*cr,-r0[1]*sr+u0[1]*cr,-r0[2]*sr+u0[2]*cr],n:n};
 }
-function cameraDistance(){return Math.max(240,2.4*Math.max(W,H)/Math.max(view.s,0.000001))}
+function cameraDistance(){var D=Math.max(240,2.4*Math.max(W,H)/Math.max(view.s,0.000001)),n=basis().n,maxAlong=0;for(var i=0;i<bodies.length;i++){var b=bodies[i],along=(b.x-view.cx)*n[0]+(b.y-view.cy)*n[1]+(b.z-view.cz)*n[2];if(along>maxAlong)maxAlong=along}return Math.max(D,maxAlong/0.94+1)}
 function project3(x,y,z){
 var b=basis(),dx=x-view.cx,dy=y-view.cy,dz=(z||0)-view.cz,D=cameraDistance();
 var sx=dx*b.right[0]+dy*b.right[1]+dz*b.right[2];
@@ -358,7 +358,7 @@ var q=((planeZ==null?0:planeZ)-oz)/dz;if(q<0)return[view.cx,view.cy];return[ox+q
 }
 function fit(){if(!bodies.length||!W)return;var c=com(),d=bodies.map(function(b){return Math.hypot(b.x-c.x,b.y-c.y,b.z-c.z)}).sort(function(a,b){return a-b}),r=d[Math.floor(d.length*0.92)]||d[d.length-1]||50;
 r=Math.max(r*1.25,30);view.cx=c.x;view.cy=c.y;view.cz=c.z;view.s=Math.min(W,H)/2/r;panReferenceScale=view.s}
-function panBy(dx,dy,anchorCorrection){var b=basis(),zoomRatio=view.s/Math.max(panReferenceScale,0.000001),factor=anchorCorrection?1:Math.min(16,Math.sqrt(Math.max(1,zoomRatio))),k=factor/view.s;/* Keep panning responsive at deep zoom: increase the camera pan gain smoothly with zoom relative to the last Fit All view. */backgroundPanX=(backgroundPanX+dx*factor*.12)%Math.max(W,1);backgroundPanY=(backgroundPanY+dy*factor*.12)%Math.max(H,1);/* Translate the camera target in full 3D. */var tx=(-dx*b.right[0]+dy*b.up[0])*k,ty=(-dx*b.right[1]+dy*b.up[1])*k,tz=(-dx*b.right[2]+dy*b.up[2])*k;view.cx+=tx;view.cy+=ty;view.cz+=tz;if($("follow").value!=="none"){followOffset.x+=tx;followOffset.y+=ty;followOffset.z+=tz}}
+function panBy(dx,dy,anchorCorrection){var b=basis(),zoomRatio=view.s/Math.max(panReferenceScale,0.000001),factor=anchorCorrection?1:Math.min(16,Math.sqrt(Math.max(1,zoomRatio,1/zoomRatio))),k=factor/view.s;/* Keep panning responsive both when zooming in and when zooming out, relative to the last Fit All scale. */backgroundPanX=(backgroundPanX+dx*factor*.12)%Math.max(W,1);backgroundPanY=(backgroundPanY+dy*factor*.12)%Math.max(H,1);/* Translate the camera target in full 3D. */var tx=(-dx*b.right[0]+dy*b.up[0])*k,ty=(-dx*b.right[1]+dy*b.up[1])*k,tz=(-dx*b.right[2]+dy*b.up[2])*k;view.cx+=tx;view.cy+=ty;view.cz+=tz;if($("follow").value!=="none"){followOffset.x+=tx;followOffset.y+=ty;followOffset.z+=tz}}
 function zoomAt(px,py,f){
 var anchor=s2w(px,py);view.s=clamp(view.s*f,0.0005,500);
 /* Re-centre iteratively so the point under the cursor stays nearly fixed under perspective. */
@@ -461,7 +461,7 @@ if(last!==n-1){var q=project3(b.tr[n-1][0],b.tr[n-1][1],b.tr[n-1][2]);if(q){if(!
    Sort a separate render list so the simulation's body order is never changed. */
 var drawOrder=bodies.map(function(b){return{body:b,projection:w2s(b.x,b.y,b.z)}})
   .sort(function(a,b){return b.projection[3]-a.projection[3]});
-drawOrder.forEach(function(item){var b=item.body,p=item.projection;if(p[3]<=0||!Number.isFinite(p[0])||p[0]<-70||p[1]<-70||p[0]>W+70||p[1]>H+70)return;var r=b.visualRadius==null?Math.max(drawnRadius(b)*p[2],1.8):drawnRadius(b)*p[2];if(!(r>0))return;
+drawOrder.forEach(function(item){var b=item.body,p=item.projection;if(p[3]<=0||!Number.isFinite(p[0])||!Number.isFinite(p[1])||!Number.isFinite(p[2]))return;var r=b.visualRadius==null?Math.max(drawnRadius(b)*p[2],1.8):drawnRadius(b)*p[2];if(!(r>0))return;var pad=Math.max(70,Math.min(Math.max(W,H)*4,r+10));if(p[0]<-pad||p[1]<-pad||p[0]>W+pad||p[1]>H+pad)return;
 ctx.fillStyle=col(b);ctx.beginPath();ctx.arc(p[0],p[1],r,0,6.2832);ctx.fill();
 if(b===sel){ctx.strokeStyle=C.acc;ctx.lineWidth=2;ctx.beginPath();ctx.arc(p[0],p[1],r+5,0,6.2832);ctx.stroke()}
 if($("vecs").checked){var k=12,q=w2s(b.x+b.vx*k,b.y+b.vy*k,b.z+b.vz*k);if(q[3]>0&&Number.isFinite(q[0])&&Number.isFinite(q[1])){
