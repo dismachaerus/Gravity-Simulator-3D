@@ -162,7 +162,7 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
 <label for="camPitch">Pitch <span id="pitchVal">60°</span></label><input type="range" id="camPitch" min="-90" max="90" value="60">
 <label for="camRoll">Roll <span id="rollVal">0°</span></label><input type="range" id="camRoll" min="-180" max="180" value="0">
 <div class="row" style="margin-top:8px"><button id="topView">Top-down</button><button id="resetCamera">Reset 3D view</button></div>
-<p class="hint">Left-drag to orbit; right-drag to pan. Panning automatically becomes faster as you zoom in. Ctrl + left-drag to roll. Click a body to select it; with Place mode enabled, left-drag to add a body on the entered z plane. Wheel or pinch to zoom. Pitch can look from either side of the orbital plane.</p>
+<p class="hint">Left-drag to orbit; right-drag to pan. Panning automatically becomes faster as you zoom in. Ctrl + left-drag to roll. Wheel or pinch to zoom. Panning does not disable camera follow.</p>
 </section>
 
 <section><h2>View & Trails</h2>
@@ -236,7 +236,7 @@ var SIM_SECONDS_PER_UNIT=Math.sqrt(Math.pow(149597870700/5000,3)/(1.327124400412
 // Display conversions: SI length/time units and DE440 solar GM with conventional G.
 var SIM_KM_PER_VELOCITY_UNIT=(149597870700/5000)/(SIM_SECONDS_PER_UNIT*1000);
 var SIM_KG_PER_MASS_UNIT=(1.32712440041279419e20/6.67430e-11)/8000000;
-var view={cx:0,cy:0,cz:0,s:1},camera={yaw:-25,pitch:60,roll:0},C={},drag=null,ptrs=new Map(),pinch=0,W=0,H=0,dpr=1,bodySizeScale=1,panReferenceScale=1;var spaceCanvas=document.createElement("canvas"),spaceCtx=spaceCanvas.getContext("2d");var backgroundStars=[],starTick=0,backgroundPanX=0,backgroundPanY=0;
+var view={cx:0,cy:0,cz:0,s:1},camera={yaw:-25,pitch:60,roll:0},followOffset={x:0,y:0,z:0},C={},drag=null,ptrs=new Map(),pinch=0,W=0,H=0,dpr=1,bodySizeScale=1,panReferenceScale=1;var spaceCanvas=document.createElement("canvas"),spaceCtx=spaceCanvas.getContext("2d");var backgroundStars=[],starTick=0,backgroundPanX=0,backgroundPanY=0;
 
 /* ---------- presets ---------- */
 function mk(n,m,x,y,vx,vy,h,z,vz,visualRadius){return{id:++uid,name:n,m:m,x:x,y:y,z:z==null?0:z,vx:vx,vy:vy,vz:vz==null?0:vz,visualRadius:visualRadius==null?null:visualRadius,ax:0,ay:0,az:0,hue:((colorIndex++)*137.50776405003785+42)%360,tr:[]}}
@@ -358,7 +358,7 @@ var q=((planeZ==null?0:planeZ)-oz)/dz;if(q<0)return[view.cx,view.cy];return[ox+q
 }
 function fit(){if(!bodies.length||!W)return;var c=com(),d=bodies.map(function(b){return Math.hypot(b.x-c.x,b.y-c.y,b.z-c.z)}).sort(function(a,b){return a-b}),r=d[Math.floor(d.length*0.92)]||d[d.length-1]||50;
 r=Math.max(r*1.25,30);view.cx=c.x;view.cy=c.y;view.cz=c.z;view.s=Math.min(W,H)/2/r;panReferenceScale=view.s}
-function panBy(dx,dy,anchorCorrection){var b=basis(),zoomRatio=view.s/Math.max(panReferenceScale,0.000001),factor=anchorCorrection?1:Math.min(16,Math.sqrt(Math.max(1,zoomRatio))),k=factor/view.s;/* Keep panning responsive at deep zoom: increase the camera pan gain smoothly with zoom relative to the last Fit All view. */backgroundPanX=(backgroundPanX+dx*factor*.12)%Math.max(W,1);backgroundPanY=(backgroundPanY+dy*factor*.12)%Math.max(H,1);/* Translate the camera target in full 3D. Near edge-on views, screen-up is almost perpendicular to the orbital x-y plane; the z component is therefore essential for intuitive vertical panning. */view.cx+=(-dx*b.right[0]+dy*b.up[0])*k;view.cy+=(-dx*b.right[1]+dy*b.up[1])*k;view.cz+=(-dx*b.right[2]+dy*b.up[2])*k}
+function panBy(dx,dy,anchorCorrection){var b=basis(),zoomRatio=view.s/Math.max(panReferenceScale,0.000001),factor=anchorCorrection?1:Math.min(16,Math.sqrt(Math.max(1,zoomRatio))),k=factor/view.s;/* Keep panning responsive at deep zoom: increase the camera pan gain smoothly with zoom relative to the last Fit All view. */backgroundPanX=(backgroundPanX+dx*factor*.12)%Math.max(W,1);backgroundPanY=(backgroundPanY+dy*factor*.12)%Math.max(H,1);/* Translate the camera target in full 3D. */var tx=(-dx*b.right[0]+dy*b.up[0])*k,ty=(-dx*b.right[1]+dy*b.up[1])*k,tz=(-dx*b.right[2]+dy*b.up[2])*k;view.cx+=tx;view.cy+=ty;view.cz+=tz;if($("follow").value!=="none"){followOffset.x+=tx;followOffset.y+=ty;followOffset.z+=tz}}
 function zoomAt(px,py,f){
 var anchor=s2w(px,py);view.s=clamp(view.s*f,0.0005,500);
 /* Re-centre iteratively so the point under the cursor stays nearly fixed under perspective. */
@@ -492,7 +492,7 @@ function syncSpeedUI(){$("speedVal").textContent=(+$("speed").value).toFixed(1)+
 /* ---------- loop ---------- */
 var frame=0;
 function loop(){if(running){var n=+$("speed").value;/* Check collisions after every fixed integration step. */for(var i=0;i<n;i++){step();collide()}frame++}
-var f=$("follow").value;if(f==="com"){var c=com();view.cx=c.x;view.cy=c.y;view.cz=c.z}else if(f==="sel"&&sel){view.cx=sel.x;view.cy=sel.y;view.cz=sel.z}
+var f=$("follow").value;if(f==="com"){var c=com();view.cx=c.x+followOffset.x;view.cy=c.y+followOffset.y;view.cz=c.z+followOffset.z}else if(f==="sel"&&sel){view.cx=sel.x+followOffset.x;view.cy=sel.y+followOffset.y;view.cz=sel.z+followOffset.z}
 draw();if(frame%3===0||!running)info();requestAnimationFrame(loop)}
 
 /* ---------- interaction ---------- */
@@ -519,7 +519,7 @@ else{var dx=p[0]-drag.last[0],dy=p[1]-drag.last[1];drag.moved+=Math.abs(dx)+Math
 if(drag.mode==="rotate"){
 if(e.ctrlKey||drag.roll)camera.roll=clamp(camera.roll+dx*.45,-180,180);
 else{camera.yaw=clamp(camera.yaw+dx*.45,-180,180);camera.pitch=clamp(camera.pitch-dy*.45,-90,90)}syncCameraUI();
-}else if(drag.moved>4){if($("follow").value!=="none")$("follow").value="none";panBy(dx,dy)}drag.last=p}
+}else if(drag.moved>4){panBy(dx,dy)}drag.last=p}
 });
 function up(e){var p=pos(e);ptrs.delete(e.pointerId);showHand(p,false,750);if(ptrs.size<2)pinch=0;if(!drag)return;
 if(drag.mode==="place"){var planeZ=+$("z").value||0,w=s2w(drag.sx,drag.sy,planeZ),v=s2w(p[0],p[1],planeZ);addBody(w[0],w[1],planeZ,(v[0]-w[0])*0.1,(v[1]-w[1])*0.1,+$("vz").value||0)}
@@ -556,6 +556,7 @@ $("play").onclick=function(){running=!running;$("play").textContent=running?"Pau
 $("step").onclick=function(){running=false;$("play").textContent="Play";step();collide();info()};
 $("reset").onclick=function(){load(pre.value)};
 $("zin").onclick=function(){zoomAt(W/2,H/2,1.4)};$("zout").onclick=function(){zoomAt(W/2,H/2,1/1.4)};$("fit").onclick=function(){$("follow").value="none";fit()};
+$("follow").onchange=function(){if(this.value!=="none")followOffset={x:0,y:0,z:0}};
 $("camYaw").oninput=function(){camera.yaw=+this.value;syncCameraUI()};$("camPitch").oninput=function(){camera.pitch=+this.value;syncCameraUI()};$("camRoll").oninput=function(){camera.roll=+this.value;syncCameraUI()};
 $("topView").onclick=function(){resetCamera(true)};$("resetCamera").onclick=function(){resetCamera(false)};$("clearTrails").onclick=function(){clearTrailHistory()};
 $("place").onchange=function(){cv.className=this.checked?"place":""};
