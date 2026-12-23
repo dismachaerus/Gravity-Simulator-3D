@@ -340,16 +340,19 @@ function cameraRotateWorld(x,y,z,angle){camera.q=quatNormalize(quatMultiply(quat
 function cameraRotateLocal(x,y,z,angle){camera.q=quatNormalize(quatMultiply(camera.q,quatAxisAngle(x,y,z,angle)))}
 function basis(){var q=quatNormalize(camera.q||[1,0,0,0]);return{right:quatRotate(q,[1,0,0]),up:quatRotate(q,[0,1,0]),n:quatRotate(q,[0,0,1])}}
 var cameraDistanceCache=240;
-function updateCameraDistance(){var D=Math.max(240,2.4*Math.max(W,H)/Math.max(view.s,0.000001)),maxR=0;for(var i=0;i<bodies.length;i++){var b=bodies[i];maxR=Math.max(maxR,Math.hypot(b.x-view.cx,b.y-view.cy,b.z-view.cz))}cameraDistanceCache=Math.max(D,2*maxR+240)}
+function finitePosition(b){return Number.isFinite(b.x)&&Number.isFinite(b.y)&&Number.isFinite(b.z)}
+function updateCameraDistance(){var scale=Number.isFinite(view.s)&&view.s>0?view.s:1,D=Math.max(240,2.4*Math.max(W,H)/scale);if(!Number.isFinite(D))D=240;var maxR=0;if(Number.isFinite(view.cx)&&Number.isFinite(view.cy)&&Number.isFinite(view.cz)){for(var i=0;i<bodies.length;i++){var b=bodies[i];if(!finitePosition(b))continue;var r=Math.hypot(b.x-view.cx,b.y-view.cy,b.z-view.cz);if(Number.isFinite(r)&&r>maxR)maxR=r}}var extent=2*maxR+240;if(!Number.isFinite(extent))extent=Number.MAX_VALUE/4;cameraDistanceCache=Math.max(D,extent);if(!Number.isFinite(cameraDistanceCache))cameraDistanceCache=240}
 function cameraDistance(){return cameraDistanceCache}
 function project3(x,y,z){
-var b=basis(),dx=x-view.cx,dy=y-view.cy,dz=(z||0)-view.cz,D=cameraDistance();
+if(z==null)z=0;if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z)||!Number.isFinite(view.cx)||!Number.isFinite(view.cy)||!Number.isFinite(view.cz)||!Number.isFinite(view.s)||view.s<=0)return null;
+var b=basis(),dx=x-view.cx,dy=y-view.cy,dz=z-view.cz,D=cameraDistance();
 var sx=dx*b.right[0]+dy*b.right[1]+dz*b.right[2];
 var sy=dx*b.up[0]+dy*b.up[1]+dz*b.up[2];
 var along=dx*b.n[0]+dy*b.n[1]+dz*b.n[2],depth=D-along;
-if(depth<=D*0.015)return null;
-var k=D/depth;
-return{x:W/2+sx*view.s*k,y:H/2-sy*view.s*k,scale:view.s*k,depth:depth};
+if(!Number.isFinite(sx)||!Number.isFinite(sy)||!Number.isFinite(depth)||!Number.isFinite(D)||D<=0||depth<=D*0.015)return null;
+var k=D/depth,px=W/2+sx*view.s*k,py=H/2-sy*view.s*k,scale=view.s*k;
+if(!Number.isFinite(px)||!Number.isFinite(py)||!Number.isFinite(scale))return null;
+return{x:px,y:py,scale:scale,depth:depth};
 }
 function w2s(x,y,z){var p=project3(x,y,z==null?0:z);return p?[p.x,p.y,p.scale,p.depth]:[NaN,NaN,0,-1]}
 function s2w(px,py,planeZ){
@@ -359,7 +362,7 @@ var dx=-b.n[0]+kx*b.right[0]+ky*b.up[0],dy=-b.n[1]+kx*b.right[1]+ky*b.up[1],dz=-
 if(Math.abs(dz)<1e-9)return[view.cx,view.cy];
 var q=((planeZ==null?0:planeZ)-oz)/dz;if(q<0)return[view.cx,view.cy];return[ox+q*dx,oy+q*dy];
 }
-function fit(){if(!bodies.length||!W)return;var c=com(),d=bodies.map(function(b){return Math.hypot(b.x-c.x,b.y-c.y,b.z-c.z)}).sort(function(a,b){return a-b}),r=d[Math.floor(d.length*0.92)]||d[d.length-1]||50;
+function fit(){if(!bodies.length||!W)return;var valid=bodies.filter(finitePosition);if(!valid.length)return;var c=com();if(!Number.isFinite(c.x)||!Number.isFinite(c.y)||!Number.isFinite(c.z)){c={x:0,y:0,z:0};for(var i=0;i<valid.length;i++){var n=i+1,b=valid[i];c.x=c.x*(i/n)+b.x/n;c.y=c.y*(i/n)+b.y/n;c.z=c.z*(i/n)+b.z/n}}var d=valid.map(function(b){return Math.hypot(b.x-c.x,b.y-c.y,b.z-c.z)}).filter(Number.isFinite).sort(function(a,b){return a-b}),r=d[Math.floor(d.length*0.92)]||d[d.length-1]||50;
 r=Math.max(r*1.25,30);view.cx=c.x;view.cy=c.y;view.cz=c.z;view.s=Math.min(W,H)/2/r;panReferenceScale=view.s;updateCameraDistance()}
 function panBy(dx,dy,anchorCorrection,projectedScale){var b=basis(),zoomRatio=view.s/Math.max(panReferenceScale,0.000001),factor=anchorCorrection?1:Math.min(16,Math.sqrt(Math.max(1,zoomRatio))),k=anchorCorrection?1/Math.max(projectedScale||view.s,0.000001):factor/view.s;backgroundPanX=(backgroundPanX+dx*factor*.12)%Math.max(W,1);backgroundPanY=(backgroundPanY+dy*factor*.12)%Math.max(H,1);var tx=(-dx*b.right[0]+dy*b.up[0])*k,ty=(-dx*b.right[1]+dy*b.up[1])*k,tz=(-dx*b.right[2]+dy*b.up[2])*k;view.cx+=tx;view.cy+=ty;view.cz+=tz;if($("follow").value!=="none"){followOffset.x+=tx;followOffset.y+=ty;followOffset.z+=tz}updateCameraDistance()}
 function zoomAt(px,py,f){
@@ -499,7 +502,7 @@ function syncSpeedUI(){$("speedVal").textContent=(+$("speed").value).toFixed(1)+
 /* ---------- loop ---------- */
 var frame=0;
 function loop(){if(running){var n=+$("speed").value;/* Check collisions after every fixed integration step. */for(var i=0;i<n;i++){step();collide()}frame++}
-var f=$("follow").value;if(f==="com"){var c=com();view.cx=c.x+followOffset.x;view.cy=c.y+followOffset.y;view.cz=c.z+followOffset.z}else if(f==="sel"&&sel){view.cx=sel.x+followOffset.x;view.cy=sel.y+followOffset.y;view.cz=sel.z+followOffset.z}
+var f=$("follow").value;if(f==="com"){var c=com();if(Number.isFinite(c.x)&&Number.isFinite(c.y)&&Number.isFinite(c.z)){view.cx=c.x+followOffset.x;view.cy=c.y+followOffset.y;view.cz=c.z+followOffset.z}}else if(f==="sel"&&sel&&finitePosition(sel)){view.cx=sel.x+followOffset.x;view.cy=sel.y+followOffset.y;view.cz=sel.z+followOffset.z}
 draw();if(frame%3===0||!running)info();requestAnimationFrame(loop)}
 
 /* ---------- interaction ---------- */
