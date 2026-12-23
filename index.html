@@ -525,7 +525,7 @@ if(!drag)return;if(drag.mode==="place"){drag.cur=p}
 else{var dx=p[0]-drag.last[0],dy=p[1]-drag.last[1];drag.moved+=Math.abs(dx)+Math.abs(dy);
 if(drag.mode==="rotate"){
 if(e.ctrlKey||drag.roll)cameraRotateLocal(0,0,1,dx*.45*Math.PI/180);
-else{cameraRotateWorld(0,0,1,dx*.45*Math.PI/180);cameraRotateLocal(1,0,0,dy*.45*Math.PI/180)}syncCameraUI();
+else{cameraRotateLocal(0,1,0,dx*.45*Math.PI/180);cameraRotateLocal(1,0,0,dy*.45*Math.PI/180)}syncCameraUI();
 }else if(drag.moved>4){panBy(dx,dy)}drag.last=p}
 });
 function up(e){var p=pos(e);ptrs.delete(e.pointerId);showHand(p,false,750);if(ptrs.size<2)pinch=0;if(!drag)return;
