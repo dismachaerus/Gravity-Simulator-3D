@@ -363,10 +363,10 @@ function fit(){if(!bodies.length||!W)return;var c=com(),d=bodies.map(function(b)
 r=Math.max(r*1.25,30);view.cx=c.x;view.cy=c.y;view.cz=c.z;view.s=Math.min(W,H)/2/r;panReferenceScale=view.s;updateCameraDistance()}
 function panBy(dx,dy,anchorCorrection,projectedScale){var b=basis(),zoomRatio=view.s/Math.max(panReferenceScale,0.000001),factor=anchorCorrection?1:Math.min(16,Math.sqrt(Math.max(1,zoomRatio))),k=anchorCorrection?1/Math.max(projectedScale||view.s,0.000001):factor/view.s;backgroundPanX=(backgroundPanX+dx*factor*.12)%Math.max(W,1);backgroundPanY=(backgroundPanY+dy*factor*.12)%Math.max(H,1);var tx=(-dx*b.right[0]+dy*b.up[0])*k,ty=(-dx*b.right[1]+dy*b.up[1])*k,tz=(-dx*b.right[2]+dy*b.up[2])*k;view.cx+=tx;view.cy+=ty;view.cz+=tz;if($("follow").value!=="none"){followOffset.x+=tx;followOffset.y+=ty;followOffset.z+=tz}updateCameraDistance()}
 function zoomAt(px,py,f){
-var b=basis(),sx=(px-W/2)/Math.max(view.s,0.000001),sy=(H/2-py)/Math.max(view.s,0.000001),anchor=[view.cx+sx*b.right[0]+sy*b.up[0],view.cy+sx*b.right[1]+sy*b.up[1],view.cz+sx*b.right[2]+sy*b.up[2]];
-view.s=clamp(view.s*f,0.0005,500);updateCameraDistance();
-/* Keep the cursor anchored on a plane perpendicular to the camera's viewing direction. */
-for(var i=0;i<4;i++){var p=project3(anchor[0],anchor[1],anchor[2]);if(!p)break;var dx=px-p.x,dy=py-p.y;if(Math.hypot(dx,dy)<0.05)break;panBy(dx,dy,true,p.scale)}
+/* Zoom around the existing camera target. Cursor anchoring translated the
+   target during wheel zoom, moving the orbit pivot far away from the system. */
+view.s=clamp(view.s*f,0.0005,500);
+updateCameraDistance();
 }
 function wrapDegrees(a){return((a+180)%360+360)%360-180}
 function cameraEulerAngles(){var b=basis(),p=Math.asin(clamp(b.n[2],-1,1)),cp=Math.cos(p),y;if(Math.abs(cp)>1e-7)y=Math.atan2(b.n[0],-b.n[1]);else y=(camera.yaw||0)*Math.PI/180;var sy=Math.sin(y),cy=Math.cos(y),sp=Math.sin(p),r0=[cy,sy,0],u0=[-sp*sy,sp*cy,cp],roll=Math.atan2(b.right[0]*u0[0]+b.right[1]*u0[1]+b.right[2]*u0[2],b.right[0]*r0[0]+b.right[1]*r0[1]+b.right[2]*r0[2]);return[wrapDegrees(y*180/Math.PI),p*180/Math.PI,wrapDegrees(roll*180/Math.PI)]}
