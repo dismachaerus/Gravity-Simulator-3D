@@ -383,14 +383,15 @@ function syncCameraUI(){
 $("camYaw").value=Math.round(camera.yaw);$("camPitch").value=Math.round(camera.pitch);$("camRoll").value=Math.round(camera.roll);
 $("yawVal").textContent=Math.round(camera.yaw)+"°";$("pitchVal").textContent=Math.round(camera.pitch)+"°";$("rollVal").textContent=Math.round(camera.roll)+"°";
 }
-function resetCamera(top){if(top)setCamera(0,90,0);else setCamera(-25,60,0)}
+function resetCamera(top){if(top)setCamera(0,90,0);else setCamera(-25,60,0);
+var f=$("follow").value,c=(f==="sel"&&sel)?sel:com();view.cx=c.x;view.cy=c.y;view.cz=c.z;followOffset={x:0,y:0,z:0}}
 function recordTrailSamples(){var c=com();bodies.forEach(function(b){if(!b.tr)b.tr=[];b.tr.push([b.x,b.y,b.z,c.x,c.y,c.z])})}
 function clearTrailHistory(){var c=com();bodies.forEach(function(b){b.tr=[[b.x,b.y,b.z,c.x,c.y,c.z]]})}
 /* Trail sample i of body b, expressed in the frame the camera is following. */
 function trailPoint(b,i){
 var p=b.tr[i],f=$("follow").value;
 if(f==="com"){var c=com0;return[p[0]-p[3]+c.x,p[1]-p[4]+c.y,p[2]-p[5]+c.z]}
-if(f==="sel"&&sel){var r=sel.tr[sel.tr.length-b.tr.length+i];if(!r)return null;return[p[0]-r[0]+sel.x,p[1]-r[1]+sel.y,p[2]-r[2]+sel.z]}
+if(f==="sel"&&sel){var r=sel.tr[Math.max(0,sel.tr.length-b.tr.length+i)];if(!r)return null;return[p[0]-r[0]+sel.x,p[1]-r[1]+sel.y,p[2]-r[2]+sel.z]}
 return p;
 }
 var com0={x:0,y:0,z:0};
@@ -586,22 +587,22 @@ draw();if(frame%3===0||!running)info();requestAnimationFrame(loop)}
 /* ---------- interaction ---------- */
 function resize(){var r=cv.getBoundingClientRect();dpr=window.devicePixelRatio||1;W=r.width;H=r.height;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);paintSpaceBackground()}
 function pos(e){var r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]}
-var handTimer=null;
+var handTimer=null,pinchMid=null;
 function hideHand(){if(handTimer){clearTimeout(handTimer);handTimer=null}handEl.classList.remove("visible","closed")}
 var handEl=$("handCursor");
 function showHand(p,closed,fadeAfter){if(!handEl)return;if(handTimer){clearTimeout(handTimer);handTimer=null}handEl.style.left=(p[0]-5)+"px";handEl.style.top=(p[1]-2)+"px";handEl.classList.toggle("closed",!!closed);handEl.classList.add("visible");if(fadeAfter>0)handTimer=setTimeout(hideHand,fadeAfter)}
 function pick(px,py){var best=null,bd=1e9;bodies.forEach(function(b){var p=w2s(b.x,b.y,b.z);if(p[3]<=0)return;var d=Math.hypot(p[0]-px,p[1]-py);if(d<bd&&d<Math.max(16,drawnRadius(b)*p[2]+6)){bd=d;best=b}});return best}
 cv.addEventListener("contextmenu",function(e){e.preventDefault()});
 cv.addEventListener("pointerdown",function(e){cv.setPointerCapture(e.pointerId);var p=pos(e);showHand(p,true,0);ptrs.set(e.pointerId,p);
-if(ptrs.size===2){drag=null;var a=Array.from(ptrs.values());pinch=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);return}
+if(ptrs.size===2){drag=null;var a=Array.from(ptrs.values());pinch=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);pinchMid=[(a[0][0]+a[1][0])/2,(a[0][1]+a[1][1])/2];return}
 if(e.button===2){drag={mode:"pan",last:p,moved:0,selectOnClick:false}}
 else if($("place").checked){drag={mode:"place",sx:p[0],sy:p[1],cur:p}}
-else if(e.pointerType==="touch"){drag={mode:"pan",last:p,moved:0,selectOnClick:false}}
+/* touch: one finger falls through to the orbit branch below; two fingers are handled above (pan + pinch zoom) */
 else{drag={mode:"rotate",last:p,moved:0,roll:e.ctrlKey}};
 if(drag&&drag.mode!=="place")cv.classList.add("grabbing");
 });
 cv.addEventListener("pointermove",function(e){var p=pos(e),held=!!(e.buttons||drag||ptrs.size);showHand(p,held,held?0:900);if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,p);
-if(ptrs.size===2){var a=Array.from(ptrs.values()),d=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);if(pinch>0)zoomAt((a[0][0]+a[1][0])/2,(a[0][1]+a[1][1])/2,d/pinch);pinch=d;return}
+if(ptrs.size===2){var a=Array.from(ptrs.values()),d=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]),mid=[(a[0][0]+a[1][0])/2,(a[0][1]+a[1][1])/2];if(pinchMid)panBy(mid[0]-pinchMid[0],mid[1]-pinchMid[1]);if(pinch>0)zoomAt(mid[0],mid[1],d/pinch);pinch=d;pinchMid=mid;return}
 if(!drag)return;if(drag.mode==="place"){drag.cur=p}
 else{var dx=p[0]-drag.last[0],dy=p[1]-drag.last[1];drag.moved+=Math.abs(dx)+Math.abs(dy);
 if(drag.mode==="rotate"){
@@ -616,7 +617,7 @@ drag=null;cv.classList.remove("grabbing")}
 cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",function(e){ptrs.delete(e.pointerId);drag=null;cv.classList.remove("grabbing");hideHand()});cv.addEventListener("pointerleave",function(){if(!drag&&ptrs.size===0)hideHand()});
 cv.addEventListener("wheel",function(e){e.preventDefault();var p=pos(e);zoomAt(p[0],p[1],Math.exp(-e.deltaY*0.0015))},{passive:false});
 
-function addBody(x,y,z,vx,vy,vz){var m=Math.max(+$("m").value||1,0.01),b=mk($("name").value||"Body "+(uid+1),m,x,y,vx,vy,null,z,vz);bodies.push(b);var c=com();b.tr=[[x,y,z,c.x,c.y,c.z]];sel=b;accOK=false;fillForm();info()}
+function addBody(x,y,z,vx,vy,vz){var m=Math.max(+$("m").value||1,0.01),b=mk($("name").value||"Body "+(uid+1),m,x,y,vx,vy,null,z,vz);bodies.push(b);var c=com();b.tr=[[x,y,z,c.x,c.y,c.z]];sel=b;accOK=false;if($("follow").value==="sel"){followOffset={x:0,y:0,z:0};view.cx=b.x;view.cy=b.y;view.cz=b.z}fillForm();info()}
 $("readme").onclick=function(){$("readmeDialog").showModal()};
 $("closeReadme").onclick=function(){$("readmeDialog").close()};
 $("readmeDialog").addEventListener("click",function(e){if(e.target===$("readmeDialog"))$("readmeDialog").close()});
