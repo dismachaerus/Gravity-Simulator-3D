@@ -446,6 +446,70 @@ spaceCtx.fillRect(0,0,W,H);
 }
 function seededRandom(seed){return function(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}}
 
+/* ---------- nebulae v2: smooth flowing clouds, fixed to the sky, colours drift and pulse (Theme button toggles) ---------- */
+var nebulaOn=true,nebCanvas=document.createElement("canvas"),nebCtx=nebCanvas.getContext("2d"),nebImg=null,nebDither=null,nebGrain=null,nebRGB=[0,0,0],nebReduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+var nebTable=(function(){var r=seededRandom(77031977),t=new Float32Array(1024);for(var i=0;i<1024;i++)t[i]=r();return t})();
+function nebVal(ix,iy,iz){return nebTable[((ix*73856093)^(iy*19349663)^(iz*83492791))&1023]}
+function nebNoise(x,y,z){
+  var ix=Math.floor(x),iy=Math.floor(y),iz=Math.floor(z),fx=x-ix,fy=y-iy,fz=z-iz;
+  fx=fx*fx*(3-2*fx);fy=fy*fy*(3-2*fy);fz=fz*fz*(3-2*fz);
+  var a=nebVal(ix,iy,iz),b=nebVal(ix+1,iy,iz),c=nebVal(ix,iy+1,iz),d=nebVal(ix+1,iy+1,iz),
+      e=nebVal(ix,iy,iz+1),f=nebVal(ix+1,iy,iz+1),g=nebVal(ix,iy+1,iz+1),h=nebVal(ix+1,iy+1,iz+1);
+  var x1=a+(b-a)*fx,x2=c+(d-c)*fx,x3=e+(f-e)*fx,x4=g+(h-g)*fx,y1=x1+(x2-x1)*fy,y2=x3+(x4-x3)*fy;
+  return y1+(y2-y1)*fz;
+}
+/* Each octave is rotated and scaled, so the noise lattice never lines up into a grid. */
+function nebFbm(x,y,z){
+  var s=0,a=.55,i,nx,ny,nz;
+  for(i=0;i<3;i++){
+    s+=a*nebNoise(x,y,z);a*=.5;
+    nx=2.03*(.36*x+.48*y-.8*z);ny=2.03*(-.8*x+.6*y);nz=2.03*(.48*x+.64*y+.6*z);x=nx;y=ny;z=nz;
+  }
+  return s;
+}
+function nebHue(h,out){
+  var c=.95*(1-Math.abs(2*.58-1)),hp=h/60,x=c*(1-Math.abs(hp%2-1)),m=.58-c/2,r=0,g=0,bb=0;
+  if(hp<1){r=c;g=x}else if(hp<2){r=x;g=c}else if(hp<3){g=c;bb=x}else if(hp<4){g=x;bb=c}else if(hp<5){r=x;bb=c}else{r=c;bb=x}
+  out[0]=(r+m)*255;out[1]=(g+m)*255;out[2]=(bb+m)*255;
+}
+function nebRender(data,nw,nh,W,H,focal,b,panX,panY,time,dither){
+  var i=0,j,k,pxW=W/nw,pxH=H/nh,rgb=nebRGB;
+  for(j=0;j<nh;j++){
+    var v=(H/2+panY-(j+.5)*pxH)/focal;
+    for(k=0;k<nw;k++,i+=4){
+      var u=((k+.5)*pxW-panX-W/2)/focal;
+      var dx=u*b.right[0]+v*b.up[0]-b.n[0],dy=u*b.right[1]+v*b.up[1]-b.n[1],dz=u*b.right[2]+v*b.up[2]-b.n[2],il=1/Math.sqrt(dx*dx+dy*dy+dz*dz);
+      var px=dx*il*1.5+time*.011,py=dy*il*1.5+time*.007,pz=dz*il*1.5;
+      var F=nebFbm(px,py,pz),m=(F-.38)/.34;
+      if(m<=0){data[i+3]=0;continue}
+      if(m>1)m=1;m=m*m*(3-2*m);
+      var ridge=1-Math.abs(2*nebNoise(px*3.1+9.2,py*3.1,pz*3.1+4.7)-1);
+      var hf=nebNoise(px*.45+17.3,py*.45,pz*.45);
+      var inten=m*(.45+.55*ridge*ridge);
+      var pulse=.82+.18*Math.sin(time*.8+hf*12.6);
+      nebHue((hf*480+time*14+F*60)%360,rgb);
+      data[i]=rgb[0];data[i+1]=rgb[1];data[i+2]=rgb[2];
+      data[i+3]=inten*.68*pulse*255+dither[(j*nw+k)];
+    }
+  }
+}
+function drawNebulae(){
+  if(!nebulaOn||!W||!H)return;
+  var nw=Math.max(8,Math.round(W/12)),nh=Math.max(8,Math.round(H/12));
+  if(nebCanvas.width!==nw||nebCanvas.height!==nh){
+    nebCanvas.width=nw;nebCanvas.height=nh;nebImg=nebCtx.createImageData(nw,nh);
+    nebDither=new Float32Array(nw*nh);for(var q=0;q<nebDither.length;q++)nebDither[q]=Math.random()-.5;
+  }
+  var b=basis(),focal=Math.max(80,Math.min(W,H)*.58),time=nebReduce?0:performance.now()/1000;
+  nebRender(nebImg.data,nw,nh,W,H,focal,b,backgroundPanX,backgroundPanY,time,nebDither);
+  nebCtx.putImageData(nebImg,0,0);
+  ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";ctx.drawImage(nebCanvas,0,0,W,H);
+  if(!nebGrain){var gc=document.createElement("canvas");gc.width=gc.height=128;var gx=gc.getContext("2d"),gi=gx.createImageData(128,128);
+    for(var m=0;m<gi.data.length;m+=4){var gv=Math.floor(Math.random()*3);gi.data[m]=gi.data[m+1]=gi.data[m+2]=gv;gi.data[m+3]=255}
+    gx.putImageData(gi,0,0);nebGrain=ctx.createPattern(gc,"repeat")}
+  ctx.globalCompositeOperation="lighter";ctx.fillStyle=nebGrain;ctx.fillRect(0,0,W,H);ctx.restore();
+}
+
 function drawStarfield(){
   starTick++;
   var b=basis(),focal=Math.max(80,Math.min(W,H)*.58);
@@ -470,7 +534,7 @@ function drawStarfield(){
 }
 
 function draw(){
-ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(spaceCanvas,0,0,W,H);drawStarfield();
+ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(spaceCanvas,0,0,W,H);drawNebulae();drawStarfield();
 if($("trails").checked){
 com0=com();
 ctx.lineWidth=1.35;ctx.lineJoin="round";
@@ -585,7 +649,7 @@ $("follow").onchange=function(){if(this.value!=="none")followOffset={x:0,y:0,z:0
 $("camYaw").oninput=function(){setCamera(+this.value,camera.pitch,camera.roll)};$("camPitch").oninput=function(){setCamera(camera.yaw,+this.value,camera.roll)};$("camRoll").oninput=function(){setCamera(camera.yaw,camera.pitch,+this.value)};
 $("topView").onclick=function(){resetCamera(true)};$("resetCamera").onclick=function(){resetCamera(false)};$("clearTrails").onclick=function(){clearTrailHistory()};
 $("place").onchange=function(){cv.className=this.checked?"place":""};
-$("theme").onclick=function(){var r=document.documentElement,dark=r.getAttribute("data-theme")==="dark"||(r.getAttribute("data-theme")!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);r.setAttribute("data-theme",dark?"light":"dark");colors()};
+$("theme").onclick=function(){nebulaOn=!nebulaOn};
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",colors);
 document.addEventListener("keydown",function(e){if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;if(e.code==="Space"){e.preventDefault();$("play").click()}else if(e.key==="f")$("fit").click()});
 window.addEventListener("resize",function(){resize()});
