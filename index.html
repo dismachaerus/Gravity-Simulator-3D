@@ -270,6 +270,7 @@ var presets={
 "Comet flyby":function(){var s=mk("Sun",1000,0,0,0,0,40);return[s,orbit(s,"Jupiter",3,100,0,210),orbit(s,"Ceres",0.5,160,3,140),mk("1P/Halley",0.05,-380,170,3.2,-0.9,180)]},
 "Disc of 200 bodies":function(){var s=mk("Core",2500,0,0,0,0,40),a=[s];for(var i=0;i<200;i++){var r=50+Math.random()*280,o=orbit(s,"",0.1+Math.random()*0.6,r,Math.random()*6.28,200+Math.random()*80);o.vx*=1+(Math.random()-.5)*.06;o.vy*=1+(Math.random()-.5)*.06;o.name="Rock "+(i+1);a.push(o)}return a}
 };
+if(!window.SOLAR_SYSTEM_EPHEMERIS||!Array.isArray(window.SOLAR_SYSTEM_EPHEMERIS.bodies)||!window.SOLAR_SYSTEM_EPHEMERIS.bodies.length)delete presets[SOLAR_SYSTEM_PRESET];
 var pre=$("preset");Object.keys(presets).forEach(function(k){var o=document.createElement("option");o.textContent="Preset: "+k;o.value=k;pre.appendChild(o)});
 
 function load(k){currentPreset=k;colorIndex=0;bodies=presets[k]();t=0;sel=null;accOK=false;$('follow').value='none';followOffset={x:0,y:0,z:0};view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;recordTrailSamples();syncCameraUI();fit();clearForm();info()}
