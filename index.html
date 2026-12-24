@@ -223,6 +223,7 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
   <p>Neither a drifting nor a zero-total-momentum configuration is inherently more physical. They describe the same internal gravitational dynamics in different inertial reference frames.</p>
   <div class="row" style="margin-top:18px"><button id="closeReadme" class="main">Close</button></div>
 </dialog>
+<script src="solar-system-ephemeris.js"></script>
 <script>
 (function(){
 var G=1,DT=0.01,EPS2=0.04;
@@ -231,6 +232,9 @@ var $=function(i){return document.getElementById(i)};
 var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0,currentPreset=null;
 var SUN_EARTH_MOON_PRESET="Sun – Earth – Moon (23 Dec 2026)";
 var SUN_EARTH_MOON_EPOCH_UTC_MS=Date.UTC(2026,11,22,22,32,24);
+var SOLAR_SYSTEM_PRESET="Solar System (24 Dec 2026)";
+var SOLAR_SYSTEM_EPOCH_UTC_MS=Date.UTC(2026,11,24,14,24,55);
+function isPhysicalPreset(){return currentPreset===SUN_EARTH_MOON_PRESET||currentPreset===SOLAR_SYSTEM_PRESET}
 // Solar GM from JPL DE440; defines the physical duration of one G=1 time unit.
 var SIM_SECONDS_PER_UNIT=Math.sqrt(Math.pow(149597870700/5000,3)/(1.32712440041279419e20/8000000));
 // Display conversions: SI length/time units and DE440 solar GM with conventional G.
@@ -241,6 +245,13 @@ var view={cx:0,cy:0,cz:0,s:1},camera={yaw:-25,pitch:60,roll:0},followOffset={x:0
 /* ---------- presets ---------- */
 function mk(n,m,x,y,vx,vy,h,z,vz,visualRadius){return{id:++uid,name:n,m:m,x:x,y:y,z:z==null?0:z,vx:vx,vy:vy,vz:vz==null?0:vz,visualRadius:visualRadius==null?null:visualRadius,ax:0,ay:0,az:0,hue:((colorIndex++)*137.50776405003785+42)%360,tr:[]}}
 function orbit(c,n,m,r,a,h){var v=Math.sqrt(G*c.m/r);return mk(n,m,c.x+r*Math.cos(a),c.y+r*Math.sin(a),c.vx-v*Math.sin(a),c.vy+v*Math.cos(a),h)}
+function solarSystemBodies(){
+  var ep=window.SOLAR_SYSTEM_EPHEMERIS;
+  if(!ep||ep.epochUTC!=="2026-12-24T14:24:55Z"||!Array.isArray(ep.bodies))throw new Error("Solar System ephemeris data is not available yet. The JPL Horizons build must finish first.");
+  var a=ep.bodies.map(function(q){var b=mk(q.name,q.massUnits,q.x,q.y,q.vx,q.vy,q.hue,q.z,q.vz,q.visualRadius);b.hue=q.hue;return b});
+  a.forEach(function(b){var r=ep.rings&&ep.rings[b.name];if(r)b.ring=r});
+  return a;
+}
 var presets={
 "Star with four planets":function(){var s=mk("Central Star",1000,0,0,0,0,40),a=[s];[[60,1,"Proxima Centauri b"],[100,2.5,"GJ 3998 b"],[160,0.6,"TRAPPIST-1 e"],[250,6,"OGLE-2005-BLG-390L b"]].forEach(function(p,i){a.push(orbit(s,p[2],p[1],p[0],Math.random()*6.28,[10,150,200,260][i]))});return a},
 "Binary star and a planet":function(){var a=[mk("Star A",500,-40,0,0,-1.77,35),mk("Star B",500,40,0,0,1.77,15)];a.push(orbit(mk("c",1000,0,0,0,0),"Planet",1,250,0.8,200));return a},
@@ -255,6 +266,7 @@ var presets={
   mk("Earth",24.027916929,-61.5018617701264,4917.89810291623,-40.635409298575,-0.655714254674618,200,-0.318221975896661,0.000907439716189714,4.258750455597228),
   mk("Moon",0.295544269,-58.3526961734098,4929.42286074308,-42.0658525792828,-0.305228862501343,50,0.662486629789559,-0.0544910475447394,1.1613801666229200)
 ]},
+"Solar System (24 Dec 2026)":function(){return solarSystemBodies()},
 "Comet flyby":function(){var s=mk("Sun",1000,0,0,0,0,40);return[s,orbit(s,"Jupiter",3,100,0,210),orbit(s,"Ceres",0.5,160,3,140),mk("1P/Halley",0.05,-380,170,3.2,-0.9,180)]},
 "Disc of 200 bodies":function(){var s=mk("Core",2500,0,0,0,0,40),a=[s];for(var i=0;i<200;i++){var r=50+Math.random()*280,o=orbit(s,"",0.1+Math.random()*0.6,r,Math.random()*6.28,200+Math.random()*80);o.vx*=1+(Math.random()-.5)*.06;o.vy*=1+(Math.random()-.5)*.06;o.name="Rock "+(i+1);a.push(o)}return a}
 };
@@ -534,6 +546,24 @@ function drawStarfield(){
   ctx.globalAlpha=1;
 }
 
+function drawRing(b){
+  var ring=b.ring,n=ring.normal,ref=Math.abs(n[2])<0.9?[0,0,1]:[1,0,0];
+  var u=[n[1]*ref[2]-n[2]*ref[1],n[2]*ref[0]-n[0]*ref[2],n[0]*ref[1]-n[1]*ref[0]],ul=Math.hypot(u[0],u[1],u[2]);
+  if(!(ul>0))return;u=u.map(function(v){return v/ul});
+  var v=[n[1]*u[2]-n[2]*u[1],n[2]*u[0]-n[0]*u[2],n[0]*u[1]-n[1]*u[0]],outer=[],inner=[],count=128;
+  for(var i=0;i<count;i++){
+    var a=i*Math.PI*2/count,c=Math.cos(a),q=Math.sin(a);
+    var po=w2s(b.x+ring.outer*(u[0]*c+v[0]*q),b.y+ring.outer*(u[1]*c+v[1]*q),b.z+ring.outer*(u[2]*c+v[2]*q));
+    var pi=w2s(b.x+ring.inner*(u[0]*c+v[0]*q),b.y+ring.inner*(u[1]*c+v[1]*q),b.z+ring.inner*(u[2]*c+v[2]*q));
+    if(po[3]<=0||pi[3]<=0||!Number.isFinite(po[0])||!Number.isFinite(pi[0]))return;
+    outer.push(po);inner.push(pi);
+  }
+  ctx.save();ctx.beginPath();
+  outer.forEach(function(p,i){if(i===0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1])});ctx.closePath();
+  for(var j=inner.length-1;j>=0;j--){var p=inner[j];if(j===inner.length-1)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1])}ctx.closePath();
+  ctx.fillStyle=ring.color;ctx.fill("evenodd");ctx.strokeStyle=ring.color;ctx.lineWidth=1.1;ctx.stroke();ctx.restore();
+}
+
 function draw(){
 ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(spaceCanvas,0,0,W,H);drawNebulae();drawStarfield();
 if($("trails").checked){
@@ -551,6 +581,7 @@ if(last!==n-1){var e=trailPoint(b,n-1),q=e&&project3(e[0],e[1],e[2]);if(q){if(!s
 var drawOrder=bodies.map(function(b){return{body:b,projection:w2s(b.x,b.y,b.z)}})
   .sort(function(a,b){return b.projection[3]-a.projection[3]});
 drawOrder.forEach(function(item){var b=item.body,p=item.projection;if(p[3]<=0||!Number.isFinite(p[0])||p[0]<-70||p[1]<-70||p[0]>W+70||p[1]>H+70)return;var r=b.visualRadius==null?Math.max(drawnRadius(b)*p[2],1.8):drawnRadius(b)*p[2];if(!(r>0))return;
+if(b.ring)drawRing(b);
 ctx.fillStyle=col(b);ctx.beginPath();ctx.arc(p[0],p[1],r,0,6.2832);ctx.fill();
 if(b===sel){ctx.strokeStyle=C.acc;ctx.lineWidth=2;ctx.beginPath();ctx.arc(p[0],p[1],r+5,0,6.2832);ctx.stroke()}
 if($("vecs").checked){var k=12,q=w2s(b.x+b.vx*k,b.y+b.vy*k,b.z+b.vz*k);if(q[3]>0&&Number.isFinite(q[0])&&Number.isFinite(q[1])){
@@ -559,18 +590,18 @@ var dx=q[0]-p[0],dy=q[1]-p[1],ang=Math.atan2(dy,dx),alen=Math.hypot(dx,dy);
 ctx.strokeStyle=C.acc;ctx.fillStyle=C.acc;ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.stroke();
 if(alen>5){ctx.beginPath();ctx.moveTo(q[0],q[1]);ctx.lineTo(q[0]-6*Math.cos(ang-.48),q[1]-6*Math.sin(ang-.48));ctx.lineTo(q[0]-6*Math.cos(ang+.48),q[1]-6*Math.sin(ang+.48));ctx.closePath();ctx.fill()}
 /* Speed is the magnitude of the physical velocity, not the projected arrow length. */
-var label=currentPreset===SUN_EARTH_MOON_PRESET?formatPhysicalSpeed(b)+" km/s":Math.hypot(b.vx,b.vy,b.vz).toPrecision(6),lx=q[0]+7,ly=q[1]-7;ctx.font="11px system-ui,sans-serif";ctx.textAlign="left";ctx.textBaseline="middle";var tw=ctx.measureText(label).width;ctx.fillStyle="rgba(3,7,18,.82)";ctx.fillRect(lx-3,ly-8,tw+6,16);ctx.fillStyle="#ffffff";ctx.fillText(label,lx,ly);ctx.textBaseline="alphabetic"}}
+var label=isPhysicalPreset()?formatPhysicalSpeed(b)+" km/s":Math.hypot(b.vx,b.vy,b.vz).toPrecision(6),lx=q[0]+7,ly=q[1]-7;ctx.font="11px system-ui,sans-serif";ctx.textAlign="left";ctx.textBaseline="middle";var tw=ctx.measureText(label).width;ctx.fillStyle="rgba(3,7,18,.82)";ctx.fillRect(lx-3,ly-8,tw+6,16);ctx.fillStyle="#ffffff";ctx.fillText(label,lx,ly);ctx.textBaseline="alphabetic"}}
 });
 if(sel){var p=w2s(sel.x,sel.y,sel.z);if(p[3]>0){ctx.fillStyle=C.ink;ctx.font="12px system-ui,sans-serif";ctx.fillText(sel.name||"Body",p[0]+Math.max(drawnRadius(sel)*p[2],1.8)+9,p[1]-8)}}
 if(drag&&drag.mode==="place"){var q=drag.cur;ctx.strokeStyle=C.acc;ctx.lineWidth=2;ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(drag.sx,drag.sy);ctx.lineTo(q[0],q[1]);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=C.acc;ctx.beginPath();ctx.arc(drag.sx,drag.sy,4,0,6.2832);ctx.fill()}
 }
 
-function simulationDateUTC(){return new Date(SUN_EARTH_MOON_EPOCH_UTC_MS+t*SIM_SECONDS_PER_UNIT*1000).toISOString().slice(0,19).replace("T"," ")+" UTC"}
+function simulationDateUTC(){var epoch=currentPreset===SOLAR_SYSTEM_PRESET?SOLAR_SYSTEM_EPOCH_UTC_MS:SUN_EARTH_MOON_EPOCH_UTC_MS;return new Date(epoch+t*SIM_SECONDS_PER_UNIT*1000).toISOString().slice(0,19).replace("T"," ")+" UTC"}
 function physicalMassKg(b){return b.m*SIM_KG_PER_MASS_UNIT}
 function physicalSpeedKms(b){return Math.hypot(b.vx,b.vy,b.vz)*SIM_KM_PER_VELOCITY_UNIT}
 function formatPhysicalSpeed(b){var v=physicalSpeedKms(b);return v<0.01?v.toFixed(6):v.toFixed(3)}
 function escapeHtml(value){return String(value).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
-function info(){var physicalMode=currentPreset===SUN_EARTH_MOON_PRESET;var h=(physicalMode?"elapsed <b>"+(t*SIM_SECONDS_PER_UNIT/86400).toFixed(3)+" days</b>":"t = <b>"+t.toPrecision(7)+"</b>")+" · <b>"+bodies.length+"</b> bodies · zoom <b>"+view.s.toPrecision(3)+"</b>× · camera <b>"+Math.round(camera.yaw)+"° / "+Math.round(camera.pitch)+"° / "+Math.round(camera.roll)+"°</b>";
+function info(){var physicalMode=isPhysicalPreset();var h=(physicalMode?"elapsed <b>"+(t*SIM_SECONDS_PER_UNIT/86400).toFixed(3)+" days</b>":"t = <b>"+t.toPrecision(7)+"</b>")+" · <b>"+bodies.length+"</b> bodies · zoom <b>"+view.s.toPrecision(3)+"</b>× · camera <b>"+Math.round(camera.yaw)+"° / "+Math.round(camera.pitch)+"° / "+Math.round(camera.roll)+"°</b>";
 var clock=$("simClock");if(physicalMode){clock.style.display="block";clock.textContent="SIMULATION TIME · "+simulationDateUTC()}else{clock.style.display="none";clock.textContent=""}
 if(sel){if(physicalMode)h+="<br>"+escapeHtml(sel.name||"Body")+": mass <b>"+physicalMassKg(sel).toExponential(4)+" kg</b> · speed <b>"+formatPhysicalSpeed(sel)+" km/s</b>";else h+="<br>"+escapeHtml(sel.name||"Body")+": m <b>"+sel.m.toPrecision(7)+"</b> · speed <b>"+Math.hypot(sel.vx,sel.vy,sel.vz).toPrecision(7)+"</b>"}
 $("hud").innerHTML=h;$("sel").textContent=sel?"Selected: "+(sel.name||"Body")+" (editing)":"No body selected"}
