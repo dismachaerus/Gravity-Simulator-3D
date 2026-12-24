@@ -259,12 +259,27 @@ def main() -> None:
 
     payload = build_payload(states)
     encoded = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
-    output.write_text(
+    generated_js = (
         "/* Generated from NASA/JPL Horizons. Do not edit by hand. */\n"
-        "window.SOLAR_SYSTEM_EPHEMERIS = " + encoded + ";\n",
-        encoding="utf-8",
+        "window.SOLAR_SYSTEM_EPHEMERIS = " + encoded + ";\n"
     )
-    print(f"Wrote {len(payload['bodies'])} bodies to {output}")
+    output.write_text(generated_js, encoding="utf-8")
+
+    # Keep index.html fully standalone by refreshing its embedded data block.
+    index_path = Path(sys.argv[2] if len(sys.argv) > 2 else "index.html")
+    index_text = index_path.read_text(encoding="utf-8")
+    begin_marker = "/* BEGIN GENERATED SOLAR SYSTEM EPHEMERIS */"
+    end_marker = "/* END GENERATED SOLAR SYSTEM EPHEMERIS */"
+    if index_text.count(begin_marker) != 1 or index_text.count(end_marker) != 1:
+        raise SystemExit(f"Expected exactly one embedded ephemeris block in {index_path}")
+    begin_at = index_text.index(begin_marker) + len(begin_marker)
+    end_at = index_text.index(end_marker, begin_at)
+    if end_at < begin_at:
+        raise SystemExit(f"Invalid embedded ephemeris marker order in {index_path}")
+    index_text = index_text[:begin_at] + "\\n" + generated_js.rstrip() + "\\n" + index_text[end_at:]
+    index_path.write_text(index_text, encoding="utf-8")
+
+    print(f"Wrote {len(payload['bodies'])} bodies to {output} and embedded them in {index_path}")
     print("Epoch:", payload["epochGeneva"], "(Geneva) /", payload["epochUTC"], "(UTC)")
     print("COM velocity residual:", payload["residualCOMVelocity"])
 
