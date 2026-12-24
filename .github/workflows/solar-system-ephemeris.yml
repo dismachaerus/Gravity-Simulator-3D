@@ -1,6 +1,7 @@
 name: Build Solar System ephemeris
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - feature/solar-system-preset
