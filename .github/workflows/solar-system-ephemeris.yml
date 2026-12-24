@@ -34,13 +34,13 @@ jobs:
           python-version: "3.12"
 
       - name: Fetch common-epoch JPL Horizons vectors
-        run: python scripts/fetch_solar_system_ephemeris.py solar-system-ephemeris.js
+        run: python scripts/fetch_solar_system_ephemeris.py solar-system-ephemeris.js index.html
 
       - name: Commit generated state vectors
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add solar-system-ephemeris.js
+          git add solar-system-ephemeris.js index.html
           if git diff --cached --quiet; then
             echo "Ephemeris data is already current."
           else
