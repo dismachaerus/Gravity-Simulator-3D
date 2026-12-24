@@ -115,6 +115,7 @@ def fetch_vector(target: dict) -> tuple[dict, tuple[float, ...]]:
         "TIME_DIGITS": "'SECONDS'",
         "OUT_UNITS": "'AU-D'",
         "VEC_TABLE": "'2'",
+        "VEC_LABELS": "'NO'",
         "REF_PLANE": "'ECLIPTIC'",
         "VEC_CORR": "'NONE'",
         "CSV_FORMAT": "'YES'",
@@ -136,21 +137,17 @@ def fetch_vector(target: dict) -> tuple[dict, tuple[float, ...]]:
             for row in rows:
                 if not row:
                     continue
-                stamp = row[0].strip().strip('"')
+                if len(row) < 8:
+                    continue
+                # Horizons CSV VEC_TABLE=2 columns are:
+                # JDTDB, calendar date, X, Y, Z, VX, VY, VZ, trailing empty.
+                stamp = row[1].strip().strip('"').removeprefix("A.D.").strip()
                 if not stamp.startswith("2026-Dec-24 14:24:55"):
                     continue
-                numeric = []
-                for field in row[1:]:
-                    try:
-                        numeric.append(float(field.strip()))
-                    except ValueError:
-                        continue
-                # Depending on CSV labels, Horizons may include a JD column
-                # before the six state-vector values. The final six numeric
-                # columns in VEC_TABLE=2 are always X,Y,Z,VX,VY,VZ.
-                if len(numeric) < 6:
+                try:
+                    values = tuple(float(field.strip()) for field in row[2:8])
+                except ValueError:
                     continue
-                values = tuple(numeric[-6:])
                 if all(math.isfinite(x) for x in values):
                     return target, values
             raise RuntimeError("Horizons returned no parseable Cartesian vector row: " + block[:600])
