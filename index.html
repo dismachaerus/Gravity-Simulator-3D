@@ -280,7 +280,7 @@ var presets={
 if(!window.SOLAR_SYSTEM_EPHEMERIS||!Array.isArray(window.SOLAR_SYSTEM_EPHEMERIS.bodies)||!window.SOLAR_SYSTEM_EPHEMERIS.bodies.length)delete presets[SOLAR_SYSTEM_PRESET];
 var pre=$("preset");Object.keys(presets).forEach(function(k){var o=document.createElement("option");o.textContent="Preset: "+k;o.value=k;pre.appendChild(o)});
 
-function load(k){currentPreset=k;colorIndex=0;bodies=presets[k]();t=0;sel=null;accOK=false;$('follow').value='none';followOffset={x:0,y:0,z:0};view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;recordTrailSamples();syncCameraUI();fit();clearForm();info()}
+function load(k){currentPreset=k;colorIndex=0;bodies=presets[k]();t=0;sel=null;followed=null;accOK=false;$('follow').value='none';followOffset={x:0,y:0,z:0};view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;recordTrailSamples();syncCameraUI();fit();clearForm();info()}
 pre.onchange=function(){load(pre.value)};
 
 /* ---------- physics ---------- */
@@ -341,7 +341,7 @@ for(i=0;i<bodies.length;i++){for(j=i+1;j<bodies.length;j++){a=bodies[i];b=bodies
 if(d<physicalRadius(a)+physicalRadius(b)){if(b.m>a.m){k=a;a=b;b=k}M=a.m+b.m;
 a.vx=(a.m*a.vx+b.m*b.vx)/M;a.vy=(a.m*a.vy+b.m*b.vy)/M;a.vz=(a.m*a.vz+b.m*b.vz)/M;
 a.x=(a.m*a.x+b.m*b.x)/M;a.y=(a.m*a.y+b.m*b.y)/M;a.z=(a.m*a.z+b.m*b.z)/M;a.m=M;
-if(sel===b)sel=a;bodies=bodies.filter(function(q){return q!==b});accOK=false;i=-1;break}}}}
+if(sel===b)sel=a;if(followed===b)followed=a;bodies=bodies.filter(function(q){return q!==b});accOK=false;i=-1;break}}}}
 function com(){
   var M={sum:0,correction:0},x={sum:0,correction:0},y={sum:0,correction:0},z={sum:0,correction:0};
   bodies.forEach(function(b){
@@ -399,6 +399,9 @@ function screenRadius(b,scale){var r=drawnRadius(b)*scale;if(b.visualRadius==nul
 function isHidden(q){var p=project3(q.x,q.y,q.z);if(!p)return true;return bodies.some(function(o){if(o===q)return false;var w=project3(o.x,o.y,o.z);return !!w&&w.depth<p.depth&&Math.hypot(w.x-p.x,w.y-p.y)<=screenRadius(o,w.scale)})}
 /* In centre-of-mass mode, a body you zoom in on is held: the camera moves with it. */
 var held=null,heldRel=null;
+/* Follow-selected mode keeps following the last selected body after you click away to deselect it. */
+var followed=null;
+function fsel(){if(sel){if(sel!==followed){/* a different body: centre on it, dropping the offset left over from the previous one */followOffset={x:0,y:0,z:0};followed=sel}return sel}return followed&&bodies.indexOf(followed)>=0?followed:null}
 function relToCom(b){var m=com();return[b.x-m.x,b.y-m.y,b.z-m.z]}
 function hold(b){held=b;heldRel=b?relToCom(b):null}
 function carryHeld(){
@@ -415,7 +418,7 @@ if($("follow").value!=="none"){followOffset.x+=v[0]-view.cx;followOffset.y+=v[1]
 view.cx=v[0];view.cy=v[1];view.cz=v[2];
 }
 function zoomAt(px,py,f){
-var mode=$("follow").value,hit=bodyNear(px,py,40),other=hit&&!(mode==="sel"&&hit===sel);
+var mode=$("follow").value,hit=bodyNear(px,py,40),other=hit&&!(mode==="sel"&&hit===fsel());
 if(mode==="com"){
 if(f>1&&hit&&!(held&&held===sel))hold(hit);
 else if(f<1&&view.s*f<=panReferenceScale*2)hold(null);
@@ -424,7 +427,7 @@ var hp=project3(held.x,held.y,held.z);px=hp.x;py=hp.y;hit=held;other=true}
 }
 if(other)focusOn(hit);
 /* Never zoom around a followed target that is off screen: use the cursor instead. */
-else if(mode!=="none"){var target=mode==="com"?com():sel;if(target&&!onScreen(target))other=true}
+else if(mode!=="none"){var target=mode==="com"?com():fsel();if(target&&!onScreen(target))other=true}
 var old=view.s;view.s=clamp(view.s*f,0.0005,500);
 if(mode!=="none"&&!other){/* the followed target keeps its place on screen */
 var g=old/view.s;followOffset.x*=g;followOffset.y*=g;followOffset.z*=g;return}
@@ -445,6 +448,7 @@ var kept=drag&&drag.pivot;
 if(kept==="com")c=m;
 else if(kept&&bodies.indexOf(kept)>=0)c=kept;
 else if(sel&&f!=="com"&&inView(sel))c=sel;
+else if(f==="sel"&&fsel()&&inView(fsel()))c=fsel();
 else if(f==="com"&&held&&inView(held))c=held;
 else if(f!=="sel"&&onScreen(m)&&(f==="com"||bodies.length>1&&view.s<=panReferenceScale*2))c=m;
 else c=bodyInView();
@@ -463,14 +467,15 @@ $("camYaw").value=Math.round(camera.yaw);$("camPitch").value=Math.round(camera.p
 $("yawVal").textContent=Math.round(camera.yaw)+"°";$("pitchVal").textContent=Math.round(camera.pitch)+"°";$("rollVal").textContent=Math.round(camera.roll)+"°";
 }
 function resetCamera(top){hold(null);if(top)setCamera(0,90,0);else setCamera(-25,60,0);
-var f=$("follow").value,c=(f==="sel"&&sel)?sel:com();view.cx=c.x;view.cy=c.y;view.cz=c.z;followOffset={x:0,y:0,z:0}}
+var f=$("follow").value,c=(f==="sel"&&fsel())?fsel():com();view.cx=c.x;view.cy=c.y;view.cz=c.z;followOffset={x:0,y:0,z:0}}
 function recordTrailSamples(){var c=com();bodies.forEach(function(b){if(!b.tr)b.tr=[];b.tr.push([b.x,b.y,b.z,c.x,c.y,c.z])})}
 function clearTrailHistory(){var c=com();bodies.forEach(function(b){b.tr=[[b.x,b.y,b.z,c.x,c.y,c.z]]})}
 /* Trail sample i of body b, expressed in the frame the camera is following. */
 function trailPoint(b,i){
 var p=b.tr[i],f=$("follow").value;
 if(f==="com"){var c=com0;return[p[0]-p[3]+c.x,p[1]-p[4]+c.y,p[2]-p[5]+c.z]}
-if(f==="sel"&&sel){var r=sel.tr[Math.max(0,sel.tr.length-b.tr.length+i)];if(!r)return null;return[p[0]-r[0]+sel.x,p[1]-r[1]+sel.y,p[2]-r[2]+sel.z]}
+var fb=f==="sel"?fsel():null;
+if(fb){var r=fb.tr[Math.max(0,fb.tr.length-b.tr.length+i)];if(!r)return null;return[p[0]-r[0]+fb.x,p[1]-r[1]+fb.y,p[2]-r[2]+fb.z]}
 return p;
 }
 var com0={x:0,y:0,z:0};
@@ -685,7 +690,7 @@ function syncSpeedUI(){$("speedVal").textContent=(+$("speed").value).toFixed(1)+
 var frame=0;
 function loop(){if(running){var n=+$("speed").value;/* Check collisions after every fixed integration step. */for(var i=0;i<n;i++){step();collide()}frame++}
 carryHeld();
-var f=$("follow").value;if(f==="com"){var c=com();view.cx=c.x+followOffset.x;view.cy=c.y+followOffset.y;view.cz=c.z+followOffset.z}else if(f==="sel"&&sel){view.cx=sel.x+followOffset.x;view.cy=sel.y+followOffset.y;view.cz=sel.z+followOffset.z}
+var f=$("follow").value;if(f==="com"){var c=com();view.cx=c.x+followOffset.x;view.cy=c.y+followOffset.y;view.cz=c.z+followOffset.z}else if(f==="sel"&&fsel()){var fb=fsel();view.cx=fb.x+followOffset.x;view.cy=fb.y+followOffset.y;view.cz=fb.z+followOffset.z}
 draw();if(frame%3===0||!running)info();requestAnimationFrame(loop)}
 
 /* ---------- interaction ---------- */
@@ -752,7 +757,7 @@ $("play").onclick=function(){running=!running;$("play").textContent=running?"Pau
 $("step").onclick=function(){running=false;$("play").textContent="Play";step();collide();info()};
 $("reset").onclick=function(){load(pre.value)};
 $("zin").onclick=function(){zoomAt(W/2,H/2,1.4)};$("zout").onclick=function(){zoomAt(W/2,H/2,1/1.4)};$("fit").onclick=function(){$("follow").value="none";fit()};
-$("follow").onchange=function(){hold(null);if(this.value!=="none")followOffset={x:0,y:0,z:0}};
+$("follow").onchange=function(){hold(null);followed=null;if(this.value!=="none")followOffset={x:0,y:0,z:0}};
 $("camYaw").oninput=function(){setCamera(+this.value,camera.pitch,camera.roll)};$("camPitch").oninput=function(){setCamera(camera.yaw,+this.value,camera.roll)};$("camRoll").oninput=function(){setCamera(camera.yaw,camera.pitch,+this.value)};
 $("topView").onclick=function(){resetCamera(true)};$("resetCamera").onclick=function(){resetCamera(false)};$("clearTrails").onclick=function(){clearTrailHistory()};
 $("place").onchange=function(){cv.className=this.checked?"place":""};
