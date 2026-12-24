@@ -111,6 +111,8 @@ def fetch_vector(target: dict) -> tuple[dict, tuple[float, ...]]:
         "CENTER": "'500@0'",
         "START_TIME": f"'{EPOCH_UTC}'",
         "STOP_TIME": "'2026-12-24 14:24:56'",
+        "TIME_TYPE": "'UT'",
+        "TIME_DIGITS": "'SECONDS'",
         "STEP_SIZE": "'1 s'",
         "OUT_UNITS": "'AU-D'",
         "VEC_TABLE": "'2'",
