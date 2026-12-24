@@ -113,7 +113,7 @@ def fetch_vector(target: dict) -> tuple[dict, tuple[float, ...]]:
         "STOP_TIME": "'2026-12-24 14:24:56'",
         "TIME_TYPE": "'UT'",
         "TIME_DIGITS": "'SECONDS'",
-        "STEP_SIZE": "'1 s'",
+        "STEP_SIZE": "'1'",
         "OUT_UNITS": "'AU-D'",
         "VEC_TABLE": "'2'",
         "REF_PLANE": "'ECLIPTIC'",
@@ -148,7 +148,7 @@ def fetch_vector(target: dict) -> tuple[dict, tuple[float, ...]]:
         except Exception as exc:  # noqa: BLE001 - include API and transient network failures
             last_error = exc
             if attempt < 3:
-                time.sleep(2 ** attempt)
+                time.sleep(5 * (attempt + 1))
     raise RuntimeError(f"Horizons vector request failed for {target['name']} (ID {target['id']}): {last_error}")
 
 
@@ -220,7 +220,7 @@ def main() -> None:
     output = Path(sys.argv[1] if len(sys.argv) > 1 else "solar-system-ephemeris.js")
     states: dict[str, tuple[float, ...]] = {}
     failures = []
-    with ThreadPoolExecutor(max_workers=5) as pool:
+    with ThreadPoolExecutor(max_workers=1) as pool:
         futures = {pool.submit(fetch_vector, target): target for target in TARGETS}
         for future in as_completed(futures):
             target = futures[future]
