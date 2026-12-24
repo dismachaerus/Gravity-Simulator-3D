@@ -139,15 +139,31 @@ def fetch_vector(target: dict) -> tuple[dict, tuple[float, ...]]:
                     continue
                 if len(row) < 8:
                     continue
-                # Horizons CSV VEC_TABLE=2 columns are:
-                # JDTDB, calendar date, X, Y, Z, VX, VY, VZ, trailing empty.
-                stamp = row[1].strip().strip('"').removeprefix("A.D.").strip()
+                # Horizons CSV VEC_TABLE=2 carries a calendar stamp and
+                # a Julian date before the six state-vector components. The
+                # two leading fields can appear in either order, so identify
+                # the calendar field rather than assuming a column position.
+                stamp_index = next(
+                    (i for i, field in enumerate(row[:2])
+                     if "2026-Dec-24 14:24:55" in field),
+                    None,
+                )
+                if stamp_index is None:
+                    continue
+                stamp = row[stamp_index].strip().strip('"').removeprefix("A.D.").strip()
                 if not stamp.startswith("2026-Dec-24 14:24:55"):
                     continue
-                try:
-                    values = tuple(float(field.strip()) for field in row[2:8])
-                except ValueError:
+                numeric = []
+                for i, field in enumerate(row):
+                    if i == stamp_index:
+                        continue
+                    try:
+                        numeric.append(float(field.strip()))
+                    except ValueError:
+                        continue
+                if len(numeric) < 6:
                     continue
+                values = tuple(numeric[-6:])
                 if all(math.isfinite(x) for x in values):
                     return target, values
             raise RuntimeError("Horizons returned no parseable Cartesian vector row: " + block[:600])
