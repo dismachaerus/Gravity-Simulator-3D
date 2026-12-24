@@ -276,7 +276,7 @@ def main() -> None:
     end_at = index_text.index(end_marker, begin_at)
     if end_at < begin_at:
         raise SystemExit(f"Invalid embedded ephemeris marker order in {index_path}")
-    index_text = index_text[:begin_at] + "\\n" + generated_js.rstrip() + "\\n" + index_text[end_at:]
+    index_text = index_text[:begin_at] + "\n" + generated_js.rstrip() + "\n" + index_text[end_at:]
     index_path.write_text(index_text, encoding="utf-8")
 
     print(f"Wrote {len(payload['bodies'])} bodies to {output} and embedded them in {index_path}")
