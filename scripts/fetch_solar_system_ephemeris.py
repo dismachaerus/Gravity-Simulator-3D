@@ -134,14 +134,24 @@ def fetch_vector(target: dict) -> tuple[dict, tuple[float, ...]]:
             block = result.split("$$SOE", 1)[1].split("$$EOE", 1)[0].strip()
             rows = list(csv.reader(line for line in block.splitlines() if line.strip()))
             for row in rows:
-                if len(row) < 8:
+                if not row:
                     continue
-                try:
-                    # CSV VECTORS table: date, JD, X, Y, Z, VX, VY, VZ, ...
-                    values = tuple(float(value.strip()) for value in row[2:8])
-                except ValueError:
+                stamp = row[0].strip().strip('"')
+                if not stamp.startswith("2026-Dec-24 14:24:55"):
                     continue
-                if len(values) == 6 and all(math.isfinite(x) for x in values):
+                numeric = []
+                for field in row[1:]:
+                    try:
+                        numeric.append(float(field.strip()))
+                    except ValueError:
+                        continue
+                # Depending on CSV labels, Horizons may include a JD column
+                # before the six state-vector values. The final six numeric
+                # columns in VEC_TABLE=2 are always X,Y,Z,VX,VY,VZ.
+                if len(numeric) < 6:
+                    continue
+                values = tuple(numeric[-6:])
+                if all(math.isfinite(x) for x in values):
                     return target, values
             raise RuntimeError("Horizons returned no parseable Cartesian vector row: " + block[:600])
         except Exception as exc:  # noqa: BLE001 - include API and transient network failures
