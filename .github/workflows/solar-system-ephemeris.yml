@@ -1,0 +1,48 @@
+name: Build Solar System ephemeris
+
+on:
+  push:
+    branches:
+      - feature/solar-system-preset
+    paths:
+      - "scripts/fetch_solar_system_ephemeris.py"
+      - ".github/workflows/solar-system-ephemeris.yml"
+      - "solar-system-ephemeris.js"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: solar-system-ephemeris-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch common-epoch JPL Horizons vectors
+        run: python scripts/fetch_solar_system_ephemeris.py solar-system-ephemeris.js
+
+      - name: Commit generated state vectors
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add solar-system-ephemeris.js
+          if git diff --cached --quiet; then
+            echo "Ephemeris data is already current."
+          else
+            git commit -m "Generate Solar System state vectors from JPL Horizons"
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi
