@@ -253,7 +253,7 @@ function orbit(c,n,m,r,a,h){var v=Math.sqrt(G*c.m/r);return mk(n,m,c.x+r*Math.co
 function solarSystemBodies(){
   var ep=window.SOLAR_SYSTEM_EPHEMERIS;
   if(!ep||ep.epochUTC!=="2026-12-24T14:24:55Z"||!Array.isArray(ep.bodies))throw new Error("Solar System ephemeris data is not available yet. The JPL Horizons build must finish first.");
-  var a=ep.bodies.map(function(q){var b=mk(q.name,q.massUnits,q.x,q.y,q.vx,q.vy,q.hue,q.z,q.vz,q.visualRadius);b.hue=q.hue;return b});
+  var moons=0,a=ep.bodies.map(function(q){var b=mk(q.name,q.massUnits,q.x,q.y,q.vx,q.vy,q.hue,q.z,q.vz,q.visualRadius);b.hue=q.hue;if(q.kind==="planet")b.planet=true;if(q.kind==="moon"){b.moon=true;b.hue=[0,120,300,60,165,270,330,90][moons++%8]}return b});
   a.forEach(function(b){var r=ep.rings&&ep.rings[b.name];if(r)b.ring=r});
   return a;
 }
@@ -356,7 +356,9 @@ var r0=[cy,sy,0],u0=[-sp*sy,sp*cy,cp],n=[cp*sy,-cp*cy,sp];
 return{right:[r0[0]*cr+u0[0]*sr,r0[1]*cr+u0[1]*sr,r0[2]*cr+u0[2]*sr],
 up:[-r0[0]*sr+u0[0]*cr,-r0[1]*sr+u0[1]*cr,-r0[2]*sr+u0[2]*cr],n:n};
 }
-function cameraDistance(){return Math.max(240,2.4*Math.max(W,H)/Math.max(view.s,0.000001))}
+var camExtent=0;
+function updateExtent(){camExtent=0;bodies.forEach(function(b){var d=Math.hypot(b.x-view.cx,b.y-view.cy,b.z-view.cz);if(d>camExtent)camExtent=d})}
+function cameraDistance(){return Math.max(240,3*camExtent,2.4*Math.max(W,H)/Math.max(view.s,0.000001))}
 function project3(x,y,z){
 var b=basis(),dx=x-view.cx,dy=y-view.cy,dz=(z||0)-view.cz,D=cameraDistance();
 var sx=dx*b.right[0]+dy*b.right[1]+dz*b.right[2];
@@ -376,25 +378,55 @@ var q=((planeZ==null?0:planeZ)-oz)/dz;if(q<0)return[view.cx,view.cy];return[ox+q
 }
 function fit(){if(!bodies.length||!W)return;var c=com(),d=bodies.map(function(b){return Math.hypot(b.x-c.x,b.y-c.y,b.z-c.z)}).sort(function(a,b){return a-b}),r=currentPreset===SOLAR_SYSTEM_PRESET?(d[d.length-1]||50):(d[Math.floor(d.length*0.92)]||d[d.length-1]||50);
 r=Math.max(r*1.25,30);view.cx=c.x;view.cy=c.y;view.cz=c.z;view.s=Math.min(W,H)/2/r;panReferenceScale=view.s}
-function panBy(dx,dy){var b=basis(),zoomRatio=view.s/Math.max(panReferenceScale,0.000001),factor=Math.min(16,Math.sqrt(Math.max(1,zoomRatio))),k=factor/view.s;/* Keep panning responsive at deep zoom: increase the camera pan gain smoothly with zoom relative to the last Fit All view. */backgroundPanX=(backgroundPanX+dx*factor*.12)%Math.max(W,1);backgroundPanY=(backgroundPanY+dy*factor*.12)%Math.max(H,1);/* Translate the camera target in full 3D. */var tx=(-dx*b.right[0]+dy*b.up[0])*k,ty=(-dx*b.right[1]+dy*b.up[1])*k,tz=(-dx*b.right[2]+dy*b.up[2])*k;view.cx+=tx;view.cy+=ty;view.cz+=tz;if($("follow").value!=="none"){followOffset.x+=tx;followOffset.y+=ty;followOffset.z+=tz}}
+function panBy(dx,dy){var b=basis(),zoomRatio=view.s/Math.max(panReferenceScale,0.000001),factor=Math.min(16,Math.sqrt(Math.max(1,zoomRatio))),k=1/view.s;/* The camera moves 1:1 with the cursor; only the starfield is amplified at deep zoom. */backgroundPanX=(backgroundPanX+dx*factor*.12)%Math.max(W,1);backgroundPanY=(backgroundPanY+dy*factor*.12)%Math.max(H,1);/* Translate the camera target in full 3D. */var tx=(-dx*b.right[0]+dy*b.up[0])*k,ty=(-dx*b.right[1]+dy*b.up[1])*k,tz=(-dx*b.right[2]+dy*b.up[2])*k;view.cx+=tx;view.cy+=ty;view.cz+=tz;if($("follow").value!=="none"){followOffset.x+=tx;followOffset.y+=ty;followOffset.z+=tz}}
+function onScreen(q){var p=project3(q.x,q.y,q.z);return p&&p.x>=0&&p.x<=W&&p.y>=0&&p.y<=H?p:null}
+function bodyNear(px,py,maxD){var best=null,bd=1e12;bodies.forEach(function(q){var p=project3(q.x,q.y,q.z);if(!p)return;var d=Math.hypot(p.x-px,p.y-py),on=p.x>=0&&p.x<=W&&p.y>=0&&p.y<=H,inside=d<=drawnRadius(q)*p.scale;if((inside||on&&d<=maxD)&&d<bd){bd=d;best=q}});return best}
+/* How far a body's drawn disc is from a screen point (0 = the disc covers it). */
+function discGap(q,px,py){var p=project3(q.x,q.y,q.z);if(!p)return null;var r=drawnRadius(q)*p.scale,d=Math.hypot(p.x-px,p.y-py);return{gap:Math.max(0,d-r),rel:d/Math.max(r,1),p:p,r:r}}
+/* True if any part of the body is visible, even when its centre is off screen. */
+function inView(q){var g=discGap(q,W/2,H/2);if(!g)return false;var p=g.p;return Math.hypot(p.x-clamp(p.x,0,W),p.y-clamp(p.y,0,H))<=g.r}
+/* The body the camera is looking at: a large disc filling the view beats a small
+   body that merely has its centre nearer to the middle of the screen. */
+function bodyInView(){var best=null,bg=Infinity,br=Infinity;bodies.forEach(function(q){var g=discGap(q,W/2,H/2);if(g&&(g.gap<bg||g.gap===bg&&g.rel<br)){bg=g.gap;br=g.rel;best=q}});return best}
+function focusOn(c){
+var p=project3(c.x,c.y,c.z);if(!p)return;
+var b=basis(),mx=(p.x-W/2)/view.s,my=(H/2-p.y)/view.s;
+var v=[c.x-mx*b.right[0]-my*b.up[0],c.y-mx*b.right[1]-my*b.up[1],c.z-mx*b.right[2]-my*b.up[2]];
+if($("follow").value!=="none"){followOffset.x+=v[0]-view.cx;followOffset.y+=v[1]-view.cy;followOffset.z+=v[2]-view.cz}
+view.cx=v[0];view.cy=v[1];view.cz=v[2];
+}
 function zoomAt(px,py,f){
+var mode=$("follow").value,hit=bodyNear(px,py,40),other=hit&&!(mode==="sel"&&hit===sel);if(other)focusOn(hit);
 var old=view.s;view.s=clamp(view.s*f,0.0005,500);
-if($("follow").value!=="none"){/* the followed target keeps its place on screen */
+if(mode!=="none"&&!other){/* the followed target keeps its place on screen */
 var g=old/view.s;followOffset.x*=g;followOffset.y*=g;followOffset.z*=g;return}
 /* Keep the point under the cursor fixed, at the depth of the view target. */
 var b=basis(),k=1/old-1/view.s,mx=(px-W/2)*k,my=(H/2-py)*k;
-view.cx+=mx*b.right[0]+my*b.up[0];view.cy+=mx*b.right[1]+my*b.up[1];view.cz+=mx*b.right[2]+my*b.up[2];
+var sx=mx*b.right[0]+my*b.up[0],sy=mx*b.right[1]+my*b.up[1],sz=mx*b.right[2]+my*b.up[2];
+view.cx+=sx;view.cy+=sy;view.cz+=sz;
+if(mode!=="none"){followOffset.x+=sx;followOffset.y+=sy;followOffset.z+=sz}
 }
 /* Turn the camera around the bodies (selected or followed body, else barycentre),
    not around whatever empty point panning left at the screen centre. */
 function setCamera(yaw,pitch,roll){
-var f=$("follow").value,c=sel&&f!=="com"?sel:com();
+/* Turn around something that is on screen: the selected body, else (in barycentre
+   mode) the barycentre, else the body nearest the screen centre. */
+var f=$("follow").value,m=com(),c=null;
+/* Keep one pivot for a whole drag, so another body cannot take over half way. */
+var held=drag&&drag.pivot;
+if(held==="com")c=m;
+else if(held&&bodies.indexOf(held)>=0)c=held;
+else if(sel&&f!=="com"&&inView(sel))c=sel;
+else if(f!=="sel"&&onScreen(m)&&(f==="com"||bodies.length>1&&view.s<=panReferenceScale*2))c=m;
+else c=bodyInView();
+if(drag&&c)drag.pivot=c===m?"com":c;
+if(c)focusOn(c);else c={x:view.cx,y:view.cy,z:view.cz};
 var o=basis(),d=[view.cx-c.x,view.cy-c.y,view.cz-c.z];
 var u=[o.right,o.up,o.n].map(function(a){return d[0]*a[0]+d[1]*a[1]+d[2]*a[2]});
 camera.yaw=yaw;camera.pitch=pitch;camera.roll=roll;
 var b=basis(),v=[0,1,2].map(function(i){return u[0]*b.right[i]+u[1]*b.up[i]+u[2]*b.n[i]});
+if(f!=="none"){followOffset.x+=c.x+v[0]-view.cx;followOffset.y+=c.y+v[1]-view.cy;followOffset.z+=c.z+v[2]-view.cz}
 view.cx=c.x+v[0];view.cy=c.y+v[1];view.cz=c.z+v[2];
-if(f!=="none")followOffset={x:v[0],y:v[1],z:v[2]};
 syncCameraUI();
 }
 function syncCameraUI(){
@@ -571,6 +603,7 @@ function drawRing(b){
 }
 
 function draw(){
+updateExtent();
 ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(spaceCanvas,0,0,W,H);drawNebulae();drawStarfield();
 if($("trails").checked){
 com0=com();
@@ -585,10 +618,11 @@ if(last!==n-1){var e=trailPoint(b,n-1),q=e&&project3(e[0],e[1],e[2]);if(q){if(!s
 /* Painter's order: draw farther visible body centres first, nearer ones last.
    Sort a separate render list so the simulation's body order is never changed. */
 var drawOrder=bodies.map(function(b){return{body:b,projection:w2s(b.x,b.y,b.z)}})
-  .sort(function(a,b){return b.projection[3]-a.projection[3]});
-drawOrder.forEach(function(item){var b=item.body,p=item.projection;if(p[3]<=0||!Number.isFinite(p[0])||p[0]<-70||p[1]<-70||p[0]>W+70||p[1]>H+70)return;var r=b.visualRadius==null?Math.max(drawnRadius(b)*p[2],1.8):drawnRadius(b)*p[2];if(!(r>0))return;
+  .sort(function(a,b){return (a.body.moon?1:0)-(b.body.moon?1:0)||b.projection[3]-a.projection[3]});
+drawOrder.forEach(function(item){var b=item.body,p=item.projection;if(p[3]<=0||!Number.isFinite(p[0])||p[0]<-70||p[1]<-70||p[0]>W+70||p[1]>H+70)return;var r=b.visualRadius==null?Math.max(drawnRadius(b)*p[2],1.8):drawnRadius(b)*p[2];if(b.moon||b.planet)r=Math.max(r,3);if(!(r>0))return;
 if(b.ring)drawRing(b);
 ctx.fillStyle=col(b);ctx.beginPath();ctx.arc(p[0],p[1],r,0,6.2832);ctx.fill();
+if(b.moon||b.planet){ctx.strokeStyle="#fff";ctx.lineWidth=1;ctx.stroke()}
 if(b===sel){ctx.strokeStyle=C.acc;ctx.lineWidth=2;ctx.beginPath();ctx.arc(p[0],p[1],r+5,0,6.2832);ctx.stroke()}
 if($("vecs").checked){var k=12,q=w2s(b.x+b.vx*k,b.y+b.vy*k,b.z+b.vz*k);if(q[3]>0&&Number.isFinite(q[0])&&Number.isFinite(q[1])){
 /* Draw a directional arrow; its length remains proportional to velocity. */
