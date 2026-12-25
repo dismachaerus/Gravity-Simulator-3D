@@ -19,8 +19,6 @@
           "Heavy": null
         }
       },
-      /* Satellite gravitational parameters in km^3/s^2. */
-      moonGM: {Moon:4902.800,Phobos:0.0007087,Deimos:0.0000962,Amalthea:0.16456,Io:5959.91547,Europa:3202.71210,Ganymede:9887.83275,Callisto:7179.28340,Mimas:2.50349,Enceladus:7.21037,Tethys:41.21353,Dione:73.11607,Rhea:153.94175,Titan:8978.13710,Hyperion:0.37049,Iapetus:120.51511,Phoebe:0.55479,Janus:0.1266171470048143,Epimetheus:0.03513573795476823,Miranda:4.3,Ariel:83.5,Umbriel:85.1,Titania:226.9,Oberon:205.3,Triton:1428.49546,Thebe:0.03015,Himalia:0.15155,Nereid:0,Larissa:0.25484,Proteus:2.58342}
     },
     createBodies: function (api) {
       var ep = root.SOLAR_SYSTEM_EPHEMERIS;
@@ -47,15 +45,14 @@
       };
 
       var bodies = sourceBodies.map(function (source) {
-        var gm = definition.settings.moonGM[source.name];
-        var mass = source.kind === "moon" && gm
-          ? gm * 8000000 / 1.32712440041279419e11
-          : source.massUnits;
+        var mass = source.massUnits;
         var body = api.mk(
           source.name, mass, source.x, source.y, source.vx, source.vy,
           source.hue, source.z, source.vz, source.visualRadius * scale
         );
         body.hue = source.hue;
+        body.massEstimated = source.massEstimated === true;
+        body.massEstimateNote = source.massEstimateNote || "";
         body.solidRadius = source.visualRadius / (ep.visualRadiusFactor || 20);
         body.fixedHue = true;
         var solarColor = solarBodyColors[source.name];
