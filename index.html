@@ -497,7 +497,7 @@ var com0={x:0,y:0,z:0};
 
 /* ---------- drawing ---------- */
 function colors(){var s=getComputedStyle(document.documentElement);C={sky:s.getPropertyValue("--sky").trim(),ink:s.getPropertyValue("--ink").trim(),mute:s.getPropertyValue("--mute").trim(),acc:s.getPropertyValue("--accent").trim(),star:s.getPropertyValue("--star").trim(),lit:s.getPropertyValue("--lit").trim(),bodyHueShift:parseFloat(s.getPropertyValue("--body-hue-shift"))||0,bodySaturation:s.getPropertyValue("--body-saturation").trim()||"90%",bodyLightness:s.getPropertyValue("--body-lightness").trim()||"66%",line:s.getPropertyValue("--line").trim()}}
-function col(b,a){return "hsla("+((b.hue+C.bodyHueShift)%360)+","+C.bodySaturation+","+C.bodyLightness+","+(a==null?1:a)+")"}
+function col(b,a){var hue=b.hue+(b.fixedHue?0:C.bodyHueShift);return "hsla("+((hue%360+360)%360)+","+(b.colorSaturation||C.bodySaturation)+","+(b.colorLightness||C.bodyLightness)+","+(a==null?1:a)+")"}
 function paintSpaceBackground(){
 if(!W||!H)return;
 backgroundStars=[];
