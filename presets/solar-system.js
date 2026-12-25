@@ -46,11 +46,23 @@
         );
         body.hue = source.hue;
         body.solidRadius = source.visualRadius / (ep.visualRadiusFactor || 20);
-        if (source.kind === "planet") body.planet = true;
+        if (source.kind === "planet") {
+          body.planet = true;
+          body.hue = {
+            Mercury: 25,
+            Venus: 55,
+            Earth: 195,
+            Mars: 0,
+            Jupiter: 275,
+            Saturn: 120,
+            Uranus: 165,
+            Neptune: 235
+          }[source.name];
+        }
         if (source.kind === "star") body.star = true;
         if (source.kind === "moon") {
           body.moon = true;
-          body.hue = [0,120,300,60,165,270,330,90][moonIndex++ % 8];
+          body.hue = (moonIndex++ * 137.50776405003785 + 12) % 360;
         }
         return body;
       });
