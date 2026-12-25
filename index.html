@@ -718,9 +718,9 @@ if(last!==n-1){var e=trailPoint(b,n-1),q=e&&project3(e[0],e[1],e[2]);if(q){if(!s
    Sort a separate render list so the simulation's body order is never changed. */
 var drawOrder=bodies.map(function(b){return{body:b,projection:w2s(b.x,b.y,b.z)}})
   .sort(function(a,b){return b.projection[3]-a.projection[3]});
-var mobLayout=mobileMQ.matches,mobLabels=[],mobDiscs=[];
+var mobLayout=mobileMQ.matches,mobLabels=[],mobDiscs=[],physicalNameLabels=[];
 drawOrder.forEach(function(item){var b=item.body,p=item.projection;if(p[3]<=0||!Number.isFinite(p[0])||p[0]<-70||p[1]<-70||p[0]>W+70||p[1]>H+70)return;var r=screenRadius(b,p[2]);if(!(r>0))return;if(mobLayout)mobDiscs.push({x:p[0],y:p[1],r:r,b:b});
-if(isPrimaryPhysicalLabelBody(b)){if(mobLayout){mobLabels.push({b:b,text:b.name||"Body",px:p[0],py:p[1],r:Math.max(drawnRadius(b)*p[2],1.8),name:true})}else{ctx.fillStyle=C.ink;ctx.font="12px system-ui,sans-serif";ctx.fillText(b.name||"Body",p[0]+Math.max(drawnRadius(b)*p[2],1.8)+9,p[1]-8)}}
+if(isPrimaryPhysicalLabelBody(b)){if(mobLayout){mobLabels.push({b:b,text:b.name||"Body",px:p[0],py:p[1],r:Math.max(drawnRadius(b)*p[2],1.8),name:true})}else{physicalNameLabels.push({b:b,p:p,r:r})}}
 if(b.ring)drawRing(b,false);
 ctx.fillStyle=col(b);ctx.beginPath();ctx.arc(p[0],p[1],r,0,6.2832);ctx.fill();
 if(b.planet||b.star){ctx.strokeStyle="#fff";ctx.lineWidth=1;ctx.stroke()}
@@ -734,6 +734,7 @@ if(alen>5){ctx.beginPath();ctx.moveTo(q[0],q[1]);ctx.lineTo(q[0]-6*Math.cos(ang-
 /* Speed is the magnitude of the physical velocity, not the projected arrow length. */
 var label=isPhysicalPreset()?formatPhysicalSpeed(b)+" km/s":Math.hypot(b.vx,b.vy,b.vz).toPrecision(6),lx=q[0]+7,ly=q[1]-7;if(mobLayout){mobLabels.push({b:b,text:label,tx:q[0],ty:q[1],px:p[0],py:p[1],r:r})}else{ctx.font="11px system-ui,sans-serif";ctx.textAlign="left";ctx.textBaseline="middle";var tw=ctx.measureText(label).width;ctx.fillStyle="rgba(3,7,18,.82)";ctx.fillRect(lx-3,ly-8,tw+6,16);ctx.fillStyle="#ffffff";ctx.fillText(label,lx,ly);ctx.textBaseline="alphabetic"}}}
 });
+physicalNameLabels.forEach(function(l){ctx.fillStyle=C.ink;ctx.font="12px system-ui,sans-serif";ctx.fillText(l.b.name||"Body",l.p[0]+Math.max(drawnRadius(l.b)*l.p[2],1.8)+9,l.p[1]-8)});
 if(sel&&!isPrimaryPhysicalLabelBody(sel)){var p=w2s(sel.x,sel.y,sel.z);if(p[3]>0){if(mobLayout){mobLabels.push({b:sel,text:sel.name||"Body",px:p[0],py:p[1],r:Math.max(drawnRadius(sel)*p[2],1.8),name:true})}else{ctx.fillStyle=C.ink;ctx.font="12px system-ui,sans-serif";ctx.fillText(sel.name||"Body",p[0]+Math.max(drawnRadius(sel)*p[2],1.8)+9,p[1]-8)}}}
 if(mobLayout)drawMobileLabels(mobLabels,mobDiscs);
 if(drag&&drag.mode==="place"){var q=drag.cur;ctx.strokeStyle=C.acc;ctx.lineWidth=2;ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(drag.sx,drag.sy);ctx.lineTo(q[0],q[1]);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=C.acc;ctx.beginPath();ctx.arc(drag.sx,drag.sy,4,0,6.2832);ctx.fill()}
