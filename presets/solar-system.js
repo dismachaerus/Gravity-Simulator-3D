@@ -34,15 +34,16 @@
         : ep.bodies;
       var scale = 2 / ep.visualRadiusFactor;
       var moonIndex = 0;
-      var planetHues = {
-        Mercury: 25,
-        Venus: 55,
-        Earth: 195,
-        Mars: 0,
-        Jupiter: 275,
-        Saturn: 120,
-        Uranus: 165,
-        Neptune: 235
+      var solarBodyColors = {
+        Sun:      { hue: 45,  saturation: "100%", lightness: "60%" },
+        Mercury:  { hue: 210, saturation: "8%",   lightness: "72%" },
+        Venus:    { hue: 38,  saturation: "72%",  lightness: "80%" },
+        Earth:    { hue: 215, saturation: "95%",  lightness: "58%" },
+        Mars:     { hue: 5,   saturation: "95%",  lightness: "60%" },
+        Jupiter:  { hue: 28,  saturation: "90%",  lightness: "58%" },
+        Saturn:   { hue: 48,  saturation: "55%",  lightness: "75%" },
+        Uranus:   { hue: 185, saturation: "88%",  lightness: "60%" },
+        Neptune:  { hue: 245, saturation: "88%",  lightness: "60%" }
       };
 
       var bodies = sourceBodies.map(function (source) {
@@ -56,14 +57,20 @@
         );
         body.hue = source.hue;
         body.solidRadius = source.visualRadius / (ep.visualRadiusFactor || 20);
-        if (source.kind === "planet") {
-          body.planet = true;
-          body.hue = planetHues[source.name];
+        body.fixedHue = true;
+        var solarColor = solarBodyColors[source.name];
+        if (solarColor) {
+          body.hue = solarColor.hue;
+          body.colorSaturation = solarColor.saturation;
+          body.colorLightness = solarColor.lightness;
         }
+        if (source.kind === "planet") body.planet = true;
         if (source.kind === "star") body.star = true;
         if (source.kind === "moon") {
           body.moon = true;
           body.hue = (moonIndex++ * 137.50776405003785 + 12) % 360;
+          body.colorSaturation = "82%";
+          body.colorLightness = "66%";
         }
         return body;
       });
