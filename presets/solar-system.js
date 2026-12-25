@@ -34,15 +34,15 @@
         : ep.bodies;
       var scale = 2 / ep.visualRadiusFactor;
       var moonIndex = 0;
-      var planetTrailColors = {
-        Mercury: "#ff9f1c",
-        Venus: "#ffe066",
-        Earth: "#00d4ff",
-        Mars: "#ff4d6d",
-        Jupiter: "#c77dff",
-        Saturn: "#52e0a4",
-        Uranus: "#48bfe3",
-        Neptune: "#4361ee"
+      var planetHues = {
+        Mercury: 25,
+        Venus: 55,
+        Earth: 195,
+        Mars: 0,
+        Jupiter: 275,
+        Saturn: 120,
+        Uranus: 165,
+        Neptune: 235
       };
 
       var bodies = sourceBodies.map(function (source) {
@@ -58,13 +58,12 @@
         body.solidRadius = source.visualRadius / (ep.visualRadiusFactor || 20);
         if (source.kind === "planet") {
           body.planet = true;
-          body.trailColor = planetTrailColors[source.name];
+          body.hue = planetHues[source.name];
         }
         if (source.kind === "star") body.star = true;
         if (source.kind === "moon") {
           body.moon = true;
-          var moonTrailHue = (moonIndex++ * 137.50776405003785 + 12) % 360;
-          body.trailColor = "hsl(" + moonTrailHue.toFixed(2) + ",95%,68%)";
+          body.hue = (moonIndex++ * 137.50776405003785 + 12) % 360;
         }
         return body;
       });
