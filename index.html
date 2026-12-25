@@ -443,15 +443,10 @@ if($("follow").value!=="none"){followOffset.x+=v[0]-view.cx;followOffset.y+=v[1]
 view.cx=v[0];view.cy=v[1];view.cz=v[2];
 }
 function zoomAt(px,py,f){
-var mode=$("follow").value,hit=bodyNear(px,py,40),other=mode!=="com"&&hit&&!(mode==="sel"&&hit===fsel());
-if(mode==="com"){
-/* In COM mode, zoom around the system barycentre; never lock onto an individual body. */
-var comOld=view.s;view.s=clamp(view.s*f,0.0005,500);
-var comZoomRatio=comOld/view.s;
-followOffset.x*=comZoomRatio;followOffset.y*=comZoomRatio;followOffset.z*=comZoomRatio;
-return;
-}
-if(other)focusOn(hit);
+var mode=$("follow").value,hit=bodyNear(px,py,40),other=hit&&!(mode==="sel"&&hit===fsel());
+if(hit&&other)focusOn(hit);
+/* Barycentre mode zooms about the cursor, like free mode. */
+if(mode==="com")other=true;
 /* Never zoom around a followed target that is off screen: use the cursor instead. */
 else if(mode!=="none"){var target=fsel();if(target&&!onScreen(target))other=true}
 var old=view.s;view.s=clamp(view.s*f,0.0005,500);
@@ -471,7 +466,7 @@ var f=$("follow").value,m=com(),c=null;
 var kept=drag&&drag.pivot;
 if(kept==="com")c=m;
 else if(kept&&bodies.indexOf(kept)>=0)c=kept;
-else if(f==="com")c=m;
+else if(f==="com"&&onScreen(m)&&view.s<=panReferenceScale*2)c=m;
 else if(sel&&inView(sel))c=sel;
 else if(f==="sel"&&fsel()&&inView(fsel()))c=fsel();
 else if(f!=="sel"&&onScreen(m)&&(f==="com"||bodies.length>1&&view.s<=panReferenceScale*2))c=m;
@@ -1185,7 +1180,7 @@ $("play").onclick=function(){running=!running;$("play").textContent=running?"Pau
 $("step").onclick=function(){running=false;$("play").textContent="Play";step();collide();info()};
 $("reset").onclick=function(){load(pre.value)};
 $("zin").onclick=function(){zoomAt(W/2,H/2,1.4)};$("zout").onclick=function(){zoomAt(W/2,H/2,1/1.4)};$("fit").onclick=function(){$("follow").value="none";fit()};
-$("follow").onchange=function(){followed=null;if(this.value!=="none")followOffset={x:0,y:0,z:0}};
+$("follow").onchange=function(){followed=null;if(this.value==="com"){/* keep the current view, then travel with the barycentre */var c=com();followOffset={x:view.cx-c.x,y:view.cy-c.y,z:view.cz-c.z}}else if(this.value==="sel")followOffset={x:0,y:0,z:0}};
 $("camYaw").oninput=function(){setCamera(+this.value,camera.pitch,camera.roll)};$("camPitch").oninput=function(){setCamera(camera.yaw,+this.value,camera.roll)};$("camRoll").oninput=function(){setCamera(camera.yaw,camera.pitch,+this.value)};
 $("topView").onclick=function(){resetCamera(true)};$("resetCamera").onclick=function(){resetCamera(false)};$("clearTrails").onclick=function(){clearTrailHistory()};
 $("place").onchange=function(){cv.className=this.checked?"place":""};
