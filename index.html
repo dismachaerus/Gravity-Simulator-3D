@@ -394,7 +394,7 @@ function inView(q){var g=discGap(q,W/2,H/2);if(!g)return false;var p=g.p;return 
 /* The body the camera is looking at: a large disc filling the view beats a small
    body that merely has its centre nearer to the middle of the screen. */
 function bodyInView(){var best=null,bg=Infinity,br=Infinity;bodies.forEach(function(q){var g=discGap(q,W/2,H/2);if(g&&!isHidden(q)&&(g.gap<bg||g.gap===bg&&g.rel<br)){bg=g.gap;br=g.rel;best=q}});return best}
-function screenRadius(b,scale){var r=drawnRadius(b)*scale;if(b.visualRadius==null)r=Math.max(r,1.8);return b.moon||b.planet?Math.max(r,3):r}
+function screenRadius(b,scale){var r=drawnRadius(b)*scale;if(b.visualRadius==null)r=Math.max(r,1.8);return b.moon||b.planet||b.star?Math.max(r,3):r}
 /* A body is hidden when a nearer disc covers its centre. */
 function isHidden(q){var p=project3(q.x,q.y,q.z);if(!p)return true;return bodies.some(function(o){if(o===q)return false;var w=project3(o.x,o.y,o.z);return !!w&&w.depth<p.depth&&Math.hypot(w.x-p.x,w.y-p.y)<=screenRadius(o,w.scale)})}
 /* In centre-of-mass mode, a body you zoom in on is held: the camera moves with it. */
