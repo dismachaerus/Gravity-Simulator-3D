@@ -687,7 +687,7 @@ ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(spaceCanvas,0,0,W,H);drawNebulae
 if($("trails").checked){
 com0=com();
 ctx.lineWidth=1.35;ctx.lineJoin="round";
-bodies.forEach(function(b){var n=b.tr.length;if(n<2)return;ctx.strokeStyle=b.trailColor||col(b,.58);ctx.beginPath();
+bodies.forEach(function(b){var n=b.tr.length;if(n<2)return;ctx.strokeStyle=col(b,.58);ctx.beginPath();
 /* Keep the complete history in memory, but sample long paths for responsive rendering. */
 var stride=Math.pow(2,Math.max(0,Math.ceil(Math.log2((n-1)/3500)))),started=false,last=-1;
 for(var i=0;i<n;i+=stride){var w=trailPoint(b,i),p=w&&project3(w[0],w[1],w[2]);if(!p){started=false;continue}if(!started){ctx.moveTo(p.x,p.y);started=true}else ctx.lineTo(p.x,p.y);last=i}
