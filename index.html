@@ -417,7 +417,7 @@ var dx=-b.n[0]+kx*b.right[0]+ky*b.up[0],dy=-b.n[1]+kx*b.right[1]+ky*b.up[1],dz=-
 if(Math.abs(dz)<1e-9)return[view.cx,view.cy];
 var q=((planeZ==null?0:planeZ)-oz)/dz;if(q<0)return[view.cx,view.cy];return[ox+q*dx,oy+q*dy];
 }
-function fit(){hold(null);if(!bodies.length||!W)return;var c=com(),d=bodies.map(function(b){return Math.hypot(b.x-c.x,b.y-c.y,b.z-c.z)}).sort(function(a,b){return a-b}),r=currentPreset===SOLAR_SYSTEM_PRESET?(d[d.length-1]||50):(d[Math.floor(d.length*0.92)]||d[d.length-1]||50);
+function fit(){if(!bodies.length||!W)return;var c=com(),d=bodies.map(function(b){return Math.hypot(b.x-c.x,b.y-c.y,b.z-c.z)}).sort(function(a,b){return a-b}),r=currentPreset===SOLAR_SYSTEM_PRESET?(d[d.length-1]||50):(d[Math.floor(d.length*0.92)]||d[d.length-1]||50);
 r=Math.max(r*1.25,30);view.cx=c.x;view.cy=c.y;view.cz=c.z;view.s=Math.min(W,H)/2/r;panReferenceScale=view.s}
 function panBy(dx,dy){var b=basis(),zoomRatio=view.s/Math.max(panReferenceScale,0.000001),factor=Math.min(16,Math.sqrt(Math.max(1,zoomRatio))),k=1/view.s;/* The camera moves 1:1 with the cursor; only the starfield is amplified at deep zoom. */backgroundPanX=(backgroundPanX+dx*factor*.12)%Math.max(W,1);backgroundPanY=(backgroundPanY+dy*factor*.12)%Math.max(H,1);/* Translate the camera target in full 3D. */var tx=(-dx*b.right[0]+dy*b.up[0])*k,ty=(-dx*b.right[1]+dy*b.up[1])*k,tz=(-dx*b.right[2]+dy*b.up[2])*k;view.cx+=tx;view.cy+=ty;view.cz+=tz;if($("follow").value!=="none"){followOffset.x+=tx;followOffset.y+=ty;followOffset.z+=tz}}
 function onScreen(q){var p=project3(q.x,q.y,q.z);return p&&p.x>=0&&p.x<=W&&p.y>=0&&p.y<=H?p:null}
@@ -432,19 +432,9 @@ function bodyInView(){var best=null,bg=Infinity,br=Infinity;bodies.forEach(funct
 function screenRadius(b,scale){var r=drawnRadius(b)*scale;if(b.visualRadius==null)r=Math.max(r,1.8);return b.moon||b.planet||b.star?Math.max(r,3):r}
 /* A body is hidden when a nearer disc covers its centre. */
 function isHidden(q){var p=project3(q.x,q.y,q.z);if(!p)return true;return bodies.some(function(o){if(o===q)return false;var w=project3(o.x,o.y,o.z);return !!w&&w.depth<p.depth&&Math.hypot(w.x-p.x,w.y-p.y)<=screenRadius(o,w.scale)})}
-/* In centre-of-mass mode, a body you zoom in on is held: the camera moves with it. */
-var held=null,heldRel=null;
 /* Follow-selected mode keeps following the last selected body after you click away to deselect it. */
 var followed=null;
 function fsel(){if(sel){if(sel!==followed){/* a different body: centre on it, dropping the offset left over from the previous one */followOffset={x:0,y:0,z:0};followed=sel}return sel}return followed&&bodies.indexOf(followed)>=0?followed:null}
-function relToCom(b){var m=com();return[b.x-m.x,b.y-m.y,b.z-m.z]}
-function hold(b){held=b;heldRel=b?relToCom(b):null}
-function carryHeld(){
-if(!held)return;
-if($("follow").value!=="com"||bodies.indexOf(held)<0){hold(null);return}
-var r=relToCom(held),dx=r[0]-heldRel[0],dy=r[1]-heldRel[1],dz=r[2]-heldRel[2];heldRel=r;
-followOffset.x+=dx;followOffset.y+=dy;followOffset.z+=dz;
-}
 function focusOn(c){
 var p=project3(c.x,c.y,c.z);if(!p)return;
 var b=basis(),mx=(p.x-W/2)/view.s,my=(H/2-p.y)/view.s;
@@ -453,16 +443,17 @@ if($("follow").value!=="none"){followOffset.x+=v[0]-view.cx;followOffset.y+=v[1]
 view.cx=v[0];view.cy=v[1];view.cz=v[2];
 }
 function zoomAt(px,py,f){
-var mode=$("follow").value,hit=bodyNear(px,py,40),other=hit&&!(mode==="sel"&&hit===fsel());
+var mode=$("follow").value,hit=bodyNear(px,py,40),other=mode!=="com"&&hit&&!(mode==="sel"&&hit===fsel());
 if(mode==="com"){
-if(f>1&&hit&&!(held&&held===sel))hold(hit);
-else if(f<1&&view.s*f<=panReferenceScale*2)hold(null);
-if(held&&(!hit||held===sel)&&inView(held)){/* zoom around the held body */
-var hp=project3(held.x,held.y,held.z);px=hp.x;py=hp.y;hit=held;other=true}
+/* In COM mode, zoom around the system barycentre; never lock onto an individual body. */
+var comOld=view.s;view.s=clamp(view.s*f,0.0005,500);
+var comZoomRatio=comOld/view.s;
+followOffset.x*=comZoomRatio;followOffset.y*=comZoomRatio;followOffset.z*=comZoomRatio;
+return;
 }
 if(other)focusOn(hit);
 /* Never zoom around a followed target that is off screen: use the cursor instead. */
-else if(mode!=="none"){var target=mode==="com"?com():fsel();if(target&&!onScreen(target))other=true}
+else if(mode!=="none"){var target=fsel();if(target&&!onScreen(target))other=true}
 var old=view.s;view.s=clamp(view.s*f,0.0005,500);
 if(mode!=="none"&&!other){/* the followed target keeps its place on screen */
 var g=old/view.s;followOffset.x*=g;followOffset.y*=g;followOffset.z*=g;return}
@@ -472,11 +463,9 @@ var sx=mx*b.right[0]+my*b.up[0],sy=mx*b.right[1]+my*b.up[1],sz=mx*b.right[2]+my*
 view.cx+=sx;view.cy+=sy;view.cz+=sz;
 if(mode!=="none"){followOffset.x+=sx;followOffset.y+=sy;followOffset.z+=sz}
 }
-/* Turn the camera around the bodies (selected or followed body, else barycentre),
-   not around whatever empty point panning left at the screen centre. */
+/* Turn the camera around the active reference: barycentre in COM mode, selected/followed body in other modes. */
 function setCamera(yaw,pitch,roll){
-/* Turn around something that is on screen: the selected body, else (in barycentre
-   mode) the barycentre, else the body nearest the screen centre. */
+/* COM mode always rotates around the system barycentre; other modes use their own target. */
 var f=$("follow").value,m=com(),c=null;
 /* Keep one pivot for a whole drag, so another body cannot take over half way. */
 var kept=drag&&drag.pivot;
@@ -484,7 +473,6 @@ if(kept==="com")c=m;
 else if(kept&&bodies.indexOf(kept)>=0)c=kept;
 else if(sel&&f!=="com"&&inView(sel))c=sel;
 else if(f==="sel"&&fsel()&&inView(fsel()))c=fsel();
-else if(f==="com"&&held&&inView(held))c=held;
 else if(f!=="sel"&&onScreen(m)&&(f==="com"||bodies.length>1&&view.s<=panReferenceScale*2))c=m;
 else c=bodyInView();
 if(drag&&c)drag.pivot=c===m?"com":c;
@@ -501,7 +489,7 @@ function syncCameraUI(){
 $("camYaw").value=Math.round(camera.yaw);$("camPitch").value=Math.round(camera.pitch);$("camRoll").value=Math.round(camera.roll);
 $("yawVal").textContent=Math.round(camera.yaw)+"°";$("pitchVal").textContent=Math.round(camera.pitch)+"°";$("rollVal").textContent=Math.round(camera.roll)+"°";
 }
-function resetCamera(top){hold(null);if(top)setCamera(0,90,0);else setCamera(-25,60,0);
+function resetCamera(top){if(top)setCamera(0,90,0);else setCamera(-25,60,0);
 var f=$("follow").value,c=(f==="sel"&&fsel())?fsel():com();view.cx=c.x;view.cy=c.y;view.cz=c.z;followOffset={x:0,y:0,z:0}}
 function recordTrailSamples(){var c=com();bodies.forEach(function(b){if(!b.tr)b.tr=[];b.tr.push([b.x,b.y,b.z,c.x,c.y,c.z])})}
 function clearTrailHistory(){var c=com();bodies.forEach(function(b){b.tr=[[b.x,b.y,b.z,c.x,c.y,c.z]]})}
@@ -1128,7 +1116,6 @@ function syncSpeedUI(){$("speedVal").textContent=(+$("speed").value).toFixed(1)+
 /* ---------- loop ---------- */
 var frame=0;
 function loop(){if(running){var n=+$("speed").value;/* Check collisions after every fixed integration step. */for(var i=0;i<n;i++){step();collide()}frame++}
-carryHeld();
 var f=$("follow").value;if(f==="com"){var c=com();view.cx=c.x+followOffset.x;view.cy=c.y+followOffset.y;view.cz=c.z+followOffset.z}else if(f==="sel"&&fsel()){var fb=fsel();view.cx=fb.x+followOffset.x;view.cy=fb.y+followOffset.y;view.cz=fb.z+followOffset.z}
 draw();if(frame%3===0||!running)info();requestAnimationFrame(loop)}
 
@@ -1156,13 +1143,11 @@ else{var dx=p[0]-drag.last[0],dy=p[1]-drag.last[1];drag.moved+=Math.abs(dx)+Math
 if(drag.mode==="rotate"){
 if(e.ctrlKey||drag.roll)setCamera(camera.yaw,camera.pitch,clamp(camera.roll+dx*.45,-180,180));
 else setCamera(clamp(camera.yaw+dx*.45,-180,180),clamp(camera.pitch-dy*.45,-90,90),camera.roll);
-}else if(drag.moved>4){panBy(dx,dy);if(held&&!inView(held))hold(null)}drag.last=p}
+}else if(drag.moved>4){panBy(dx,dy)}drag.last=p}
 });
 function up(e){var p=pos(e);ptrs.delete(e.pointerId);showHand(p,false,750);if(ptrs.size<2)pinch=0;if(!drag)return;
 if(drag.mode==="place"){var planeZ=+$("z").value||0,w=s2w(drag.sx,drag.sy,planeZ),v=s2w(p[0],p[1],planeZ);addBody(w[0],w[1],planeZ,(v[0]-w[0])*0.1,(v[1]-w[1])*0.1,+$("vz").value||0)}
-else if(drag.mode==="rotate"&&drag.moved<=4){sel=pick(p[0],p[1]);
-/* In centre-of-mass mode, clicking a body also holds it. */
-if($("follow").value==="com"){if(sel)hold(sel);else if(held&&view.s<=panReferenceScale*2)hold(null)}fillForm();info()}
+else if(drag.mode==="rotate"&&drag.moved<=4){sel=pick(p[0],p[1]);fillForm();info()}
 drag=null;cv.classList.remove("grabbing")}
 cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",function(e){ptrs.delete(e.pointerId);drag=null;cv.classList.remove("grabbing");hideHand()});cv.addEventListener("pointerleave",function(){if(!drag&&ptrs.size===0)hideHand()});
 cv.addEventListener("wheel",function(e){e.preventDefault();var p=pos(e);zoomAt(p[0],p[1],Math.exp(-e.deltaY*0.0015))},{passive:false});
@@ -1199,7 +1184,7 @@ $("play").onclick=function(){running=!running;$("play").textContent=running?"Pau
 $("step").onclick=function(){running=false;$("play").textContent="Play";step();collide();info()};
 $("reset").onclick=function(){load(pre.value)};
 $("zin").onclick=function(){zoomAt(W/2,H/2,1.4)};$("zout").onclick=function(){zoomAt(W/2,H/2,1/1.4)};$("fit").onclick=function(){$("follow").value="none";fit()};
-$("follow").onchange=function(){hold(null);followed=null;if(this.value!=="none")followOffset={x:0,y:0,z:0}};
+$("follow").onchange=function(){followed=null;if(this.value!=="none")followOffset={x:0,y:0,z:0}};
 $("camYaw").oninput=function(){setCamera(+this.value,camera.pitch,camera.roll)};$("camPitch").oninput=function(){setCamera(camera.yaw,+this.value,camera.roll)};$("camRoll").oninput=function(){setCamera(camera.yaw,camera.pitch,+this.value)};
 $("topView").onclick=function(){resetCamera(true)};$("resetCamera").onclick=function(){resetCamera(false)};$("clearTrails").onclick=function(){clearTrailHistory()};
 $("place").onchange=function(){cv.className=this.checked?"place":""};
