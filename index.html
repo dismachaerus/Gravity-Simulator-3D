@@ -733,8 +733,8 @@ if(alen>5){ctx.beginPath();ctx.moveTo(q[0],q[1]);ctx.lineTo(q[0]-6*Math.cos(ang-
 /* Speed is the magnitude of the physical velocity, not the projected arrow length. */
 var label=isPhysicalPreset()?formatPhysicalSpeed(b)+" km/s":Math.hypot(b.vx,b.vy,b.vz).toPrecision(6),lx=q[0]+7,ly=q[1]-7;if(mobLayout){mobLabels.push({b:b,text:label,tx:q[0],ty:q[1],px:p[0],py:p[1],r:r})}else{ctx.font="11px system-ui,sans-serif";ctx.textAlign="left";ctx.textBaseline="middle";var tw=ctx.measureText(label).width;ctx.fillStyle="rgba(3,7,18,.82)";ctx.fillRect(lx-3,ly-8,tw+6,16);ctx.fillStyle="#ffffff";ctx.fillText(label,lx,ly);ctx.textBaseline="alphabetic"}}}
 });
-if(sel){var p=w2s(sel.x,sel.y,sel.z);if(p[3]>0){if(mobLayout){mobLabels.push({b:sel,text:sel.name||"Body",px:p[0],py:p[1],r:Math.max(drawnRadius(sel)*p[2],1.8),name:true})}else{ctx.fillStyle=C.ink;ctx.font="12px system-ui,sans-serif";ctx.fillText(sel.name||"Body",p[0]+Math.max(drawnRadius(sel)*p[2],1.8)+9,p[1]-8)}}}
-if(mobLayout)drawMobileLabels(mobLabels,mobDiscs);
+if(sel&&!isPrimaryPhysicalLabelBody(sel)){var p=w2s(sel.x,sel.y,sel.z);if(p[3]>0){if(mobLayout){mobLabels.push({b:sel,text:sel.name||"Body",px:p[0],py:p[1],r:Math.max(drawnRadius(sel)*p[2],1.8),name:true})}else{ctx.fillStyle=C.ink;ctx.font="12px system-ui,sans-serif";ctx.fillText(sel.name||"Body",p[0]+Math.max(drawnRadius(sel)*p[2],1.8)+9,p[1]-8)}}}
+if(mobLayout)drawMobileLabels(mobLabels,mobDiscs);drawPhysicalBodyLabels();
 if(drag&&drag.mode==="place"){var q=drag.cur;ctx.strokeStyle=C.acc;ctx.lineWidth=2;ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(drag.sx,drag.sy);ctx.lineTo(q[0],q[1]);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=C.acc;ctx.beginPath();ctx.arc(drag.sx,drag.sy,4,0,6.2832);ctx.fill()}
 }
 
@@ -1110,6 +1110,115 @@ function orbitalPeriodInfo(b){
   var energy=.5*v2-mu/r;if(!(energy<0))return null;
   var semiMajorAxis=-mu/(2*energy);
   return{parent:parentName,days:2*Math.PI*Math.sqrt(semiMajorAxis*semiMajorAxis*semiMajorAxis/mu)*SIM_SECONDS_PER_UNIT/86400};
+}
+var PRIMARY_PHYSICAL_LABEL_NAMES={Sun:true,Mercury:true,Venus:true,Earth:true,Mars:true,Jupiter:true,Saturn:true,Uranus:true,Neptune:true};
+function isPrimaryPhysicalLabelBody(b){return isPhysicalPreset()&&!!PRIMARY_PHYSICAL_LABEL_NAMES[b.name]}
+function physicalBodyLabelRows(b){
+  var rows=[String(b.name||"Body").toUpperCase()];
+  rows.push("diameter "+formatPhysicalDiameterKm(b)+" km");
+  var massKg=physicalMassKg(b);
+  rows.push("mass "+(massKg>0?massKg.toExponential(4)+" kg":"not available")+" · speed "+formatPhysicalSpeed(b)+" km/s");
+  if(currentPreset===SOLAR_SYSTEM_PRESET){
+    var sunDistance=distanceFromSunAU(b);
+    if(sunDistance!==null)rows.push("distance from Sun "+sunDistance.toFixed(4)+" AU");
+  }
+  var orbit=orbitalPeriodInfo(b);
+  if(orbit)rows.push("orbital period around "+orbit.parent+": "+orbit.days.toFixed(2)+" days");
+  var p=PHYSICAL_PROPERTIES[b.name]||null;
+  if(!p)rows.push("physical properties not available");
+  else{
+    var density=p[1];
+    if(!density){
+      var radius=physicalDiameterKm(b)/2,mass=physicalMassKg(b);
+      if(mass>0&&radius>0&&isFinite(radius))density="~"+(mass/(4*Math.PI*radius*radius*radius*1e12/3)).toFixed(2)+" (model-derived estimate)";
+      else density="not available";
+    }
+    var densityUnit=density==="not available"?"":" g/cm³";
+    rows.push("temperature "+p[0]+" · density "+density+densityUnit);
+    rows.push("composition "+p[2]);
+  }
+  return rows;
+}
+function wrapPhysicalLabelRows(rows,maxWidth){
+  var out=[];
+  rows.forEach(function(line){
+    var words=String(line).split(/\s+/),current="";
+    words.forEach(function(word){
+      var test=current?current+" "+word:word;
+      if(current&&ctx.measureText(test).width>maxWidth){out.push(current);current=word}
+      else current=test;
+    });
+    if(current)out.push(current);
+  });
+  return out;
+}
+/* Persistent readout cards for the Sun and planets in the two physical presets.
+   Values use the same formatters and orbital calculations as the click HUD. */
+function drawPhysicalBodyLabels(){
+  if(!isPhysicalPreset())return;
+  var mobile=mobileMQ.matches,pad=mobile?4:6,lineH=mobile?9:11,fontSize=mobile?8:9;
+  var cardW=Math.min(mobile?190:238,Math.max(150,W*.42)),gap=6,blocked=[],placed=[];
+  var cr=cv.getBoundingClientRect();
+  ["hud","simClock","moonTierControls"].forEach(function(id){
+    var e=$(id);
+    if(e&&e.offsetWidth&&e.offsetHeight){
+      var r=e.getBoundingClientRect();
+      blocked.push([r.left-cr.left-3,r.top-cr.top-3,r.right-cr.left+3,r.bottom-cr.top+3]);
+    }
+  });
+  var discs=bodies.map(function(b){
+    var p=w2s(b.x,b.y,b.z),r=screenRadius(b,p[2]);
+    return{b:b,x:p[0],y:p[1],r:r,visible:p[3]>0&&Number.isFinite(p[0])&&Number.isFinite(p[1])};
+  }).filter(function(d){return d.visible});
+  var targets=discs.filter(function(d){return isPrimaryPhysicalLabelBody(d.b)&&d.x>-cardW&&d.x<W+cardW&&d.y>-100&&d.y<H+100});
+  targets.sort(function(a,b){return b.b.m-a.b.m});
+  ctx.save();
+  ctx.font=fontSize+"px system-ui,sans-serif";
+  ctx.textAlign="left";ctx.textBaseline="middle";
+  function intersects(a,b){return a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1]}
+  function penalty(box,own){
+    var score=0;
+    if(box[0]<3||box[1]<3||box[2]>W-3||box[3]>H-3)score+=10000;
+    blocked.forEach(function(q){if(intersects(box,q))score+=1200});
+    placed.forEach(function(q){if(intersects(box,q))score+=900});
+    discs.forEach(function(d){
+      if(d.b===own||!intersects(box,[d.x-d.r-2,d.y-d.r-2,d.x+d.r+2,d.y+d.r+2]))return;
+      score+=450;
+    });
+    return score;
+  }
+  targets.forEach(function(d){
+    var lines=physicalBodyLabelRows(d.b),title=lines.shift();
+    var wrapped=wrapPhysicalLabelRows(lines,cardW-2*pad);
+    var titleH=mobile?11:13,h=pad*2+titleH+3+wrapped.length*lineH,w=cardW;
+    var g=d.r+8,centres=[
+      [d.x+g,-h/2+d.y], [d.x-g-w,-h/2+d.y],
+      [d.x-w/2,d.y-g-h], [d.x-w/2,d.y+g],
+      [d.x+g*.8,d.y-g*.8-h], [d.x+g*.8,d.y+g*.8],
+      [d.x-g*.8-w,d.y-g*.8-h], [d.x-g*.8-w,d.y+g*.8]
+    ];
+    var start=d.b._physicalLabelSlot|0,best=null,bestScore=Infinity,bestSlot=0;
+    for(var i=0;i<centres.length;i++){
+      var slot=(start+i)%centres.length,c=centres[slot],x=c[0],y=c[1],box=[x,y,x+w,y+h],score=penalty(box,d.b);
+      if(score<bestScore){bestScore=score;best=[x,y];bestSlot=slot}
+      if(score===0)break;
+    }
+    var x=best[0],y=best[1];
+    x=clamp(x,3,Math.max(3,W-w-3));y=clamp(y,3,Math.max(3,H-h-3));
+    d.b._physicalLabelSlot=bestSlot;
+    var box=[x,y,x+w,y+h];placed.push(box);
+    var edgeX=clamp(d.x,x,x+w),edgeY=clamp(d.y,y,y+h);
+    ctx.strokeStyle="hsla("+d.b.hue+",88%,76%,.72)";
+    ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(d.x,d.y);ctx.lineTo(edgeX,edgeY);ctx.stroke();
+    ctx.fillStyle="rgba(3,7,18,.91)";ctx.fillRect(x,y,w,h);
+    ctx.strokeStyle=d.b===sel?C.acc:"hsla("+d.b.hue+",88%,76%,.78)";
+    ctx.lineWidth=d.b===sel?1.6:1;ctx.strokeRect(x+.5,y+.5,w-1,h-1);
+    ctx.fillStyle="#ffffff";ctx.font="600 "+(fontSize+(mobile?0:1))+"px system-ui,sans-serif";
+    ctx.fillText(title,x+pad,y+pad+titleH/2);
+    ctx.font=fontSize+"px system-ui,sans-serif";
+    wrapped.forEach(function(line,j){ctx.fillStyle="#e8eefc";ctx.fillText(line,x+pad,y+pad+titleH+3+(j+.5)*lineH)});
+  });
+  ctx.restore();
 }
 function escapeHtml(value){return String(value).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
 function info(){var physicalMode=isPhysicalPreset();var h=(physicalMode?"elapsed <b>"+(t*SIM_SECONDS_PER_UNIT/86400).toFixed(3)+" days</b>":"t = <b>"+t.toPrecision(7)+"</b>")+" · <b>"+bodies.length+"</b> bodies · zoom <b>"+view.s.toPrecision(3)+"</b>× · camera <b>"+Math.round(camera.yaw)+"° / "+Math.round(camera.pitch)+"° / "+Math.round(camera.roll)+"°</b>";
