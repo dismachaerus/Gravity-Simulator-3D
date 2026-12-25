@@ -115,11 +115,11 @@ A system initialized with every body at $z=0$ and $v_z=0$ remains in that plane 
 
 The included presets are:
 
+- **Solar System (24 Dec 2026)**
+- **Sun-Earth-Moon (23 Dec 2026)**
 - **Star with four planets**
 - **Binary star and a planet**
 - **Figure-eight three-body**
-- **Sun-Earth-Moon (23 Dec 2026)**
-- **Solar System (24 Dec 2026)**
 - **Comet flyby**
 - **Disc of 200 bodies**
 
