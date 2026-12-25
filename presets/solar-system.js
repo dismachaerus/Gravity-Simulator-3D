@@ -35,9 +35,9 @@
       var scale = 2 / ep.visualRadiusFactor;
       var moonIndex = 0;
       var solarBodyColors = {
-        Sun:      { hue: 52,  saturation: "100%", lightness: "52%" },
-        Mercury:  { hue: 210, saturation: "8%",   lightness: "48%" },
-        Venus:    { hue: 330, saturation: "95%",  lightness: "66%" },
+        Sun:      { hue: 50,  saturation: "100%", lightness: "50%" },
+        Mercury:  { hue: 210, saturation: "5%",   lightness: "38%" },
+        Venus:    { hue: 285, saturation: "100%", lightness: "58%" },
         Earth:    { hue: 215, saturation: "95%",  lightness: "58%" },
         Mars:     { hue: 5,   saturation: "100%", lightness: "55%" },
         Jupiter:  { hue: 28,  saturation: "95%",  lightness: "48%" },
