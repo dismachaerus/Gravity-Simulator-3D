@@ -37,10 +37,10 @@ canvas.grabbing,canvas.place{cursor:none}
 #handCursor.closed .hand-closed{display:block}
 #hud{position:absolute;left:12px;top:12px;z-index:4;padding:6px 10px;border:1px solid var(--line);background:var(--panel);border-radius:6px;font-variant-numeric:tabular-nums;color:var(--mute);pointer-events:none;max-width:calc(100% - 24px)}
 #simClock{display:none;position:absolute;right:12px;top:12px;z-index:4;padding:8px 12px;border:1px solid rgba(115,234,255,.72);border-radius:8px;background:rgba(7,9,28,.92);color:#f4f7ff;font:600 12px/1.45 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.02em;white-space:nowrap;pointer-events:none;box-shadow:0 4px 18px rgba(0,0,0,.32)}
-#moonTierControls{display:none;position:absolute;right:12px;top:58px;z-index:6;flex-direction:column;align-items:stretch;gap:6px;padding:7px 9px;border:1px solid rgba(115,234,255,.58);border-radius:9px;background:rgba(7,9,28,.9);box-shadow:0 5px 22px rgba(0,0,0,.38);backdrop-filter:blur(8px);white-space:nowrap;color:#dce5f7;font:600 10px/1.2 "Segoe UI",system-ui,sans-serif;letter-spacing:.07em;min-width:196px}
-#moonTierControls span{padding:0 2px;color:#dce5f7;font-size:10px}
- #moonTierControls .moon-tier-buttons{display:flex;align-items:center;gap:6px}
-#moonTierControls button{flex:1;min-height:30px;padding:4px 10px;border:1px solid rgba(135,154,199,.48);border-radius:6px;background:rgba(35,45,78,.92);color:#edf4ff;font:600 12px/1 "Segoe UI",system-ui,sans-serif;letter-spacing:0;cursor:pointer}
+#moonTierControls{display:none;position:absolute;right:12px;top:58px;z-index:6;flex-direction:row;align-items:center;gap:6px;padding:7px 9px;border:1px solid rgba(115,234,255,.58);border-radius:9px;background:rgba(7,9,28,.9);box-shadow:0 5px 22px rgba(0,0,0,.38);backdrop-filter:blur(8px);white-space:nowrap;color:#dce5f7;font:600 10px/1.2 "Segoe UI",system-ui,sans-serif;letter-spacing:.07em;min-width:230px}
+#moonTierControls span{padding:0 2px;color:#dce5f7;font-size:10px;flex:none}
+ #moonTierControls .moon-tier-buttons{display:flex;align-items:center;gap:6px;flex:1}
+#moonTierControls button{flex:1;min-width:34px;min-height:30px;padding:4px 10px;border:1px solid rgba(135,154,199,.48);border-radius:6px;background:rgba(35,45,78,.92);color:#edf4ff;font:600 12px/1 "Segoe UI",system-ui,sans-serif;letter-spacing:0;cursor:pointer}
 #moonTierControls button:hover{border-color:#75eaff;color:#fff}
 #moonTierControls button.active{border-color:#75eaff;background:linear-gradient(115deg,#315eaa,#277e9b);color:#fff;box-shadow:0 0 14px rgba(85,218,255,.24)}
 #moonTierControls button:focus-visible{outline:2px solid #75eaff;outline-offset:2px}
@@ -155,9 +155,9 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
 </div><div id="hud"></div><div id="simClock" aria-live="off"></div><div id="moonTierControls" role="group" aria-label="Number of moons" style="display:none">
 <span>Number of moons</span>
 <div class="moon-tier-buttons">
-<button id="moonTierLight" type="button" title="20 moons · about 80% fewer pair interactions than Heavy" aria-pressed="false">Light</button>
-<button id="moonTierMedium" type="button" title="40 moons · about 42% fewer pair interactions than Heavy" aria-pressed="false">Medium</button>
-<button id="moonTierHeavy" type="button" title="All 55 moons" aria-pressed="true" class="active">Heavy</button>
+<button id="moonTierLight" type="button" title="20 moons · about 80% fewer pair interactions than Heavy" aria-pressed="false">20</button>
+<button id="moonTierMedium" type="button" title="40 moons · about 42% fewer pair interactions than Heavy" aria-pressed="false">40</button>
+<button id="moonTierHeavy" type="button" title="All 55 moons" aria-pressed="true" class="active">55</button>
 </div>
 </div></div>
 <aside>
