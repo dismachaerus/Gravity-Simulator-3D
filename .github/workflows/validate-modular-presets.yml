@@ -3,7 +3,7 @@ name: Validate modular presets
 on:
   push:
     branches:
-      - rebase/modular-presets-main-sync
+      - feature-modular-presets
     paths:
       - "index.html"
       - "presets/**"
