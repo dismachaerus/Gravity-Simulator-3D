@@ -6,6 +6,9 @@ on:
     paths:
       - "index.html"
       - "assets/**"
+      - "presets/**"
+      - "data/**"
+      - "scripts/build_standalone.py"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -35,7 +38,10 @@ jobs:
         run: |
           mkdir -p site
           cp index.html site/index.html
+          cp -R presets site/presets
+          cp -R data site/data
           if [ -d assets ]; then cp -R assets site/assets; fi
+          python3 scripts/build_standalone.py --output site/Gravity-Simulator-3D-standalone.html
 
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v3

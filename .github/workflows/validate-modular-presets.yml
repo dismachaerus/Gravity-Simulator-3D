@@ -1,0 +1,64 @@
+name: Validate modular presets
+
+on:
+  push:
+    branches:
+      - feature-modular-presets
+    paths:
+      - "index.html"
+      - "presets/**"
+      - "data/**"
+      - "scripts/build_standalone.py"
+      - ".github/workflows/validate-modular-presets.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build standalone HTML
+        run: python3 scripts/build_standalone.py --output /tmp/Gravity-Simulator-3D-standalone.html
+
+      - name: Check modular JavaScript syntax
+        run: |
+          for file in data/*.js presets/*.js; do
+            node --check "$file"
+          done
+
+      - name: Check bundled inline JavaScript syntax
+        run: |
+          python3 - <<'PY'
+          import re
+          import subprocess
+          from pathlib import Path
+
+          html = Path("/tmp/Gravity-Simulator-3D-standalone.html").read_text(encoding="utf-8")
+          blocks = re.findall(r"<script>(.*?)</script>", html, re.DOTALL)
+          if not blocks:
+              raise SystemExit("No inline scripts found in standalone build.")
+          for number, source in enumerate(blocks, 1):
+              result = subprocess.run(
+                  ["node", "--check", "--input-type=commonjs", "-"],
+                  input=source,
+                  text=True,
+                  capture_output=True,
+              )
+              if result.returncode:
+                  raise SystemExit(f"Inline script {number} failed syntax check:\\n{result.stderr}")
+          print(f"Checked {len(blocks)} inline script blocks.")
+          PY
