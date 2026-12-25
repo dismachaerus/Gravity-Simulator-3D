@@ -671,6 +671,36 @@ function drawRing(b,front,disc){
   ctx.save();if(front){ctx.beginPath();ctx.arc(disc[0],disc[1],disc[2],0,6.2832);ctx.clip()}ctx.fillStyle=ring.color;ctx.fill(area);ctx.strokeStyle=ring.color;ctx.lineWidth=1.1;ctx.stroke(edges);ctx.restore();
 }
 
+/* ---------- Mobile only: tidy, non-overlapping canvas labels. Desktop drawing is untouched. ---------- */
+var mobileMQ=matchMedia("(max-width:760px), (max-height:520px) and (pointer:coarse)");
+function drawMobileLabels(list,discs){
+  if(!list.length)return;
+  var pad=3,hh=14,gap=6,blocked=[],cr=cv.getBoundingClientRect();
+  ctx.save();ctx.font="10px system-ui,sans-serif";ctx.textAlign="left";ctx.textBaseline="middle";
+  /* keep clear of the HUD and the clock, which sit on top of the canvas */
+  ["hud","simClock"].forEach(function(id){var e=$(id);if(e&&e.offsetWidth){var r=e.getBoundingClientRect();blocked.push([r.left-cr.left-3,r.top-cr.top-3,r.right-cr.left+3,r.bottom-cr.top+3])}});
+  function hits(x0,y0,x1,y1,own){
+    if(x0<3||y0<3||x1>W-3||y1>H-3)return true;
+    var a;for(a=0;a<blocked.length;a++){var q=blocked[a];if(x0<q[2]&&x1>q[0]&&y0<q[3]&&y1>q[1])return true}
+    for(a=0;a<discs.length;a++){var d=discs[a];if(d.b===own)continue;if(x0<d.x+d.r&&x1>d.x-d.r&&y0<d.y+d.r&&y1>d.y-d.r)return true}
+    return false;
+  }
+  /* The selected body's name goes first, then its speed, then heavier bodies; any label that cannot fit without overlapping is hidden. */
+  list.sort(function(a,b){return(b.name?1:0)-(a.name?1:0)||(b.b===sel?1:0)-(a.b===sel?1:0)||b.b.m-a.b.m});
+  list.slice(0,70).forEach(function(l){
+    var w=ctx.measureText(l.text).width+2*pad,tip=l.tx!=null,ax=tip?l.tx:l.px,ay=tip?l.ty:l.py,g=tip?gap:l.r+gap,
+    c=[[g,-hh/2],[-g-w,-hh/2],[-w/2,-g-hh],[-w/2,g],[g*.8,-g*.8-hh],[g*.8,g*.8],[-g*.8-w,-g*.8-hh],[-g*.8-w,g*.8]],
+    key=l.name?"_mobN":"_mobS",start=l.b[key]|0,at=null,slot=start%8,t,s;
+    for(t=0;t<8&&!at;t++){s=(start+t)%8;var x=ax+c[s][0],y=ay+c[s][1];if(!hits(x,y,x+w,y+hh,l.b)){at=[x,y];slot=s}}
+    if(!at){if(!l.name)return;at=[clamp(ax+c[slot][0],3,W-w-3),clamp(ay+c[slot][1],3,H-hh-3)]}
+    l.b[key]=slot;blocked.push([at[0],at[1],at[0]+w,at[1]+hh]);
+    ctx.fillStyle="rgba(3,7,18,.82)";ctx.fillRect(at[0],at[1],w,hh);
+    if(l.name){ctx.strokeStyle=C.acc;ctx.lineWidth=1;ctx.strokeRect(at[0]+.5,at[1]+.5,w-1,hh-1)}
+    ctx.fillStyle="#ffffff";ctx.fillText(l.text,at[0]+pad,at[1]+hh/2+.5);
+  });
+  ctx.restore();
+}
+
 function draw(){
 updateExtent();
 ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(spaceCanvas,0,0,W,H);drawNebulae();drawStarfield();
@@ -688,7 +718,8 @@ if(last!==n-1){var e=trailPoint(b,n-1),q=e&&project3(e[0],e[1],e[2]);if(q){if(!s
    Sort a separate render list so the simulation's body order is never changed. */
 var drawOrder=bodies.map(function(b){return{body:b,projection:w2s(b.x,b.y,b.z)}})
   .sort(function(a,b){return b.projection[3]-a.projection[3]});
-drawOrder.forEach(function(item){var b=item.body,p=item.projection;if(p[3]<=0||!Number.isFinite(p[0])||p[0]<-70||p[1]<-70||p[0]>W+70||p[1]>H+70)return;var r=screenRadius(b,p[2]);if(!(r>0))return;
+var mobLayout=mobileMQ.matches,mobLabels=[],mobDiscs=[];
+drawOrder.forEach(function(item){var b=item.body,p=item.projection;if(p[3]<=0||!Number.isFinite(p[0])||p[0]<-70||p[1]<-70||p[0]>W+70||p[1]>H+70)return;var r=screenRadius(b,p[2]);if(!(r>0))return;if(mobLayout)mobDiscs.push({x:p[0],y:p[1],r:r,b:b});
 if(b.ring)drawRing(b,false);
 ctx.fillStyle=col(b);ctx.beginPath();ctx.arc(p[0],p[1],r,0,6.2832);ctx.fill();
 if(b.planet||b.star){ctx.strokeStyle="#fff";ctx.lineWidth=1;ctx.stroke()}
@@ -700,9 +731,10 @@ var dx=q[0]-p[0],dy=q[1]-p[1],ang=Math.atan2(dy,dx),alen=Math.hypot(dx,dy);
 ctx.strokeStyle=C.acc;ctx.fillStyle=C.acc;ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.stroke();
 if(alen>5){ctx.beginPath();ctx.moveTo(q[0],q[1]);ctx.lineTo(q[0]-6*Math.cos(ang-.48),q[1]-6*Math.sin(ang-.48));ctx.lineTo(q[0]-6*Math.cos(ang+.48),q[1]-6*Math.sin(ang+.48));ctx.closePath();ctx.fill()}
 /* Speed is the magnitude of the physical velocity, not the projected arrow length. */
-var label=isPhysicalPreset()?formatPhysicalSpeed(b)+" km/s":Math.hypot(b.vx,b.vy,b.vz).toPrecision(6),lx=q[0]+7,ly=q[1]-7;ctx.font="11px system-ui,sans-serif";ctx.textAlign="left";ctx.textBaseline="middle";var tw=ctx.measureText(label).width;ctx.fillStyle="rgba(3,7,18,.82)";ctx.fillRect(lx-3,ly-8,tw+6,16);ctx.fillStyle="#ffffff";ctx.fillText(label,lx,ly);ctx.textBaseline="alphabetic"}}
+var label=isPhysicalPreset()?formatPhysicalSpeed(b)+" km/s":Math.hypot(b.vx,b.vy,b.vz).toPrecision(6),lx=q[0]+7,ly=q[1]-7;if(mobLayout){mobLabels.push({b:b,text:label,tx:q[0],ty:q[1],px:p[0],py:p[1],r:r})}else{ctx.font="11px system-ui,sans-serif";ctx.textAlign="left";ctx.textBaseline="middle";var tw=ctx.measureText(label).width;ctx.fillStyle="rgba(3,7,18,.82)";ctx.fillRect(lx-3,ly-8,tw+6,16);ctx.fillStyle="#ffffff";ctx.fillText(label,lx,ly);ctx.textBaseline="alphabetic"}}}
 });
-if(sel){var p=w2s(sel.x,sel.y,sel.z);if(p[3]>0){ctx.fillStyle=C.ink;ctx.font="12px system-ui,sans-serif";ctx.fillText(sel.name||"Body",p[0]+Math.max(drawnRadius(sel)*p[2],1.8)+9,p[1]-8)}}
+if(sel){var p=w2s(sel.x,sel.y,sel.z);if(p[3]>0){if(mobLayout){mobLabels.push({b:sel,text:sel.name||"Body",px:p[0],py:p[1],r:Math.max(drawnRadius(sel)*p[2],1.8),name:true})}else{ctx.fillStyle=C.ink;ctx.font="12px system-ui,sans-serif";ctx.fillText(sel.name||"Body",p[0]+Math.max(drawnRadius(sel)*p[2],1.8)+9,p[1]-8)}}}
+if(mobLayout)drawMobileLabels(mobLabels,mobDiscs);
 if(drag&&drag.mode==="place"){var q=drag.cur;ctx.strokeStyle=C.acc;ctx.lineWidth=2;ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(drag.sx,drag.sy);ctx.lineTo(q[0],q[1]);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=C.acc;ctx.beginPath();ctx.arc(drag.sx,drag.sy,4,0,6.2832);ctx.fill()}
 }
 
