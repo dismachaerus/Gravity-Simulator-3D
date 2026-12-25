@@ -250,7 +250,7 @@ window.SOLAR_SYSTEM_EPHEMERIS = {"epochUTC":"2026-12-24T14:24:55Z","epochGeneva"
 var G=1,DT=0.01,EPS2=0.04;
 var cv=document.getElementById("c"),ctx=cv.getContext("2d");
 var $=function(i){return document.getElementById(i)};
-var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0,currentPreset=null;
+var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0,currentPreset=null,solarMoonTagClicked=false;
 var SUN_EARTH_MOON_PRESET="Sun – Earth – Moon (23 Dec 2026)";
 var SUN_EARTH_MOON_EPOCH_UTC_MS=Date.UTC(2026,11,22,22,32,24);
 var SOLAR_SYSTEM_PRESET="Solar System (24 Dec 2026)";
@@ -315,7 +315,7 @@ function chooseSolarMoonTier(tier){
   solarMoonTier=tier;
   load(SOLAR_SYSTEM_PRESET);
 }
-function load(k){currentPreset=k;colorIndex=0;bodies=presets[k]();t=0;sel=null;followed=null;accOK=false;$('follow').value='none';followOffset={x:0,y:0,z:0};view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;recordTrailSamples();syncCameraUI();fit();clearForm();info();syncMoonTierControls()}
+function load(k){currentPreset=k;colorIndex=0;bodies=presets[k]();t=0;sel=null;solarMoonTagClicked=false;followed=null;accOK=false;$('follow').value='none';followOffset={x:0,y:0,z:0};view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;recordTrailSamples();syncCameraUI();fit();clearForm();info();syncMoonTierControls()}
 pre.onchange=function(){load(pre.value)};
 
 /* ---------- physics ---------- */
@@ -501,7 +501,7 @@ function syncCameraUI(){
 $("camYaw").value=Math.round(camera.yaw);$("camPitch").value=Math.round(camera.pitch);$("camRoll").value=Math.round(camera.roll);
 $("yawVal").textContent=Math.round(camera.yaw)+"°";$("pitchVal").textContent=Math.round(camera.pitch)+"°";$("rollVal").textContent=Math.round(camera.roll)+"°";
 }
-function resetCamera(top){hold(null);if(top)setCamera(0,90,0);else setCamera(-25,60,0);
+function resetCamera(top){solarMoonTagClicked=false;hold(null);if(top)setCamera(0,90,0);else setCamera(-25,60,0);
 var f=$("follow").value,c=(f==="sel"&&fsel())?fsel():com();view.cx=c.x;view.cy=c.y;view.cz=c.z;followOffset={x:0,y:0,z:0}}
 function recordTrailSamples(){var c=com();bodies.forEach(function(b){if(!b.tr)b.tr=[];b.tr.push([b.x,b.y,b.z,c.x,c.y,c.z])})}
 function clearTrailHistory(){var c=com();bodies.forEach(function(b){b.tr=[[b.x,b.y,b.z,c.x,c.y,c.z]]})}
@@ -735,7 +735,7 @@ if(alen>5){ctx.beginPath();ctx.moveTo(q[0],q[1]);ctx.lineTo(q[0]-6*Math.cos(ang-
 var label=isPhysicalPreset()?formatPhysicalSpeed(b)+" km/s":Math.hypot(b.vx,b.vy,b.vz).toPrecision(6),lx=q[0]+7,ly=q[1]-7;if(mobLayout){mobLabels.push({b:b,text:label,tx:q[0],ty:q[1],px:p[0],py:p[1],r:r})}else{ctx.font="11px system-ui,sans-serif";ctx.textAlign="left";ctx.textBaseline="middle";var tw=ctx.measureText(label).width;ctx.fillStyle="rgba(3,7,18,.82)";ctx.fillRect(lx-3,ly-8,tw+6,16);ctx.fillStyle="#ffffff";ctx.fillText(label,lx,ly);ctx.textBaseline="alphabetic"}}}
 });
 physicalNameLabels.forEach(function(l){ctx.fillStyle=C.ink;ctx.font="12px system-ui,sans-serif";ctx.fillText(l.b.name||"Body",l.p[0]+Math.max(drawnRadius(l.b)*l.p[2],1.8)+9,l.p[1]-8)});
-if(sel&&!isPrimaryPhysicalLabelBody(sel)){var p=w2s(sel.x,sel.y,sel.z);if(p[3]>0){if(mobLayout){mobLabels.push({b:sel,text:sel.name||"Body",px:p[0],py:p[1],r:Math.max(drawnRadius(sel)*p[2],1.8),name:true})}else{ctx.fillStyle=C.ink;ctx.font="12px system-ui,sans-serif";ctx.fillText(sel.name||"Body",p[0]+Math.max(drawnRadius(sel)*p[2],1.8)+9,p[1]-8)}}}
+if(sel&&!isPrimaryPhysicalLabelBody(sel)&&(!(currentPreset===SOLAR_SYSTEM_PRESET&&sel.name==="Moon")||solarMoonTagClicked)){var p=w2s(sel.x,sel.y,sel.z);if(p[3]>0){if(mobLayout){mobLabels.push({b:sel,text:sel.name||"Body",px:p[0],py:p[1],r:Math.max(drawnRadius(sel)*p[2],1.8),name:true})}else{ctx.fillStyle=C.ink;ctx.font="12px system-ui,sans-serif";ctx.fillText(sel.name||"Body",p[0]+Math.max(drawnRadius(sel)*p[2],1.8)+9,p[1]-8)}}}
 if(mobLayout)drawMobileLabels(mobLabels,mobDiscs);
 if(drag&&drag.mode==="place"){var q=drag.cur;ctx.strokeStyle=C.acc;ctx.lineWidth=2;ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(drag.sx,drag.sy);ctx.lineTo(q[0],q[1]);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=C.acc;ctx.beginPath();ctx.arc(drag.sx,drag.sy,4,0,6.2832);ctx.fill()}
 }
@@ -1160,7 +1160,7 @@ else setCamera(clamp(camera.yaw+dx*.45,-180,180),clamp(camera.pitch-dy*.45,-90,9
 });
 function up(e){var p=pos(e);ptrs.delete(e.pointerId);showHand(p,false,750);if(ptrs.size<2)pinch=0;if(!drag)return;
 if(drag.mode==="place"){var planeZ=+$("z").value||0,w=s2w(drag.sx,drag.sy,planeZ),v=s2w(p[0],p[1],planeZ);addBody(w[0],w[1],planeZ,(v[0]-w[0])*0.1,(v[1]-w[1])*0.1,+$("vz").value||0)}
-else if(drag.mode==="rotate"&&drag.moved<=4){sel=pick(p[0],p[1]);
+else if(drag.mode==="rotate"&&drag.moved<=4){sel=pick(p[0],p[1]);solarMoonTagClicked=!!(currentPreset===SOLAR_SYSTEM_PRESET&&sel&&sel.name==="Moon");
 /* In centre-of-mass mode, clicking a body also holds it. */
 if($("follow").value==="com"){if(sel)hold(sel);else if(held&&view.s<=panReferenceScale*2)hold(null)}fillForm();info()}
 drag=null;cv.classList.remove("grabbing")}
@@ -1198,8 +1198,8 @@ $("speed").oninput=syncSpeedUI;
 $("play").onclick=function(){running=!running;$("play").textContent=running?"Pause":"Play"};
 $("step").onclick=function(){running=false;$("play").textContent="Play";step();collide();info()};
 $("reset").onclick=function(){load(pre.value)};
-$("zin").onclick=function(){zoomAt(W/2,H/2,1.4)};$("zout").onclick=function(){zoomAt(W/2,H/2,1/1.4)};$("fit").onclick=function(){$("follow").value="none";fit()};
-$("follow").onchange=function(){hold(null);followed=null;if(this.value!=="none")followOffset={x:0,y:0,z:0}};
+$("zin").onclick=function(){zoomAt(W/2,H/2,1.4)};$("zout").onclick=function(){zoomAt(W/2,H/2,1/1.4)};$("fit").onclick=function(){$("follow").value="none";solarMoonTagClicked=false;fit()};
+$("follow").onchange=function(){solarMoonTagClicked=false;hold(null);followed=null;if(this.value!=="none")followOffset={x:0,y:0,z:0}};
 $("camYaw").oninput=function(){setCamera(+this.value,camera.pitch,camera.roll)};$("camPitch").oninput=function(){setCamera(camera.yaw,+this.value,camera.roll)};$("camRoll").oninput=function(){setCamera(camera.yaw,camera.pitch,+this.value)};
 $("topView").onclick=function(){resetCamera(true)};$("resetCamera").onclick=function(){resetCamera(false)};$("clearTrails").onclick=function(){clearTrailHistory()};
 $("place").onchange=function(){cv.className=this.checked?"place":""};
