@@ -679,7 +679,7 @@ function distanceFromSunAU(b){var sun=null;for(var i=0;i<bodies.length;i++){if(b
 function escapeHtml(value){return String(value).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
 function info(){var physicalMode=isPhysicalPreset();var h=(physicalMode?"elapsed <b>"+(t*SIM_SECONDS_PER_UNIT/86400).toFixed(3)+" days</b>":"t = <b>"+t.toPrecision(7)+"</b>")+" · <b>"+bodies.length+"</b> bodies · zoom <b>"+view.s.toPrecision(3)+"</b>× · camera <b>"+Math.round(camera.yaw)+"° / "+Math.round(camera.pitch)+"° / "+Math.round(camera.roll)+"°</b>";
 var clock=$("simClock");if(physicalMode){clock.style.display="block";clock.textContent="SIMULATION TIME · "+simulationDateUTC()}else{clock.style.display="none";clock.textContent=""}
-if(held)h+=" · holding <b>"+escapeHtml(held.name||"Body")+"</b>";
+if($("follow").value==="sel"&&fsel())h+=" · holding <b>"+escapeHtml(fsel().name||"Body")+"</b>";
 if(sel){if(physicalMode){h+="<br>"+escapeHtml(sel.name||"Body")+": mass <b>"+physicalMassKg(sel).toExponential(4)+" kg</b> · speed <b>"+formatPhysicalSpeed(sel)+" km/s</b>";if(currentPreset===SOLAR_SYSTEM_PRESET){var sunDistance=distanceFromSunAU(sel);if(sunDistance!==null)h+=" · distance from Sun <b>"+sunDistance.toFixed(4)+" AU</b>"}}else h+="<br>"+escapeHtml(sel.name||"Body")+": m <b>"+sel.m.toPrecision(7)+"</b> · speed <b>"+Math.hypot(sel.vx,sel.vy,sel.vz).toPrecision(7)+"</b>"}
 $("hud").innerHTML=h;$("sel").textContent=sel?"Selected: "+(sel.name||"Body")+" (editing)":"No body selected"}
 function fillForm(){if(!sel)return;$("m").value=String(sel.m);$("name").value=sel.name;$("x").value=String(sel.x);$("y").value=String(sel.y);$("z").value=String(sel.z);$("vx").value=String(sel.vx);$("vy").value=String(sel.vy);$("vz").value=String(sel.vz)}
