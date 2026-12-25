@@ -806,7 +806,9 @@ drag=null;cv.classList.remove("grabbing")}
 cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",function(e){ptrs.delete(e.pointerId);drag=null;cv.classList.remove("grabbing");hideHand()});cv.addEventListener("pointerleave",function(){if(!drag&&ptrs.size===0)hideHand()});
 cv.addEventListener("wheel",function(e){e.preventDefault();var p=pos(e);zoomAt(p[0],p[1],Math.exp(-e.deltaY*0.0015))},{passive:false});
 
-function addBody(x,y,z,vx,vy,vz){var m=Math.max(+$("m").value||1,0.01),b=mk($("name").value||"Body "+(uid+1),m,x,y,vx,vy,null,z,vz);bodies.push(b);var c=com();b.tr=[[x,y,z,c.x,c.y,c.z]];sel=b;accOK=false;if($("follow").value==="sel"){followOffset={x:0,y:0,z:0};view.cx=b.x;view.cy=b.y;view.cz=b.z}fillForm();info()}
+/* In barycentre mode, editing the bodies moves the barycentre: absorb that jump so the camera stays put. */
+function holdCamera(before){if($("follow").value!=="com")return;var c=com();followOffset.x-=c.x-before.x;followOffset.y-=c.y-before.y;followOffset.z-=c.z-before.z}
+function addBody(x,y,z,vx,vy,vz){var before=com();var m=Math.max(+$("m").value||1,0.01),b=mk($("name").value||"Body "+(uid+1),m,x,y,vx,vy,null,z,vz);bodies.push(b);holdCamera(before);var c=com();b.tr=[[x,y,z,c.x,c.y,c.z]];sel=b;accOK=false;if($("follow").value==="sel"){followOffset={x:0,y:0,z:0};view.cx=b.x;view.cy=b.y;view.cz=b.z}fillForm();info()}
 $("moonTierLight").onclick=function(){chooseSolarMoonTier("Light")};
 $("moonTierMedium").onclick=function(){chooseSolarMoonTier("Medium")};
 $("moonTierHeavy").onclick=function(){chooseSolarMoonTier("Heavy")};
@@ -830,8 +832,8 @@ $("zeroMomentum").onclick=function(){
   info();
 };
 $("add").onclick=function(){addBody(+$("x").value||0,+$("y").value||0,+$("z").value||0,+$("vx").value||0,+$("vy").value||0,+$("vz").value||0)};
-$("upd").onclick=function(){if(!sel)return;sel.m=Math.max(+$("m").value||1,0.01);sel.name=$("name").value;sel.x=+$("x").value||0;sel.y=+$("y").value||0;sel.z=+$("z").value||0;sel.vx=+$("vx").value||0;sel.vy=+$("vy").value||0;sel.vz=+$("vz").value||0;var c=com();sel.tr=[[sel.x,sel.y,sel.z,c.x,c.y,c.z]];accOK=false;info()};
-$("del").onclick=function(){if(!sel)return;bodies=bodies.filter(function(b){return b!==sel});sel=null;accOK=false;info()};
+$("upd").onclick=function(){if(!sel)return;var before=com();sel.m=Math.max(+$("m").value||1,0.01);sel.name=$("name").value;sel.x=+$("x").value||0;sel.y=+$("y").value||0;sel.z=+$("z").value||0;sel.vx=+$("vx").value||0;sel.vy=+$("vy").value||0;sel.vz=+$("vz").value||0;var c=com();sel.tr=[[sel.x,sel.y,sel.z,c.x,c.y,c.z]];accOK=false;holdCamera(before);info()};
+$("del").onclick=function(){if(!sel)return;var before=com();bodies=bodies.filter(function(b){return b!==sel});holdCamera(before);sel=null;accOK=false;info()};
 $("bodyScale").oninput=function(){bodySizeScale=+this.value;$("bodyScaleVal").textContent=bodySizeScale.toFixed(1)+"×"};
 $("speed").oninput=syncSpeedUI;
 $("play").onclick=function(){running=!running;$("play").textContent=running?"Pause":"Play"};
