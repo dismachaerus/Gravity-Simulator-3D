@@ -781,7 +781,7 @@ document.addEventListener("keydown",function(e){if(/INPUT|SELECT|TEXTAREA/.test(
 window.addEventListener("resize",function(){resize()});
 new ResizeObserver(resize).observe(cv);
 
-colors();resize();syncCameraUI();syncSpeedUI();load("Star with four planets");requestAnimationFrame(loop);
+colors();resize();syncCameraUI();syncSpeedUI();load(pre.value);requestAnimationFrame(loop);
 })();
 </script>
 </body>
