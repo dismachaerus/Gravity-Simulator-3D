@@ -91,3 +91,17 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Verify the deployed GitHub Pages site in Chromium
+        env:
+          SMOKE_URL: ${{ steps.deployment.outputs.page_url }}
+          NODE_PATH: /tmp/gravity-smoke/node_modules
+        run: node scripts/browser_smoke_test.cjs
+
+      - name: Save deployed-site failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gravity-pages-live-smoke-failure
+          path: browser-*.png
+          if-no-files-found: ignore
