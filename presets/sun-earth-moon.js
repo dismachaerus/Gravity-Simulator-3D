@@ -21,17 +21,24 @@
       physics:{model:"newtonian",G:1,softening:0.04},
       integration:{method:"leapfrogKDK",timeStep:0.01,substeps:1},
       collision:{model:"mergeOverlap",massRadiusScale:1.2},
-      addedBodyDensityKgM3:5514,
       addedBodyVisualScale:20,
       addedBodyMinScreenRadius:3,
       fitMode:"percentile",
       showSunDistance:false
     },
     estimateAddedBodySizing:function(massUnits){
-      var units=definition.settings.units,density=definition.settings.addedBodyDensityKgM3;
-      var radiusMeters=Math.cbrt(3*massUnits*units.kilogramsPerMassUnit/(4*Math.PI*density));
-      var physicalRadiusUnits=radiusMeters/units.metersPerLengthUnit;
-      return {physicalRadiusUnits:physicalRadiusUnits,visualRadius:physicalRadiusUnits*definition.settings.addedBodyVisualScale};
+      var presets=root.GravitySimulatorPresets;
+      var solarSystem=presets&&presets["Solar System (24 Dec 2026)"];
+      if(!solarSystem||typeof solarSystem.estimateAddedBodySizing!=="function"||
+         !solarSystem.settings||!solarSystem.settings.addedBodyVisualScale){
+        throw new Error("Solar System body-sizing rule is not available.");
+      }
+      var sizing=solarSystem.estimateAddedBodySizing(massUnits);
+      var displayScaleRatio=definition.settings.addedBodyVisualScale/solarSystem.settings.addedBodyVisualScale;
+      return {
+        physicalRadiusUnits:sizing.physicalRadiusUnits,
+        visualRadius:sizing.visualRadius*displayScaleRatio
+      };
     },
     createUI:function(api){
       var style=document.createElement("style");
