@@ -170,13 +170,53 @@ const EXPECTED_PRESETS = [
       moonTierUi.pointerEvents === "auto" && moonTierUi.width > 0 && moonTierUi.height > 0 &&
       JSON.stringify(moonTierUi.buttons) === JSON.stringify(["20", "40", "55"]),
       "Solar System moon-tier controls must be visible and contain 20/40/55 buttons: " + JSON.stringify(moonTierUi));
+    const moonColorsByTier = {};
+    async function captureMoonColors(tier) {
+      moonColorsByTier[tier] = await page.evaluate(() => {
+        const definition = window.GravitySimulatorPresets["Solar System (24 Dec 2026)"];
+        const bodies = definition.createBodies({
+          mk(name, mass, x, y, vx, vy, hue, z, vz, visualRadius) {
+            return { name, m: mass, x, y, z, vx, vy, vz, visualRadius };
+          }
+        });
+        return bodies.filter(body => body.moon).map(body => ({
+          name: body.name,
+          hue: body.hue,
+          saturation: body.colorSaturation,
+          lightness: body.colorLightness
+        }));
+      });
+    }
     await page.locator(".solar-system-moon-tiers button").nth(0).click();
     await page.waitForFunction(() => (document.querySelector("#hud")?.textContent || "").includes("29 bodies"));
+    await captureMoonColors("Light");
     await page.locator(".solar-system-moon-tiers button").nth(1).click();
     await page.waitForFunction(() => (document.querySelector("#hud")?.textContent || "").includes("49 bodies"));
+    await captureMoonColors("Medium");
     await page.locator(".solar-system-moon-tiers button").nth(2).click();
     await page.waitForFunction(() => (document.querySelector("#hud")?.textContent || "").includes("64 bodies"));
-    console.log("Solar System moon-tier controls:", JSON.stringify(moonTierUi));
+    await captureMoonColors("Heavy");
+
+    const expectedMoonCounts = { Light: 20, Medium: 40, Heavy: 55 };
+    const stableMoonColors = {};
+    for (const tier of ["Light", "Medium", "Heavy"]) {
+      const entries = moonColorsByTier[tier];
+      assert.equal(entries.length, expectedMoonCounts[tier],
+        tier + " tier must assign colours to exactly " + expectedMoonCounts[tier] + " moons.");
+      for (const entry of entries) {
+        const color = { hue: entry.hue, saturation: entry.saturation, lightness: entry.lightness };
+        if (stableMoonColors[entry.name]) {
+          assert.deepEqual(color, stableMoonColors[entry.name],
+            entry.name + " must keep the same body/trail colour in every moon tier.");
+        } else {
+          stableMoonColors[entry.name] = color;
+        }
+      }
+    }
+    assert.equal(Object.keys(stableMoonColors).length, 55,
+      "All 55 Solar System moons must have stable colour assignments.");
+    console.log("Solar System moon-tier controls and stable moon colours:",
+      JSON.stringify({ controls: moonTierUi, colourCount: Object.keys(stableMoonColors).length }));
     const earthSizing = await page.evaluate(() => {
       const definition = window.GravitySimulatorPresets["Solar System (24 Dec 2026)"];
       const ep = window.SOLAR_SYSTEM_EPHEMERIS;
