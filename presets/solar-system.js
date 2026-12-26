@@ -141,8 +141,8 @@
         if (source.kind === "moon") {
           body.moon = true;
           if (source.name === "Moon") {
-            /* Earth's Moon is red; the engine uses this same colour for its trail. */
-            body.hue = 0;
+            /* Earth's Moon is yellow; the engine uses this same colour for its trail. */
+            body.hue = 50;
             body.colorSaturation = "100%";
             body.colorLightness = "50%";
           } else {
