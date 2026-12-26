@@ -119,7 +119,7 @@ const EXPECTED_PRESETS = [
       console.log("Preset switch:", JSON.stringify({ name, expectedBodies, selectedValue, immediateState }));
       await page.waitForFunction(({ count, isDisc }) => {
         const text = document.querySelector("#hud")?.textContent || "";
-        const match = text.match(/(\\d+) bodies/);
+        const match = text.match(/([0-9]+) bodies/);
         if (!match) return false;
         const actual = Number(match[1]);
         return isDisc ? actual >= 150 && actual <= count : actual === count;
