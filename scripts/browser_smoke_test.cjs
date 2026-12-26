@@ -36,7 +36,7 @@ const EXPECTED_PRESETS = [
     await page.waitForFunction(() => {
       const hud = document.querySelector("#hud");
       return window.GravitySimulatorPresets &&
-        hud && /\\b64\\b/.test(hud.textContent) && /bodies/.test(hud.textContent);
+        hud && hud.textContent.includes("64 bodies");
     }, null, { timeout: 30000 });
 
     const startup = await page.evaluate(() => ({
@@ -87,7 +87,7 @@ const EXPECTED_PRESETS = [
       await page.locator("#preset").selectOption({ label: "Preset: " + name });
       await page.waitForFunction(count => {
         const text = document.querySelector("#hud")?.textContent || "";
-        return new RegExp("\\\\b" + count + "\\\\b\\\\s+bodies").test(text);
+        return text.includes(String(count) + " bodies");
       }, expectedBodies, { timeout: 10000 });
       await page.waitForTimeout(180);
       canvasByPreset.push({ preset: name, ...(await checkCanvas(name)) });
