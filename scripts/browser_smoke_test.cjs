@@ -184,6 +184,7 @@ const EXPECTED_PRESETS = [
     assert(Math.abs(semClassification.scaleRatio - 20) < 1e-10,
       "Added-body visual radius must be physical radius ×20.");
 
+    await page.evaluate(() => { window.__gravityBodyDiscs = []; });
     await page.locator("#follow").selectOption("sel");
     await page.locator("#m").fill("1");
     await page.locator("#name").fill("Scale probe");
@@ -202,7 +203,7 @@ const EXPECTED_PRESETS = [
       const cx = rect.width / 2;
       const cy = rect.height / 2;
       const hud = document.querySelector("#hud")?.textContent || "";
-      const zoomMatch = hud.match(/zoom\\s+([0-9.]+)×/);
+      const zoomMatch = hud.match(/zoom\s+([0-9.]+)×/);
       const zoom = zoomMatch ? Number(zoomMatch[1]) : NaN;
       const definition = window.GravitySimulatorPresets["Sun – Earth – Moon (23 Dec 2026)"];
       const sizing = definition.estimateAddedBodySizing(1);
