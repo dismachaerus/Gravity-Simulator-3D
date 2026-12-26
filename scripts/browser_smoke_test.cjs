@@ -211,6 +211,7 @@ const EXPECTED_PRESETS = [
     await captureCelestialColors("Heavy");
 
     const expectedMoonCounts = { Light: 20, Medium: 40, Heavy: 55 };
+    const expectedEarthMoonColor = { hue: 0, saturation: "100%", lightness: "50%" };
     const expectedPlanetPalette = {
       Sun:      { hue: 50,  saturation: "100%", lightness: "50%" },
       Mercury:  { hue: 350, saturation: "90%",  lightness: "56%" },
@@ -228,6 +229,13 @@ const EXPECTED_PRESETS = [
       const moons = entries.filter(entry => entry.moon);
       assert.equal(moons.length, expectedMoonCounts[tier],
         tier + " tier must assign colours to exactly " + expectedMoonCounts[tier] + " moons.");
+      const earthMoon = moons.find(body => body.name === "Moon");
+      assert(earthMoon, tier + " tier must include Earth's Moon.");
+      assert.deepEqual(
+        { hue: earthMoon.hue, saturation: earthMoon.saturation, lightness: earthMoon.lightness },
+        expectedEarthMoonColor,
+        "Earth's Moon must remain pure red in every moon tier."
+      );
       const planetsAndSun = entries.filter(entry => entry.star || entry.planet);
       assert.equal(planetsAndSun.length, 9,
         tier + " tier must contain the Sun and all eight planets.");
@@ -284,6 +292,14 @@ const EXPECTED_PRESETS = [
       "Every Sun, planet and moon trail must use its matching body colour at 58% opacity. " +
       "Captured strokes: " + JSON.stringify(renderedTrailStyles) + ". Missing: " +
       JSON.stringify(expectedTrailStyles.filter(style => !renderedTrailStyles.includes(style))));
+    const expectedEarthMoonTrailStyle = await page.evaluate(color => {
+      const context = document.createElement("canvas").getContext("2d");
+      context.fillStyle = "hsla(" + color.hue + "," + color.saturation + "," +
+        color.lightness + ",0.58)";
+      return context.fillStyle.replace(/\s+/g, "");
+    }, expectedEarthMoonColor);
+    assert(renderedTrailStyles.includes(expectedEarthMoonTrailStyle),
+      "Earth's Moon trail must be rendered in red at the established 58% opacity.");
     console.log("Solar System approved Sun/planet palette, stable moon colours, matching trails:",
       JSON.stringify({ controls: moonTierUi, celestialBodies: Object.keys(stableCelestialColors).length,
         moonCount: expectedMoonCounts.Heavy, capturedTrailStyles: renderedTrailStyles.length }));

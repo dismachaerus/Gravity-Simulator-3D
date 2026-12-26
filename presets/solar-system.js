@@ -140,9 +140,16 @@
         if (source.kind === "star") body.star = true;
         if (source.kind === "moon") {
           body.moon = true;
-          body.hue = moonHueByName[source.name];
-          body.colorSaturation = "82%";
-          body.colorLightness = "66%";
+          if (source.name === "Moon") {
+            /* Earth's Moon is red; the engine uses this same colour for its trail. */
+            body.hue = 0;
+            body.colorSaturation = "100%";
+            body.colorLightness = "50%";
+          } else {
+            body.hue = moonHueByName[source.name];
+            body.colorSaturation = "82%";
+            body.colorLightness = "66%";
+          }
         }
         return body;
       });
