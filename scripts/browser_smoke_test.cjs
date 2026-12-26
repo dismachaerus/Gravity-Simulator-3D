@@ -287,6 +287,15 @@ const EXPECTED_PRESETS = [
     console.log("Solar System approved Sun/planet palette, stable moon colours, matching trails:",
       JSON.stringify({ controls: moonTierUi, celestialBodies: Object.keys(stableCelestialColors).length,
         moonCount: expectedMoonCounts.Heavy, capturedTrailStyles: renderedTrailStyles.length }));
+
+    // Trail rendering requires advancing the simulation. Restore the initial
+    // ephemeris epoch before the independent added-body force test below.
+    await page.locator("#reset").click();
+    await page.waitForFunction(() => {
+      const hud = document.querySelector("#hud")?.textContent || "";
+      return hud.includes("64 bodies") && hud.includes("elapsed 0.000 days");
+    });
+
     const earthSizing = await page.evaluate(() => {
       const definition = window.GravitySimulatorPresets["Solar System (24 Dec 2026)"];
       const ep = window.SOLAR_SYSTEM_EPHEMERIS;
