@@ -7,6 +7,8 @@
     settings: {
       epochUTC: "2026-12-22T22:32:24Z",
       physicalUnits: true,
+      addedBodyVisualScale: 20,
+      addedBodyMinScreenRadius: 3,
       physics: { softening: 0.04, substeps: 1 },
       fitMode: "percentile",
       showSunDistance: false
