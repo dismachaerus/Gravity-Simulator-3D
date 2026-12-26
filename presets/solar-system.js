@@ -70,6 +70,7 @@
         button.addEventListener("click",function(){if(selectedMoonTier===item.tier)return;selectedMoonTier=item.tier;api.reload()});
         wrap.appendChild(button);
       });
+      api.container.appendChild(controls);
       return {
         update:function(state){
           var epoch=Date.parse(definition.settings.epochUTC);
