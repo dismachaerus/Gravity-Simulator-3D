@@ -7,10 +7,21 @@
     name: "Solar System (24 Dec 2026)",
     settings: {
       epochUTC: "2026-12-24T14:24:55Z",
-      physicalUnits: true,
+      units: {
+        metersPerLengthUnit: 149597870700/5000,
+        kilometresPerLengthUnit: (149597870700/5000)/1000,
+        kilogramsPerMassUnit: (1.32712440041279419e20/6.67430e-11)/8000000,
+        secondsPerTimeUnit: Math.sqrt(Math.pow(149597870700/5000,3)/(1.32712440041279419e20/8000000)),
+        kilometresPerVelocityUnit: (149597870700/5000)/(Math.sqrt(Math.pow(149597870700/5000,3)/(1.32712440041279419e20/8000000))*1000),
+        simulatorUnitsPerAU: 5000,
+        secondsPerDay: 86400
+      },
+      physics: { model: "newtonian", G: 1, softening: 0 },
+      integration: { method: "leapfrogKDK", timeStep: 0.01, substeps: 4 },
+      collision: { model: "mergeOverlap", massRadiusScale: 1.2 },
+      addedBodyDensityKgM3: 1409.78300642665,
       addedBodyVisualScale: 2,
       addedBodyMinScreenRadius: 3,
-      physics: { softening: 0, substeps: 4 },
       fitMode: "full-extent",
       showSunDistance: true,
       moonTiers: {
@@ -22,13 +33,67 @@
         }
       },
     },
+    estimateAddedBodySizing: function(massUnits){
+      var units=definition.settings.units,density=definition.settings.addedBodyDensityKgM3;
+      var radiusMeters=Math.cbrt(3*massUnits*units.kilogramsPerMassUnit/(4*Math.PI*density));
+      var physicalRadiusUnits=radiusMeters/units.metersPerLengthUnit;
+      return {physicalRadiusUnits:physicalRadiusUnits,visualRadius:physicalRadiusUnits*definition.settings.addedBodyVisualScale};
+    },
+    createUI: function(api){
+      var style=document.createElement("style");
+      style.textContent=
+        ".solar-system-clock{display:block;position:absolute;right:12px;top:12px;z-index:4;padding:8px 12px;border:1px solid rgba(115,234,255,.72);border-radius:8px;background:rgba(7,9,28,.92);color:#f4f7ff;font:600 12px/1.45 'Segoe UI',system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.02em;white-space:nowrap;pointer-events:none;box-shadow:0 4px 18px rgba(0,0,0,.32)}"+
+        ".solar-system-moon-tiers{display:flex;position:absolute;right:12px;top:52px;z-index:6;flex-direction:row;align-items:center;gap:8px;height:35px;min-height:35px;padding:3px 12px;border:1px solid rgba(115,234,255,.72);border-radius:8px;background:rgba(7,9,28,.92);box-shadow:0 4px 18px rgba(0,0,0,.32);backdrop-filter:blur(8px);white-space:nowrap;color:#f4f7ff;font:600 12px/1.45 'Segoe UI',system-ui,sans-serif;letter-spacing:.02em;min-width:230px;pointer-events:auto}"+
+        ".solar-system-moon-tiers span{padding:0 2px;color:#f4f7ff;font:600 12px/1.45 'Segoe UI',system-ui,sans-serif;letter-spacing:.02em;text-transform:uppercase;flex:none}"+
+        ".solar-system-moon-tier-buttons{display:flex;align-items:center;gap:6px;flex:1}"+
+        ".solar-system-moon-tiers button{flex:1;min-width:48px;min-height:27px;padding:4px 15px;border:1px solid rgba(135,154,199,.55);border-radius:3px;background:rgba(35,45,78,.92);color:#edf4ff;font:600 14px/1 'Segoe UI',system-ui,sans-serif;letter-spacing:0;cursor:pointer}"+
+        ".solar-system-moon-tiers button:hover{border-color:#75eaff;color:#fff}"+
+        ".solar-system-moon-tiers button.active{border-color:#75eaff;background:linear-gradient(115deg,#315eaa,#277e9b);color:#fff;box-shadow:0 0 14px rgba(85,218,255,.24)}"+
+        ".solar-system-moon-tiers button:focus-visible{outline:2px solid #75eaff;outline-offset:2px}"+
+        "@media(max-width:480px){.solar-system-moon-tiers{top:52px;right:8px;left:auto;transform:none;width:auto;max-width:calc(100% - 16px);min-width:0;gap:4px;padding:3px 8px}.solar-system-moon-tiers span{font-size:12px}.solar-system-moon-tiers button{flex:1;padding:4px 7px}}";
+      api.container.appendChild(style);
+      var clock=document.createElement("div");
+      clock.className="solar-system-clock preset-ui-avoid-labels";
+      clock.setAttribute("aria-live","off");api.container.appendChild(clock);
+      var controls=document.createElement("div");
+      controls.className="solar-system-moon-tiers preset-ui-avoid-labels";
+      controls.setAttribute("role","group");controls.setAttribute("aria-label","Number of moons");
+      var title=document.createElement("span");title.textContent="PLANETARY MOONS";controls.appendChild(title);
+      var wrap=document.createElement("div");wrap.className="solar-system-moon-tier-buttons";controls.appendChild(wrap);
+      [
+        {tier:"Light",text:"20",title:"20 moons · about 80% fewer pair interactions than Heavy"},
+        {tier:"Medium",text:"40",title:"40 moons · about 42% fewer pair interactions than Heavy"},
+        {tier:"Heavy",text:"55",title:"All 55 moons"}
+      ].forEach(function(item){
+        var button=document.createElement("button");button.type="button";button.textContent=item.text;button.title=item.title;
+        button.setAttribute("aria-pressed","false");
+        button.addEventListener("click",function(){if(selectedMoonTier===item.tier)return;selectedMoonTier=item.tier;api.reload()});
+        wrap.appendChild(button);
+      });
+      return {
+        update:function(state){
+          var epoch=Date.parse(definition.settings.epochUTC);
+          var date=new Date(epoch+state.elapsedSimulationTime*definition.settings.units.secondsPerTimeUnit*1000);
+          clock.textContent="SIMULATION TIME · "+date.toISOString().slice(0,19).replace("T"," ")+" UTC";
+          Array.from(wrap.children).forEach(function(button,i){
+            var active=selectedMoonTier===["Light","Medium","Heavy"][i];
+            button.classList.toggle("active",active);button.setAttribute("aria-pressed",active?"true":"false");
+          });
+        },
+        destroy:function(){api.container.innerHTML=""}
+      };
+    },
+    isAvailable: function(){
+      var ep=root.SOLAR_SYSTEM_EPHEMERIS;
+      return !!(ep&&ep.epochUTC===definition.settings.epochUTC&&Array.isArray(ep.bodies)&&ep.bodies.length);
+    },
     createBodies: function (api) {
       var ep = root.SOLAR_SYSTEM_EPHEMERIS;
       if (!ep || ep.epochUTC !== definition.settings.epochUTC || !Array.isArray(ep.bodies)) {
         throw new Error("Solar System ephemeris data is not available yet. The JPL Horizons build must finish first.");
       }
 
-      var selectedMoons = definition.settings.moonTiers.options[api.moonTier];
+      var selectedMoons = definition.settings.moonTiers.options[selectedMoonTier];
       var sourceBodies = selectedMoons
         ? ep.bodies.filter(function (body) { return body.kind !== "moon" || selectedMoons.indexOf(body.name) !== -1; })
         : ep.bodies;
@@ -87,5 +152,12 @@
     }
   };
 
+  var selectedMoonTier=definition.settings.moonTiers.default;
+  var display=root.createPhysicalPresetDisplay(definition);
+  definition.formatTimeLabel=display.formatTimeLabel;
+  definition.formatSelectedHud=display.formatSelectedHud;
+  definition.formatSelectionStatus=display.formatSelectionStatus;
+  definition.formatSpeedLabel=display.formatSpeedLabel;
+  definition.isPrimaryLabelBody=display.isPrimaryLabelBody;
   root.registerGravityPreset(definition);
 })(window);

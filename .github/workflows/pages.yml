@@ -8,6 +8,9 @@ on:
       - "assets/**"
       - "presets/**"
       - "data/**"
+      - "engine/**"
+      - "physics/**"
+      - "integrators/**"
       - "scripts/build_standalone.py"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
@@ -40,6 +43,9 @@ jobs:
           cp index.html site/index.html
           cp -R presets site/presets
           cp -R data site/data
+          cp -R engine site/engine
+          cp -R physics site/physics
+          cp -R integrators site/integrators
           if [ -d assets ]; then cp -R assets site/assets; fi
           python3 scripts/build_standalone.py --output site/Gravity-Simulator-3D-standalone.html
 

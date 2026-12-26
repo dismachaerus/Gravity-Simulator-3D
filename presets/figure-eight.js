@@ -4,7 +4,13 @@
   root.registerGravityPreset({
     id: "figure-eight",
     name: "Figure-eight three-body",
-    settings: { physics: { softening: 0.04, substeps: 1 }, fitMode: "percentile" },
+    settings: {
+      units: { lengthUnit: "simulation length unit", massUnit: "simulation mass unit", timeUnit: "simulation time unit" },
+      physics: { model: "newtonian", G: 1, softening: 0.04 },
+      integration: { method: "leapfrogKDK", timeStep: 0.01, substeps: 1 },
+      collision: { model: "mergeOverlap", massRadiusScale: 1.2 },
+      fitMode: "percentile"
+    },
     createBodies: function (api) {
       var L=100,k=Math.sqrt(10),u=0.466203685*k,w=0.43236573*k;
       return [

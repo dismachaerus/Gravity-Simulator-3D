@@ -74,7 +74,7 @@ def norm(values: list[float]) -> float:
 def main() -> None:
     import spiceypy as spice
 
-    data_path = Path(sys.argv[1] if len(sys.argv) > 1 else "solar-system-ephemeris.js")
+    data_path = Path(sys.argv[1] if len(sys.argv) > 1 else "presets/solar-system-ephemeris.js")
     payload = load_payload(data_path)
     bodies = {body["name"]: body for body in payload["bodies"]}
 
@@ -160,10 +160,10 @@ def main() -> None:
                 if abs(gm - EXPECTED_GM[name]) > 1e-10:
                     raise RuntimeError(f"{name} GM does not match the SAT415 kernel metadata")
 
-            index_text = Path("index.html").read_text(encoding="utf-8")
-            parent_match = re.search(r"var ORBIT_PARENT_BY_NAME=\{([^}]*)\};", index_text)
+            metadata_text = Path("data/physical-metadata.js").read_text(encoding="utf-8")
+            parent_match = re.search(r"orbitalParents:\s*\{([^}]*)\}", metadata_text)
             if not parent_match:
-                raise RuntimeError("Could not locate ORBIT_PARENT_BY_NAME in index.html")
+                raise RuntimeError("Could not locate orbitalParents in data/physical-metadata.js")
             parent_map = dict(re.findall(r'([A-Za-z]+):"([A-Za-z]+)"', parent_match.group(1)))
             for name, parent in EXPECTED_PARENTS.items():
                 if parent_map.get(name) != parent:

@@ -4,7 +4,13 @@
   root.registerGravityPreset({
     id: "comet-flyby",
     name: "Comet flyby",
-    settings: { physics: { softening: 0.04, substeps: 1 }, fitMode: "percentile" },
+    settings: {
+      units: { lengthUnit: "simulation length unit", massUnit: "simulation mass unit", timeUnit: "simulation time unit" },
+      physics: { model: "newtonian", G: 1, softening: 0.04 },
+      integration: { method: "leapfrogKDK", timeStep: 0.01, substeps: 1 },
+      collision: { model: "mergeOverlap", massRadiusScale: 1.2 },
+      fitMode: "percentile"
+    },
     createBodies: function (api) {
       var star=api.mk("Sun",1000,0,0,0,0,40);
       return [
