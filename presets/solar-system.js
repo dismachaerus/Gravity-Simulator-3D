@@ -100,13 +100,6 @@
         : ep.bodies;
       var scale = 2 / ep.visualRadiusFactor;
       var moonIndex = 0;
-      /* Base every moon colour on the complete ephemeris order, not the selected tier. */
-      var moonHueByName = Object.create(null);
-      ep.bodies.forEach(function (source) {
-        if (source.kind === "moon") {
-          moonHueByName[source.name] = (moonIndex++ * 137.50776405003785 + 12) % 360;
-        }
-      });
       var solarBodyColors = {
         Sun:      { hue: 50,  saturation: "100%", lightness: "50%" }, /* yellow */
         Mercury:  { hue: 350, saturation: "90%",  lightness: "56%" }, /* red */
@@ -140,7 +133,7 @@
         if (source.kind === "star") body.star = true;
         if (source.kind === "moon") {
           body.moon = true;
-          body.hue = moonHueByName[source.name];
+          body.hue = (moonIndex++ * 137.50776405003785 + 12) % 360;
           body.colorSaturation = "82%";
           body.colorLightness = "66%";
         }

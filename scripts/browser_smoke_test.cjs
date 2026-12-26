@@ -25,6 +25,15 @@ const EXPECTED_PRESETS = [
     const nativeArc = CanvasRenderingContext2D.prototype.arc;
     const nativeBeginPath = CanvasRenderingContext2D.prototype.beginPath;
     const nativeFill = CanvasRenderingContext2D.prototype.fill;
+    const nativeStroke = CanvasRenderingContext2D.prototype.stroke;
+    window.__gravityTrailStrokeStyles = [];
+    CanvasRenderingContext2D.prototype.stroke = function (...args) {
+      if (this.canvas && this.canvas.id === "c" && Math.abs(this.lineWidth - 1.35) < 1e-9) {
+        const styles = window.__gravityTrailStrokeStyles;
+        if (styles.length < 8192) styles.push(String(this.strokeStyle));
+      }
+      return nativeStroke.apply(this, args);
+    };
     window.__gravityBodyArcCount = 0;
     window.__gravityBodyDiscs = [];
     CanvasRenderingContext2D.prototype.beginPath = function (...args) {
@@ -170,17 +179,21 @@ const EXPECTED_PRESETS = [
       moonTierUi.pointerEvents === "auto" && moonTierUi.width > 0 && moonTierUi.height > 0 &&
       JSON.stringify(moonTierUi.buttons) === JSON.stringify(["20", "40", "55"]),
       "Solar System moon-tier controls must be visible and contain 20/40/55 buttons: " + JSON.stringify(moonTierUi));
-    const moonColorsByTier = {};
-    async function captureMoonColors(tier) {
-      moonColorsByTier[tier] = await page.evaluate(() => {
+    const celestialColorsByTier = {};
+    async function captureCelestialColors(tier) {
+      celestialColorsByTier[tier] = await page.evaluate(() => {
         const definition = window.GravitySimulatorPresets["Solar System (24 Dec 2026)"];
         const bodies = definition.createBodies({
           mk(name, mass, x, y, vx, vy, hue, z, vz, visualRadius) {
             return { name, m: mass, x, y, z, vx, vy, vz, visualRadius };
           }
         });
-        return bodies.filter(body => body.moon).map(body => ({
+        return bodies.filter(body => body.star || body.planet || body.moon).map(body => ({
           name: body.name,
+          star: body.star === true,
+          planet: body.planet === true,
+          moon: body.moon === true,
+          fixedHue: body.fixedHue === true,
           hue: body.hue,
           saturation: body.colorSaturation,
           lightness: body.colorLightness
@@ -189,34 +202,84 @@ const EXPECTED_PRESETS = [
     }
     await page.locator(".solar-system-moon-tiers button").nth(0).click();
     await page.waitForFunction(() => (document.querySelector("#hud")?.textContent || "").includes("29 bodies"));
-    await captureMoonColors("Light");
+    await captureCelestialColors("Light");
     await page.locator(".solar-system-moon-tiers button").nth(1).click();
     await page.waitForFunction(() => (document.querySelector("#hud")?.textContent || "").includes("49 bodies"));
-    await captureMoonColors("Medium");
+    await captureCelestialColors("Medium");
     await page.locator(".solar-system-moon-tiers button").nth(2).click();
     await page.waitForFunction(() => (document.querySelector("#hud")?.textContent || "").includes("64 bodies"));
-    await captureMoonColors("Heavy");
+    await captureCelestialColors("Heavy");
 
     const expectedMoonCounts = { Light: 20, Medium: 40, Heavy: 55 };
-    const stableMoonColors = {};
+    const expectedPlanetPalette = {
+      Sun:      { hue: 50,  saturation: "100%", lightness: "50%" },
+      Mercury:  { hue: 350, saturation: "90%",  lightness: "56%" },
+      Venus:    { hue: 125, saturation: "65%",  lightness: "46%" },
+      Earth:    { hue: 220, saturation: "85%",  lightness: "57%" },
+      Mars:     { hue: 25,  saturation: "95%",  lightness: "55%" },
+      Jupiter:  { hue: 280, saturation: "75%",  lightness: "52%" },
+      Saturn:   { hue: 185, saturation: "95%",  lightness: "52%" },
+      Uranus:   { hue: 315, saturation: "90%",  lightness: "58%" },
+      Neptune:  { hue: 75,  saturation: "85%",  lightness: "52%" }
+    };
+    const stableCelestialColors = {};
     for (const tier of ["Light", "Medium", "Heavy"]) {
-      const entries = moonColorsByTier[tier];
-      assert.equal(entries.length, expectedMoonCounts[tier],
+      const entries = celestialColorsByTier[tier];
+      const moons = entries.filter(entry => entry.moon);
+      assert.equal(moons.length, expectedMoonCounts[tier],
         tier + " tier must assign colours to exactly " + expectedMoonCounts[tier] + " moons.");
+      const planetsAndSun = entries.filter(entry => entry.star || entry.planet);
+      assert.equal(planetsAndSun.length, 9,
+        tier + " tier must contain the Sun and all eight planets.");
+      for (const [name, expected] of Object.entries(expectedPlanetPalette)) {
+        const entry = planetsAndSun.find(body => body.name === name);
+        assert(entry, tier + " tier is missing " + name + ".");
+        assert.deepEqual(
+          { hue: entry.hue, saturation: entry.saturation, lightness: entry.lightness },
+          expected,
+          name + " must retain its approved b0e63f8 palette colour."
+        );
+        assert.equal(entry.fixedHue, true, name + " must not be hue-shifted by the active theme.");
+      }
       for (const entry of entries) {
+        assert.equal(entry.fixedHue, true, entry.name + " must use its preset-fixed hue.");
         const color = { hue: entry.hue, saturation: entry.saturation, lightness: entry.lightness };
-        if (stableMoonColors[entry.name]) {
-          assert.deepEqual(color, stableMoonColors[entry.name],
+        if (stableCelestialColors[entry.name]) {
+          assert.deepEqual(color, stableCelestialColors[entry.name],
             entry.name + " must keep the same body/trail colour in every moon tier.");
         } else {
-          stableMoonColors[entry.name] = color;
+          stableCelestialColors[entry.name] = color;
         }
       }
     }
-    assert.equal(Object.keys(stableMoonColors).length, 55,
+    assert.equal(Object.keys(stableCelestialColors).filter(name =>
+      celestialColorsByTier.Heavy.some(body => body.name === name && body.moon)).length, 55,
       "All 55 Solar System moons must have stable colour assignments.");
-    console.log("Solar System moon-tier controls and stable moon colours:",
-      JSON.stringify({ controls: moonTierUi, colourCount: Object.keys(stableMoonColors).length }));
+
+    // The engine must draw each trail from the exact body colour, at the established 58% opacity.
+    await page.evaluate(() => { window.__gravityTrailStrokeStyles.length = 0; });
+    await page.locator("#play").click();
+    await page.waitForTimeout(140);
+    await page.locator("#play").click();
+    const renderedTrailStyles = await page.evaluate(() =>
+      Array.from(new Set(window.__gravityTrailStrokeStyles.map(style => style.replace(/\\s+/g, "")))
+    );
+    const expectedTrailStyles = await page.evaluate(colors => {
+      const context = document.createElement("canvas").getContext("2d");
+      return colors.map(color => {
+        context.strokeStyle = "hsla(" + color.hue + "," + color.saturation + "," +
+          color.lightness + ",0.58)";
+        return context.strokeStyle.replace(/\\s+/g, "");
+      });
+    }, celestialColorsByTier.Heavy.map(entry => ({
+      hue: entry.hue, saturation: entry.saturation, lightness: entry.lightness
+    })));
+    assert(expectedTrailStyles.every(style => renderedTrailStyles.includes(style)),
+      "Every Sun, planet and moon trail must use its matching body colour at 58% opacity. Missing: " +
+      JSON.stringify(expectedTrailStyles.filter(style => !renderedTrailStyles.includes(style))));
+    console.log("Solar System approved Sun/planet palette, stable moon colours, matching trails:",
+      JSON.stringify({ controls: moonTierUi, celestialBodies: Object.keys(stableCelestialColors).length,
+        moonCount: expectedMoonCounts.Heavy, capturedTrailStyles: renderedTrailStyles.length }));
     const earthSizing = await page.evaluate(() => {
       const definition = window.GravitySimulatorPresets["Solar System (24 Dec 2026)"];
       const ep = window.SOLAR_SYSTEM_EPHEMERIS;
