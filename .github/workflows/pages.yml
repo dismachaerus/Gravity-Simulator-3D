@@ -14,6 +14,7 @@ on:
       - "physics/**"
       - "integrators/**"
       - "scripts/build_standalone.py"
+      - "scripts/browser_smoke_test.cjs"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -52,6 +53,27 @@ jobs:
           cp -R integrators site/integrators
           if [ -d assets ]; then cp -R assets site/assets; fi
           python3 scripts/build_standalone.py --output site/Gravity-Simulator-3D-standalone.html
+
+      - name: Set up Node.js for Chromium smoke tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Chromium smoke-test dependencies
+        run: |
+          npm install --prefix /tmp/gravity-smoke --no-save --no-package-lock playwright
+          /tmp/gravity-smoke/node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Run real-browser smoke tests
+        run: |
+          python3 -m http.server 8000 --directory site >/tmp/gravity-site-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/ >/dev/null; then break; fi
+            sleep 1
+          done
+          NODE_PATH=/tmp/gravity-smoke/node_modules node scripts/browser_smoke_test.cjs
 
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v3
