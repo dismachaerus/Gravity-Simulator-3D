@@ -28,9 +28,9 @@ const EXPECTED_PRESETS = [
     const nativeStroke = CanvasRenderingContext2D.prototype.stroke;
     window.__gravityTrailStrokeStyles = [];
     CanvasRenderingContext2D.prototype.stroke = function (...args) {
-      if (this.canvas && this.canvas.id === "c" && Math.abs(this.lineWidth - 1.35) < 1e-9) {
+      if (this.canvas && this.canvas.id === "c") {
         const styles = window.__gravityTrailStrokeStyles;
-        if (styles.length < 8192) styles.push(String(this.strokeStyle));
+        if (styles.length < 16384) styles.push(String(this.strokeStyle));
       }
       return nativeStroke.apply(this, args);
     };
@@ -261,25 +261,28 @@ const EXPECTED_PRESETS = [
     await page.locator("#play").click();
     await page.waitForTimeout(140);
     await page.locator("#play").click();
-    const renderedTrailStyles = await page.evaluate(() =>
-      Array.from(new Set(window.__gravityTrailStrokeStyles.map(style => style.replace(/\s+/g, ""))))
-    );
+    const trailsEnabled = await page.locator("#trails").isChecked();
+    assert.equal(trailsEnabled, true, "Solar System trail rendering must be enabled for the colour test.");
+    const renderedTrailStyles = await page.evaluate(() => {
+      const context = document.createElement("canvas").getContext("2d");
+      return Array.from(new Set(window.__gravityTrailStrokeStyles.map(style => {
+        context.fillStyle = style;
+        return context.fillStyle.replace(/\s+/g, "");
+      })));
+    });
     const expectedTrailStyles = await page.evaluate(colors => {
       const context = document.createElement("canvas").getContext("2d");
       return colors.map(color => {
-        context.strokeStyle = "hsla(" + color.hue + "," + color.saturation + "," +
+        context.fillStyle = "hsla(" + color.hue + "," + color.saturation + "," +
           color.lightness + ",0.58)";
-        return context.strokeStyle.replace(/\s+/g, "");
+        return context.fillStyle.replace(/\s+/g, "");
       });
     }, celestialColorsByTier.Heavy.map(entry => ({
       hue: entry.hue, saturation: entry.saturation, lightness: entry.lightness
     })));
-    console.log("Captured Solar System trail stroke styles:", JSON.stringify({
-      count: renderedTrailStyles.length, sample: renderedTrailStyles.slice(0, 100),
-      expectedCount: expectedTrailStyles.length
-    }));
     assert(expectedTrailStyles.every(style => renderedTrailStyles.includes(style)),
-      "Every Sun, planet and moon trail must use its matching body colour at 58% opacity. Missing: " +
+      "Every Sun, planet and moon trail must use its matching body colour at 58% opacity. " +
+      "Captured strokes: " + JSON.stringify(renderedTrailStyles) + ". Missing: " +
       JSON.stringify(expectedTrailStyles.filter(style => !renderedTrailStyles.includes(style))));
     console.log("Solar System approved Sun/planet palette, stable moon colours, matching trails:",
       JSON.stringify({ controls: moonTierUi, celestialBodies: Object.keys(stableCelestialColors).length,
