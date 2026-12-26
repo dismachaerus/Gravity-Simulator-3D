@@ -191,11 +191,12 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
 <label for="bodyScale">Drawn body size <span id="bodyScaleVal">1.0×</span></label><input type="range" id="bodyScale" min="0.5" max="3" step="0.1" value="1">
 <p class="hint">Displayed radius scales as the cube root of mass, as for equal-density spheres. This visual setting does not alter collision radii or gravity.</p>
 <label style="margin-top:4px"><input type="checkbox" id="place">Place by dragging on the canvas</label>
-<p class="hint">With placing on, press and drag to set x-y position and velocity on the z plane entered above. The z position and z velocity come from their fields.</p>
+<p class="hint">Mass, position and velocity boxes supply the numerical state used by the active physics model, in that preset’s simulator units. kg and km readouts are display conversions only.</p>
+<p class="hint">Place mode uses the entered z value as a real 3D depth plane. Bodies can overlap on screen while remaining far apart in depth. Select the target body first to copy its exact coordinates into the boxes, then adjust the offset.</p>
 </section>
 </div>
 </aside>
 </div>
-<script src="bootstrap.js?v=20261226-SEM-scale-1"></script>
+<script src="bootstrap.js?v=20261226-Earth-mass-radius-1"></script>
 </body>
 </html>
