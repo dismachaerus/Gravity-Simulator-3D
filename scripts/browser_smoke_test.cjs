@@ -18,8 +18,11 @@ const EXPECTED_PRESETS = [
   const pageErrors = [];
   const failedRequests = [];
   const badScriptResponses = [];
+  const consoleErrors = [];
+  let currentPresetUnderTest = "startup";
 
   page.on("pageerror", error => pageErrors.push(error.stack || error.message));
+  page.on("console", message => { if (message.type() === "error") consoleErrors.push(message.text()); });
   page.on("requestfailed", request => failedRequests.push({
     url: request.url(),
     error: request.failure()?.errorText || "request failed"
@@ -84,7 +87,16 @@ const EXPECTED_PRESETS = [
     });
 
     for (const [name, expectedBodies] of EXPECTED_PRESETS) {
-      await page.locator("#preset").selectOption({ label: "Preset: " + name });
+      currentPresetUnderTest = name;
+      const selectedValue = await page.locator("#preset").selectOption({ label: "Preset: " + name });
+      await page.waitForTimeout(120);
+      const immediateState = await page.evaluate(() => ({
+        selectedValue: document.querySelector("#preset")?.value || "",
+        hud: document.querySelector("#hud")?.textContent || "",
+        canvasWidth: document.querySelector("#c")?.width || 0,
+        canvasHeight: document.querySelector("#c")?.height || 0
+      }));
+      console.log("Preset switch:", JSON.stringify({ name, expectedBodies, selectedValue, immediateState }));
       await page.waitForFunction(count => {
         const text = document.querySelector("#hud")?.textContent || "";
         return text.includes(String(count) + " bodies");
@@ -123,6 +135,15 @@ const EXPECTED_PRESETS = [
       pageErrors,
       failedRequests,
       badScriptResponses,
+      consoleErrors,
+      currentPresetUnderTest,
+      browserState: await page.evaluate(() => ({
+        selectedValue: document.querySelector("#preset")?.value || "",
+        hud: document.querySelector("#hud")?.textContent || "",
+        presetOptions: Array.from(document.querySelector("#preset")?.options || []).map(o => ({ value: o.value, label: o.textContent })),
+        canvasWidth: document.querySelector("#c")?.width || 0,
+        canvasHeight: document.querySelector("#c")?.height || 0
+      })).catch(() => null),
       currentUrl: page.url()
     }, null, 2));
     process.exitCode = 1;
