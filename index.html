@@ -7,7 +7,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Gravity Simulator 3D">
 <meta property="og:title" content="Gravity Simulator 3D">
-<meta property="og:description" content="Explore three-dimensional Newtonian gravity and N-body orbital motion.">
+<meta property="og:description" content="Explore three-dimensional gravitational N-body motion in an interactive simulation.">
 <meta property="og:url" content="https://ifaac.github.io/Gravity-Simulator-3D/">
 <meta property="og:image" content="https://ifaac.github.io/Gravity-Simulator-3D/assets/image.jpg?v=20261225-1">
 <meta property="og:image:secure_url" content="https://ifaac.github.io/Gravity-Simulator-3D/assets/image.jpg?v=20261225-1">
@@ -146,7 +146,7 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
 </div><div id="hud"></div><div id="presetUiHost" aria-live="off"></div></div>
 <aside>
 <h1>Gravity Simulator 3D</h1>
-<p class="sub">A real-time, three-dimensional Newtonian N-body model. Every body gravitationally influences every other body along all three spatial axes.</p>
+<p class="sub">A real-time, three-dimensional gravitational N-body simulation. Every body influences every other body along all three spatial axes.</p>
 <div class="row"><button id="readme">Read me: physics &amp; orbital drift</button></div>
 
 <section><h2>Simulation</h2>
@@ -196,47 +196,6 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
 </div>
 </aside>
 </div>
-<dialog id="readmeDialog" style="max-width:min(680px,calc(100vw - 28px));max-height:85vh;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);padding:22px;box-shadow:0 18px 60px rgba(0,0,0,.4)">
-  <h2 style="font-size:19px;margin:0 0 12px">How the physics works — and why the bodies may drift</h2>
-  <p>This is a <b>real-time Newtonian N-body simulation</b>, not a pre-rendered animation with fixed orbital paths. At every integration step, the engine recalculates the gravitational acceleration between every pair of bodies using their current positions. Each body influences all the others, so the trajectories evolve in response to their mutual gravitational interactions.</p>
-  <p>The engine advances the system with a <b>leapfrog-style numerical integration</b>. Motion and gravity are evaluated in all three spatial dimensions. Gravity is softened at very short distances (except in the Solar System preset, which uses unsoftened gravity and four times shorter steps), and collisions can optionally merge bodies. This is Newtonian mechanics, not a relativistic ephemeris.</p>
-  <p><b>Numerical precision:</b> calculations use JavaScript's 64-bit floating-point numbers (about 15–16 significant decimal digits). The engine uses compensated summation when accumulating gravitational accelerations, total momentum, and centre-of-mass quantities. This reduces rounding loss in long sums; it does not make the arithmetic arbitrary-precision or remove the sensitivity of chaotic systems to small numerical differences.</p>
-  <p>You may notice that the planets and other bodies do not always orbit around a stationary centre. The whole system can travel through space while the bodies continue their orbital motion. Depending on the camera angle, this may look like a sweeping or helicoidal trajectory.</p>
-  <p>This is a consequence of the <b>initial total momentum</b> of the system.</p>
-  <h3>1. Every initial velocity contributes momentum</h3>
-  <p>The momentum of body i is <b>𝐩ᵢ = mᵢ𝐯ᵢ</b>. The total momentum is <b>𝐏ₜₒₜₐₗ = Σ(mᵢ𝐯ᵢ)</b>, including x, y, and z components.</p>
-  <p>If these momenta do not balance, total momentum is nonzero. Internal gravitational forces cannot change the total momentum of an isolated system, so its centre of mass continues moving at constant velocity.</p>
-  <h3>2. The centre of mass is moving</h3>
-  <p>Total mass: <b>Mₜₒₜₐₗ = Σmᵢ</b>.</p>
-  <p>Centre-of-mass velocity: <b>V꜀ₘ = Pₜₒₜₐₗ / Mₜₒₜₐₗ</b>.</p>
-  <p>Each body's motion combines its motion relative to the centre of mass with the common translational motion of that centre. The apparent path depends on the reference frame and camera projection.</p>
-  <p><b>Important:</b> The camera and the simulated motion are both three-dimensional. A body with z = 0 and v<sub>z</sub> = 0 remains in the original x-y plane unless another body or initial condition gives it an out-of-plane gravitational interaction.</p>
-  <h3>3. How to obtain stationary orbital motion</h3>
-  <p>To make the centre of mass stationary, subtract the same centre-of-mass velocity from every body's initial velocity:</p>
-  <p><b>vᵢ′ = vᵢ − V꜀ₘ</b></p>
-  <p>Component by component: <b>vₓᵢ′ = vₓᵢ − V꜀ₘ,ₓ</b>, <b>vᵧᵢ′ = vᵧᵢ − V꜀ₘ,ᵧ</b>, and <b>v<span style="font-size:0.62em;vertical-align:-0.25em">z</span>ᵢ′ = v<span style="font-size:0.62em;vertical-align:-0.25em">z</span>ᵢ − V꜀ₘ,<span style="font-size:0.62em;vertical-align:-0.25em">z</span></b>.</p>
-  <p>Then <b>Pₜₒₜₐₗ′ = 0</b>. Positions, masses and relative velocities are unchanged. Only the common translational motion is removed.</p>
-  <p><b>Do not set every velocity to zero.</b> That would destroy the orbital conditions. Use the <b>Set total momentum to zero</b> control to perform the correction automatically. The trail history is restarted because its old points belong to the previous reference frame.</p>
-  <p><b>About preset names:</b> the four-planet preset uses exoplanet catalogue names as mass-scale references, ordered to roughly match the model masses: Proxima Centauri b (about 1.055 Earth masses), GJ 3998 b (about 2.47), TRAPPIST-1 e (about 0.692), and OGLE-2005-BLG-390L b (about 5.5). These planets belong to different real star systems; here their names are illustrative labels only. The simulated masses, distances, velocities, and orbits are not their measured physical parameters. The comet-flyby preset also uses familiar astronomical labels, but its parameters are illustrative.</p>
-  <h3>4. What about the Solar System?</h3>
-  <p>The Sun is not an absolutely stationary centre. It moves in response to the gravitational influence of the planets and other bodies. Astronomers often use a barycentric reference frame, in which the system's centre of mass is at rest.</p>
-  <p>Neither a drifting nor a zero-total-momentum configuration is inherently more physical. They describe the same internal gravitational dynamics in different inertial reference frames.</p>
-  <div class="row" style="margin-top:18px"><button id="closeReadme" class="main">Close</button></div>
-</dialog>
-<script src="presets/solar-system-ephemeris.js"></script>
-<script src="data/physical-metadata.js"></script>
-<script src="physics/newtonian.js"></script>
-<script src="physics/merge-overlap.js"></script>
-<script src="integrators/leapfrog-kdk.js"></script>
-<script src="presets/physical-display.js"></script>
-<script src="presets/registry.js"></script>
-<script src="presets/solar-system.js"></script>
-<script src="presets/sun-earth-moon.js"></script>
-<script src="presets/star-four-planets.js"></script>
-<script src="presets/binary-star.js"></script>
-<script src="presets/figure-eight.js"></script>
-<script src="presets/comet-flyby.js"></script>
-<script src="presets/disc-200.js"></script>
-<script src="engine/engine.js"></script>
+<script src="bootstrap.js"></script>
 </body>
 </html>
