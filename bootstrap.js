@@ -23,6 +23,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
   var files = root.GRAVITY_SIMULATOR_SCRIPT_FILES;
   var currentScript = document.currentScript;
   var baseUrl = currentScript && currentScript.src ? currentScript.src : document.baseURI;
+  var assetVersion = "20261226-185";
 
   function showLoadError(path) {
     var hud = document.getElementById("hud");
@@ -34,7 +35,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
     var path = files[index];
     var script = document.createElement("script");
     script.async = false;
-    script.src = new URL(path, baseUrl).href;
+    script.src = new URL(path, baseUrl).href + "?v=" + encodeURIComponent(assetVersion);
     script.onload = function () { loadNext(index + 1); };
     script.onerror = function () { showLoadError(path); };
     document.head.appendChild(script);
