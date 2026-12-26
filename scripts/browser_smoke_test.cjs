@@ -274,6 +274,10 @@ const EXPECTED_PRESETS = [
     }, celestialColorsByTier.Heavy.map(entry => ({
       hue: entry.hue, saturation: entry.saturation, lightness: entry.lightness
     })));
+    console.log("Captured Solar System trail stroke styles:", JSON.stringify({
+      count: renderedTrailStyles.length, sample: renderedTrailStyles.slice(0, 100),
+      expectedCount: expectedTrailStyles.length
+    }));
     assert(expectedTrailStyles.every(style => renderedTrailStyles.includes(style)),
       "Every Sun, planet and moon trail must use its matching body colour at 58% opacity. Missing: " +
       JSON.stringify(expectedTrailStyles.filter(style => !renderedTrailStyles.includes(style))));
