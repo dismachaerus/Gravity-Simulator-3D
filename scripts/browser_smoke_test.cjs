@@ -152,6 +152,31 @@ const EXPECTED_PRESETS = [
     currentPresetUnderTest = "Solar System added-body mass and radius";
     await page.locator("#preset").selectOption({ label: "Preset: Solar System (24 Dec 2026)" });
     await page.waitForFunction(() => (document.querySelector("#hud")?.textContent || "").includes("64 bodies"));
+    const moonTierUi = await page.locator(".solar-system-moon-tiers").evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return {
+        display: style.display,
+        visibility: style.visibility,
+        opacity: style.opacity,
+        pointerEvents: style.pointerEvents,
+        width: rect.width,
+        height: rect.height,
+        buttons: Array.from(el.querySelectorAll("button")).map(button => button.textContent.trim())
+      };
+    }).catch(() => null);
+    assert(moonTierUi && moonTierUi.display === "flex" &&
+      moonTierUi.visibility === "visible" && Number(moonTierUi.opacity) > 0 &&
+      moonTierUi.pointerEvents === "auto" && moonTierUi.width > 0 && moonTierUi.height > 0 &&
+      JSON.stringify(moonTierUi.buttons) === JSON.stringify(["20", "40", "55"]),
+      "Solar System moon-tier controls must be visible and contain 20/40/55 buttons: " + JSON.stringify(moonTierUi));
+    await page.locator(".solar-system-moon-tiers button").nth(0).click();
+    await page.waitForFunction(() => (document.querySelector("#hud")?.textContent || "").includes("29 bodies"));
+    await page.locator(".solar-system-moon-tiers button").nth(1).click();
+    await page.waitForFunction(() => (document.querySelector("#hud")?.textContent || "").includes("49 bodies"));
+    await page.locator(".solar-system-moon-tiers button").nth(2).click();
+    await page.waitForFunction(() => (document.querySelector("#hud")?.textContent || "").includes("64 bodies"));
+    console.log("Solar System moon-tier controls:", JSON.stringify(moonTierUi));
     const earthSizing = await page.evaluate(() => {
       const definition = window.GravitySimulatorPresets["Solar System (24 Dec 2026)"];
       const ep = window.SOLAR_SYSTEM_EPHEMERIS;
