@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "index.html"
+      - "bootstrap.js"
+      - "ui/**"
       - "assets/**"
       - "presets/**"
       - "data/**"
@@ -41,6 +43,8 @@ jobs:
         run: |
           mkdir -p site
           cp index.html site/index.html
+          cp bootstrap.js site/bootstrap.js
+          cp -R ui site/ui
           cp -R presets site/presets
           cp -R data site/data
           cp -R engine site/engine
