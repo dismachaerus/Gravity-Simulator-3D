@@ -23,10 +23,27 @@ const EXPECTED_PRESETS = [
 
   await page.addInitScript(() => {
     const nativeArc = CanvasRenderingContext2D.prototype.arc;
+    const nativeBeginPath = CanvasRenderingContext2D.prototype.beginPath;
+    const nativeFill = CanvasRenderingContext2D.prototype.fill;
     window.__gravityBodyArcCount = 0;
+    window.__gravityBodyDiscs = [];
+    CanvasRenderingContext2D.prototype.beginPath = function (...args) {
+      this.__gravityLastBodyArc = null;
+      return nativeBeginPath.apply(this, args);
+    };
     CanvasRenderingContext2D.prototype.arc = function (x, y, radius, ...rest) {
       if (Number.isFinite(radius) && radius >= 2.5) window.__gravityBodyArcCount++;
+      if (this.canvas && this.canvas.id === "c" && Number.isFinite(radius)) {
+        this.__gravityLastBodyArc = { x, y, radius };
+      }
       return nativeArc.call(this, x, y, radius, ...rest);
+    };
+    CanvasRenderingContext2D.prototype.fill = function (...args) {
+      if (this.canvas && this.canvas.id === "c" && this.__gravityLastBodyArc) {
+        window.__gravityBodyDiscs.push(this.__gravityLastBodyArc);
+        this.__gravityLastBodyArc = null;
+      }
+      return nativeFill.apply(this, args);
     };
   });
 
@@ -129,6 +146,86 @@ const EXPECTED_PRESETS = [
       if (name === "Disc of 200 bodies") await page.screenshot({ path: "browser-disc-200.png", fullPage: true });
       assert.deepEqual(pageErrors, [], "Browser JavaScript errors after selecting " + name);
     }
+
+    // Verify the Sun–Earth–Moon preset uses the same 3 px floor for its
+    // native bodies and added bodies, then verify the added-body radius grows
+    // with the preset's physical ×20 display factor when zoomed in.
+    await page.locator("#preset").selectOption({ label: "Preset: Sun – Earth – Moon (23 Dec 2026)" });
+    await page.waitForFunction(() => (document.querySelector("#hud")?.textContent || "").includes("3 bodies"));
+    const semClassification = await page.evaluate(() => {
+      const definition = window.GravitySimulatorPresets["Sun – Earth – Moon (23 Dec 2026)"];
+      const bodies = definition.createBodies({
+        mk(name, mass, x, y, vx, vy, hue, z, vz, visualRadius) {
+          return { name, mass, x, y, vx, vy, hue, z, vz, visualRadius };
+        }
+      });
+      const sizing = definition.estimateAddedBodySizing(1);
+      return {
+        bodyFlags: bodies.map(body => ({
+          name: body.name,
+          star: body.star === true,
+          planet: body.planet === true,
+          moon: body.moon === true
+        })),
+        visualScale: definition.settings.addedBodyVisualScale,
+        minimumScreenRadius: definition.settings.addedBodyMinScreenRadius,
+        estimatedPhysicalRadiusUnits: sizing.physicalRadiusUnits,
+        estimatedVisualRadius: sizing.visualRadius,
+        scaleRatio: sizing.visualRadius / sizing.physicalRadiusUnits
+      };
+    });
+    assert.deepEqual(semClassification.bodyFlags, [
+      { name: "Sun", star: true, planet: false, moon: false },
+      { name: "Earth", star: false, planet: true, moon: false },
+      { name: "Moon", star: false, planet: false, moon: true }
+    ], "Sun–Earth–Moon native bodies must use the shared star/planet/moon rendering rules.");
+    assert.equal(semClassification.visualScale, 20, "Sun–Earth–Moon added-body visual factor must remain ×20.");
+    assert.equal(semClassification.minimumScreenRadius, 3, "Sun–Earth–Moon added-body minimum screen radius must remain 3 px.");
+    assert(Math.abs(semClassification.scaleRatio - 20) < 1e-10,
+      "Added-body visual radius must be physical radius ×20.");
+
+    await page.locator("#follow").selectOption("sel");
+    await page.locator("#m").fill("1");
+    await page.locator("#name").fill("Scale probe");
+    await page.locator("#x").fill("200000");
+    await page.locator("#y").fill("0");
+    await page.locator("#z").fill("0");
+    await page.locator("#vx").fill("0");
+    await page.locator("#vy").fill("0");
+    await page.locator("#vz").fill("0");
+    await page.locator("#add").click();
+    for (let i = 0; i < 12; i++) await page.locator("#zin").click();
+    await page.waitForTimeout(120);
+    const addedBodyRendering = await page.evaluate(() => {
+      const canvas = document.querySelector("#c");
+      const rect = canvas.getBoundingClientRect();
+      const cx = rect.width / 2;
+      const cy = rect.height / 2;
+      const hud = document.querySelector("#hud")?.textContent || "";
+      const zoomMatch = hud.match(/zoom\\s+([0-9.]+)×/);
+      const zoom = zoomMatch ? Number(zoomMatch[1]) : NaN;
+      const definition = window.GravitySimulatorPresets["Sun – Earth – Moon (23 Dec 2026)"];
+      const sizing = definition.estimateAddedBodySizing(1);
+      const discs = (window.__gravityBodyDiscs || []).filter(d =>
+        Math.abs(d.x - cx) < 2 && Math.abs(d.y - cy) < 2 && d.radius >= 2.5
+      );
+      return {
+        zoom,
+        canvasCenter: [cx, cy],
+        expectedRadius: sizing.visualRadius * zoom,
+        measuredCenterDiscRadii: discs.map(d => d.radius),
+        hud
+      };
+    });
+    assert(Number.isFinite(addedBodyRendering.zoom) && addedBodyRendering.zoom > 3,
+      "Scale probe must be sufficiently zoomed for its physical radius to exceed the 3 px minimum.");
+    assert(addedBodyRendering.measuredCenterDiscRadii.some(r =>
+      Math.abs(r - addedBodyRendering.expectedRadius) <= Math.max(1, addedBodyRendering.expectedRadius * 0.06)
+    ), "Added body was not rendered at its calculated ×20 physical radius: " + JSON.stringify(addedBodyRendering));
+    console.log("Sun–Earth–Moon added-body scale:", JSON.stringify({
+      classification: semClassification,
+      rendering: addedBodyRendering
+    }));
 
     await page.locator("#readme").click();
     assert.equal(await page.locator("#readmeDialog").evaluate(el => el.open), true,
