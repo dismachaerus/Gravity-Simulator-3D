@@ -50,11 +50,16 @@
     },
     createBodies:function(api){
       var mk=api.mk;
-      return [
+      var bodies=[
         mk("Sun",8000000,0.000186875928815774,-0.014952963719766,0.00012360207008156,0.00000198070703519107,40,0.000000931302134387972,-0.000000000712421163128441,465.0467260962160),
         mk("Earth",24.027916929,-61.5018617701264,4917.89810291623,-40.635409298575,-0.655714254674618,200,-0.318221975896661,0.000907439716189714,4.258750455597228),
         mk("Moon",0.295544269,-58.3526961734098,4929.42286074308,-42.0658525792828,-0.305228862501343,50,0.662486629789559,-0.0544910475447394,1.1613801666229200)
       ];
+      /* Match the renderer's physical-body screen-size treatment used by Solar System. */
+      bodies[0].star=true;
+      bodies[1].planet=true;
+      bodies[2].moon=true;
+      return bodies;
     }
   };
   var display=root.createPhysicalPresetDisplay(definition);
