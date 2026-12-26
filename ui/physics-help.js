@@ -5,7 +5,7 @@
   var dialog = document.createElement("dialog");
   dialog.id = "readmeDialog";
   dialog.style.cssText = "max-width:min(680px,calc(100vw - 28px));max-height:85vh;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);padding:22px;box-shadow:0 18px 60px rgba(0,0,0,.4)";
-  dialog.innerHTML = \`
+  dialog.innerHTML = `
     <h2 style="font-size:19px;margin:0 0 12px">How the simulation works — and why bodies may drift</h2>
     <p>This is a real-time, three-dimensional N-body simulation, not a pre-rendered animation with fixed orbital paths. At every integration step, the active model evaluates the interaction between bodies using their current positions. Each body influences the others, so trajectories evolve in response to the system's changing state.</p>
     <p>The active preset selects its force model, integration method, collision model, units and numerical parameters. The engine coordinates those components; it does not prescribe one preset's physical constants or initial conditions for every system.</p>
@@ -26,6 +26,6 @@
     <p><b>Do not set every velocity to zero.</b> That would destroy the initial orbital conditions. Use <b>Set total momentum to zero</b> when the active model supports this Newtonian frame operation. The trail history is restarted because its old points belong to the previous reference frame.</p>
     <p>Neither a drifting nor a zero-total-momentum configuration is inherently more physical. They describe the same internal Newtonian dynamics in different inertial reference frames.</p>
     <div class="row" style="margin-top:18px"><button id="closeReadme" class="main">Close</button></div>
-  \`;
+  `;
   document.body.appendChild(dialog);
 })(window);
