@@ -147,6 +147,96 @@ const EXPECTED_PRESETS = [
       assert.deepEqual(pageErrors, [], "Browser JavaScript errors after selecting " + name);
     }
 
+    // Verify mass-box values reach the Newtonian force model unchanged, and
+    // verify an Earth-mass added body has Earth's physical radius/collision size.
+    currentPresetUnderTest = "Solar System added-body mass and radius";
+    await page.locator("#preset").selectOption({ label: "Preset: Solar System (24 Dec 2026)" });
+    await page.waitForFunction(() => (document.querySelector("#hud")?.textContent || "").includes("64 bodies"));
+    const earthSizing = await page.evaluate(() => {
+      const definition = window.GravitySimulatorPresets["Solar System (24 Dec 2026)"];
+      const ep = window.SOLAR_SYSTEM_EPHEMERIS;
+      const sourceEarth = ep.bodies.find(body => body.name === "Earth");
+      const nativeBodies = definition.createBodies({
+        mk(name, mass, x, y, vx, vy, hue, z, vz, visualRadius) {
+          return { name, m: mass, x, y, z, vx, vy, vz, visualRadius };
+        }
+      });
+      const earth = nativeBodies.find(body => body.name === "Earth");
+      const sizing = definition.estimateAddedBodySizing(24);
+      return {
+        earthMassUnits: sourceEarth.massUnits,
+        earthRadiusUnits: earth.solidRadius,
+        addedBodyRadiusUnits: sizing.physicalRadiusUnits,
+        earthDrawnRadius: earth.visualRadius,
+        addedBodyDrawnRadius: sizing.visualRadius,
+        collisionRadiusMode: definition.settings.collision.addedBodyRadiusMode,
+        assumedDensityKgM3: definition.settings.addedBodyDensityKgM3
+      };
+    });
+    assert(Math.abs(earthSizing.addedBodyRadiusUnits / earthSizing.earthRadiusUnits - 1) < 0.001,
+      "A 24-unit added body should have approximately Earth's physical radius: " + JSON.stringify(earthSizing));
+    assert(Math.abs(earthSizing.addedBodyDrawnRadius / earthSizing.earthDrawnRadius - 1) < 0.001,
+      "A 24-unit added body should be drawn at approximately Earth's native radius: " + JSON.stringify(earthSizing));
+    assert.equal(earthSizing.collisionRadiusMode, "physical",
+      "Solar System added bodies must use physical collision radii.");
+    await page.evaluate(() => {
+      const model = window.GravityPhysicsModels.newtonian;
+      window.__gravityOriginalCompute = model.computeAccelerations;
+      window.__gravityPhysicsCaptures = [];
+      model.computeAccelerations = function (q) {
+        window.__gravityOriginalCompute(q);
+        window.__gravityPhysicsCaptures.push(q.bodies.map(b => ({
+          name: b.name, m: b.m, x: b.x, y: b.y, z: b.z, ax: b.ax, ay: b.ay, az: b.az,
+          solidRadius: b.solidRadius
+        })));
+      };
+    });
+    const earthInitialState = await page.evaluate(() => {
+      const earth = window.SOLAR_SYSTEM_EPHEMERIS.bodies.find(body => body.name === "Earth");
+      return { x: earth.x, y: earth.y, z: earth.z };
+    });
+    await page.locator("#m").fill("24");
+    await page.locator("#name").fill("Entered mass probe");
+    await page.locator("#x").fill(String(earthInitialState.x + 1));
+    await page.locator("#y").fill(String(earthInitialState.y));
+    await page.locator("#z").fill(String(earthInitialState.z));
+    await page.locator("#vx").fill("0");
+    await page.locator("#vy").fill("0");
+    await page.locator("#vz").fill("0");
+    await page.locator("#add").click();
+    await page.locator("#step").click();
+    const massBoxForce = await page.evaluate(() => {
+      const first = window.__gravityPhysicsCaptures[0] || [];
+      const earth = first.find(body => body.name === "Earth");
+      const added = first.find(body => body.name === "Entered mass probe");
+      if (!earth || !added) return null;
+      const pair = [
+        { m: earth.m, x: earth.x, y: earth.y, z: earth.z, ax: 0, ay: 0, az: 0 },
+        { m: added.m, x: added.x, y: added.y, z: added.z, ax: 0, ay: 0, az: 0 }
+      ];
+      window.__gravityOriginalCompute({ bodies: pair, G: 1, softening: 0 });
+      return {
+        enteredMassUnits: added.m,
+        earthMassUnits: earth.m,
+        separationUnits: Math.hypot(added.x - earth.x, added.y - earth.y, added.z - earth.z),
+        earthAccelerationFromAddedBody: pair[0].ax,
+        addedAccelerationFromEarth: pair[1].ax,
+        addedSolidRadius: added.solidRadius
+      };
+    });
+    assert(massBoxForce, "The added mass probe did not reach the force calculation.");
+    assert.equal(massBoxForce.enteredMassUnits, 24,
+      "The mass box must be passed directly as the body's gravitational mass.");
+    assert(Math.abs(massBoxForce.separationUnits - 1) < 1e-9,
+      "The test pair must be separated by one simulator length unit.");
+    assert(Math.abs(massBoxForce.earthAccelerationFromAddedBody - 24) < 1e-8,
+      "A 24-unit body at 1-unit separation must produce 24 acceleration units on Earth.");
+    assert(Math.abs(massBoxForce.addedAccelerationFromEarth + massBoxForce.earthMassUnits) < 1e-8,
+      "The added body's acceleration must use Earth's actual simulator mass.");
+    assert(Math.abs(massBoxForce.addedSolidRadius - earthSizing.addedBodyRadiusUnits) < 1e-9,
+      "Added-body physical collision radius must match its mass/density radius.");
+    console.log("Solar System added-body mass/radius:", JSON.stringify({ earthSizing, massBoxForce }));
+
     // Verify the Sun–Earth–Moon preset uses the same 3 px floor for its
     // native bodies and added bodies, then verify the added-body radius grows
     // with the preset's physical ×20 display factor when zoomed in.
