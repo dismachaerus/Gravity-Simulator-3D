@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 from pathlib import Path
 from urllib.parse import urlparse
@@ -14,6 +15,44 @@ SCRIPT_TAG = re.compile(
 )
 
 
+
+BOOTSTRAP_MANIFEST = re.compile(
+    r"window\\.GRAVITY_SIMULATOR_SCRIPT_FILES\\s*=\\s*(\\[[\\s\\S]*?\\]);"
+)
+
+
+def inline_bootstrap_modules() -> str:
+    bootstrap_path = ROOT / "bootstrap.js"
+    source = bootstrap_path.read_text(encoding="utf-8")
+    match = BOOTSTRAP_MANIFEST.search(source)
+    if not match:
+        raise RuntimeError("bootstrap.js does not expose a readable module manifest")
+
+    module_paths = json.loads(match.group(1))
+    if not isinstance(module_paths, list) or not module_paths:
+        raise RuntimeError("bootstrap.js module manifest must be a non-empty array")
+    if module_paths[-1] != "engine/engine.js":
+        raise RuntimeError("engine/engine.js must remain the final bootstrap module")
+
+    blocks = []
+    for relative in module_paths:
+        if not isinstance(relative, str):
+            raise RuntimeError("Every bootstrap module path must be a string")
+        script_path = (ROOT / relative).resolve()
+        if ROOT not in script_path.parents or not script_path.is_file():
+            raise FileNotFoundError(f"Bootstrap module was not found: {relative}")
+        content = script_path.read_text(encoding="utf-8")
+        safe_name = relative.replace("*/", "* /")
+        blocks.append(
+            "<script>\\n"
+            f"/* BEGIN INLINED: {safe_name} */\\n"
+            f"{content}\\n"
+            f"/* END INLINED: {safe_name} */\\n"
+            "</script>"
+        )
+    return "\\n".join(blocks)
+
+
 def inline_local_scripts(html: str) -> str:
     def replace(match: re.Match[str]) -> str:
         src = match.group("src")
@@ -22,6 +61,8 @@ def inline_local_scripts(html: str) -> str:
             return match.group(0)
 
         relative = src.split("?", 1)[0].split("#", 1)[0]
+        if relative == "bootstrap.js":
+            return inline_bootstrap_modules()
         script_path = (ROOT / relative).resolve()
         if ROOT not in script_path.parents or not script_path.is_file():
             raise FileNotFoundError(f"Local script referenced by index.html was not found: {src}")
