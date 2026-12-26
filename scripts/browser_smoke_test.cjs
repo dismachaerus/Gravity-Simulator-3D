@@ -262,14 +262,14 @@ const EXPECTED_PRESETS = [
     await page.waitForTimeout(140);
     await page.locator("#play").click();
     const renderedTrailStyles = await page.evaluate(() =>
-      Array.from(new Set(window.__gravityTrailStrokeStyles.map(style => style.replace(/\\s+/g, "")))
+      Array.from(new Set(window.__gravityTrailStrokeStyles.map(style => style.replace(/\s+/g, "")))
     );
     const expectedTrailStyles = await page.evaluate(colors => {
       const context = document.createElement("canvas").getContext("2d");
       return colors.map(color => {
         context.strokeStyle = "hsla(" + color.hue + "," + color.saturation + "," +
           color.lightness + ",0.58)";
-        return context.strokeStyle.replace(/\\s+/g, "");
+        return context.strokeStyle.replace(/\s+/g, "");
       });
     }, celestialColorsByTier.Heavy.map(entry => ({
       hue: entry.hue, saturation: entry.saturation, lightness: entry.lightness
