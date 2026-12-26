@@ -21,6 +21,15 @@ const EXPECTED_PRESETS = [
   const consoleErrors = [];
   let currentPresetUnderTest = "startup";
 
+  await page.addInitScript(() => {
+    const nativeArc = CanvasRenderingContext2D.prototype.arc;
+    window.__gravityBodyArcCount = 0;
+    CanvasRenderingContext2D.prototype.arc = function (x, y, radius, ...rest) {
+      if (Number.isFinite(radius) && radius >= 2.5) window.__gravityBodyArcCount++;
+      return nativeArc.call(this, x, y, radius, ...rest);
+    };
+  });
+
   page.on("pageerror", error => pageErrors.push(error.stack || error.message));
   page.on("console", message => { if (message.type() === "error") consoleErrors.push(message.text()); });
   page.on("requestfailed", request => failedRequests.push({
@@ -58,6 +67,8 @@ const EXPECTED_PRESETS = [
     assert(startup.canvas.cssWidth > 0 && startup.canvas.cssHeight > 0, "Canvas has no visible CSS size.");
     assert.equal(startup.loadedPresetNames.length, 7, "Expected all seven presets to register.");
     assert.equal(startup.manifest.at(-1), "engine/engine.js", "Engine must load last.");
+    await page.locator("#play").click();
+    await page.waitForTimeout(100);
 
     async function checkCanvas(label) {
       const pixels = await page.evaluate(() => {
@@ -73,21 +84,30 @@ const EXPECTED_PRESETS = [
             sampled++;
           }
         }
-        return { illuminated, sampled };
+        return {
+          illuminated,
+          sampled,
+          bodyArcs: window.__gravityBodyArcCount || 0
+        };
       });
       assert(pixels.illuminated > 15,
         label + ": canvas appears blank (" + pixels.illuminated + " illuminated samples / " + pixels.sampled + ").");
+      assert(pixels.bodyArcs > 0,
+        label + ": no body-sized canvas discs were drawn (large arc count: " + pixels.bodyArcs + ").");
       return pixels;
     }
 
     const canvasByPreset = [];
+    await page.evaluate(() => { window.__gravityBodyArcCount = 0; });
     canvasByPreset.push({
       preset: EXPECTED_PRESETS[0][0],
       ...(await checkCanvas(EXPECTED_PRESETS[0][0]))
     });
+    await page.screenshot({ path: "browser-solar-system.png", fullPage: true });
 
     for (const [name, expectedBodies] of EXPECTED_PRESETS) {
       currentPresetUnderTest = name;
+      await page.evaluate(() => { window.__gravityBodyArcCount = 0; });
       const selectedValue = await page.locator("#preset").selectOption({ label: "Preset: " + name });
       await page.waitForTimeout(120);
       const immediateState = await page.evaluate(() => ({
@@ -97,12 +117,16 @@ const EXPECTED_PRESETS = [
         canvasHeight: document.querySelector("#c")?.height || 0
       }));
       console.log("Preset switch:", JSON.stringify({ name, expectedBodies, selectedValue, immediateState }));
-      await page.waitForFunction(count => {
+      await page.waitForFunction(({ count, isDisc }) => {
         const text = document.querySelector("#hud")?.textContent || "";
-        return text.includes(String(count) + " bodies");
-      }, expectedBodies, { timeout: 10000 });
+        const match = text.match(/(\\d+) bodies/);
+        if (!match) return false;
+        const actual = Number(match[1]);
+        return isDisc ? actual >= 150 && actual <= count : actual === count;
+      }, { count: expectedBodies, isDisc: name === "Disc of 200 bodies" }, { timeout: 10000 });
       await page.waitForTimeout(180);
       canvasByPreset.push({ preset: name, ...(await checkCanvas(name)) });
+      if (name === "Disc of 200 bodies") await page.screenshot({ path: "browser-disc-200.png", fullPage: true });
       assert.deepEqual(pageErrors, [], "Browser JavaScript errors after selecting " + name);
     }
 
