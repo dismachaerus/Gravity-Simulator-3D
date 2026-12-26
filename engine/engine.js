@@ -24,7 +24,11 @@ var view={cx:0,cy:0,cz:0,s:1},camera={yaw:-25,pitch:60,roll:0},followOffset={x:0
 
 /* ---------- preset loading ---------- */
 function mk(n,m,x,y,vx,vy,h,z,vz,visualRadius){return{id:++uid,name:n,m:m,x:x,y:y,z:z==null?0:z,vx:vx,vy:vy,vz:vz==null?0:vz,visualRadius:visualRadius==null?null:visualRadius,ax:0,ay:0,az:0,hue:((colorIndex++)*137.50776405003785+42)%360,tr:[]}}
-function orbit(c,n,m,r,a,h,g){var v=Math.sqrt(g*c.m/r);return mk(n,m,c.x+r*Math.cos(a),c.y+r*Math.sin(a),c.vx-v*Math.sin(a),c.vy+v*Math.cos(a),h)}
+function createPresetOrbit(center,name,mass,radius,angle,hue,gravity){
+ var model=window.GravityPhysicsModels[gravity.model];
+ if(!model||typeof model.createCircularOrbit!=="function")throw new Error("The active physics model does not provide circular-orbit initial conditions.");
+ return model.createCircularOrbit({center:center,name:name,mass:mass,radius:radius,angle:angle,hue:hue,G:gravity.G,mk:mk});
+}
 var pre=$("preset");
 Object.keys(presets).forEach(function(k){var d=presets[k];if(typeof d.isAvailable==="function"&&!d.isAvailable())return;var o=document.createElement("option");o.textContent="Preset: "+k;o.value=k;pre.appendChild(o)});
 function load(k){
@@ -34,7 +38,7 @@ function load(k){
  var integration=settings.integration||{};
  if(!integration.method||!window.GravityIntegrators[integration.method])throw new Error("Unavailable integrator: "+integration.method);
  currentPreset=k;colorIndex=0;
- bodies=d.createBodies({mk:mk,G:physics.G,physics:physics,units:settings.units||{},orbit:function(c,n,m,r,a,h){return orbit(c,n,m,r,a,h,physics.G)}});
+ bodies=d.createBodies({mk:mk,G:physics.G,physics:physics,units:settings.units||{},orbit:function(c,n,m,r,a,h){return createPresetOrbit(c,n,m,r,a,h,physics)}});
  t=0;sel=null;followed=null;accOK=false;$("follow").value="none";
  followOffset={x:0,y:0,z:0};view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;
  camera.yaw=-25;camera.pitch=60;camera.roll=0;
@@ -42,8 +46,6 @@ function load(k){
 }
 pre.onchange=function(){load(pre.value)};
 /* ---------- physics / integrator / collision dispatch ---------- */
-function kahanAdd(sum,corr,i,value){var adjusted=value-corr[i],next=sum[i]+adjusted;corr[i]=(next-sum[i])-adjusted;sum[i]=next}
-function kahanAddScalar(state,value){var adjusted=value-state.correction,next=state.sum+adjusted;state.correction=(next-state.sum)-adjusted;state.sum=next}
 function accel(){
  var q=activePhysicsSettings(),model=window.GravityPhysicsModels[q.model];
  if(!model||typeof model.computeAccelerations!=="function")throw new Error("Invalid active physics model.");
@@ -64,14 +66,9 @@ function step(){
  t+=q.timeStep;recordTrailSamples();
 }
 function com(){
-  var M={sum:0,correction:0},x={sum:0,correction:0},y={sum:0,correction:0},z={sum:0,correction:0};
-  bodies.forEach(function(b){
-    kahanAddScalar(M,b.m);
-    kahanAddScalar(x,b.m*b.x);
-    kahanAddScalar(y,b.m*b.y);
-    kahanAddScalar(z,b.m*b.z);
-  });
-  return M.sum?{x:x.sum/M.sum,y:y.sum/M.sum,z:z.sum/M.sum}:{x:0,y:0,z:0};
+ var settings=activePhysicsSettings(),model=window.GravityPhysicsModels[settings.model];
+ if(!model||typeof model.centerOfMass!=="function")throw new Error("The active physics model does not define its system centre.");
+ return model.centerOfMass(bodies);
 }
 
 /* ---------- 3D camera and projection ---------- */
@@ -501,20 +498,10 @@ $("readme").onclick=function(){$("readmeDialog").showModal()};
 $("closeReadme").onclick=function(){$("readmeDialog").close()};
 $("readmeDialog").addEventListener("click",function(e){if(e.target===$("readmeDialog"))$("readmeDialog").close()});
 $("zeroMomentum").onclick=function(){
-  var totalMass={sum:0,correction:0},px={sum:0,correction:0},py={sum:0,correction:0},pz={sum:0,correction:0};
-  bodies.forEach(function(b){
-    kahanAddScalar(totalMass,b.m);
-    kahanAddScalar(px,b.m*b.vx);
-    kahanAddScalar(py,b.m*b.vy);
-    kahanAddScalar(pz,b.m*b.vz);
-  });
-  if(!(totalMass.sum>0))return;
-  var vxCM=px.sum/totalMass.sum,vyCM=py.sum/totalMass.sum,vzCM=pz.sum/totalMass.sum;
-  bodies.forEach(function(b){b.vx-=vxCM;b.vy-=vyCM;b.vz-=vzCM});
-  clearTrailHistory();
-  accOK=false;
-  if(sel)fillForm();
-  info();
+ var settings=activePhysicsSettings(),model=window.GravityPhysicsModels[settings.model];
+ if(!model||typeof model.removeBulkVelocity!=="function")return;
+ if(!model.removeBulkVelocity(bodies))return;
+ clearTrailHistory();accOK=false;if(sel)fillForm();info();
 };
 $("add").onclick=function(){addBody(+$("x").value||0,+$("y").value||0,+$("z").value||0,+$("vx").value||0,+$("vy").value||0,+$("vz").value||0)};
 $("upd").onclick=function(){if(!sel)return;var before=com();sel.m=Math.max(+$("m").value||1,0.01);sel.name=$("name").value;sel.x=+$("x").value||0;sel.y=+$("y").value||0;sel.z=+$("z").value||0;sel.vx=+$("vx").value||0;sel.vy=+$("vy").value||0;sel.vz=+$("vz").value||0;var c=com();sel.tr=[[sel.x,sel.y,sel.z,c.x,c.y,c.z]];accOK=false;holdCamera(before);info()};
