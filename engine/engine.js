@@ -481,7 +481,11 @@ function addBody(x,y,z,vx,vy,vz){
     $("name").value||"Body "+(uid+1),
     m,x,y,vx,vy,null,z,vz,visualRadius
   );
-  if(presetRadiusUnits!==null){b.presetAddedBody=true;b.presetRadiusUnits=presetRadiusUnits;}
+  if(presetRadiusUnits!==null){
+    b.presetAddedBody=true;
+    b.presetRadiusUnits=presetRadiusUnits;
+    if(activePresetSettings().collision&&activePresetSettings().collision.addedBodyRadiusMode==="physical")b.solidRadius=presetRadiusUnits;
+  }
   bodies.push(b);
   holdCamera(before);
   var c=com();
