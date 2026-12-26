@@ -21,7 +21,7 @@
       physics:{model:"newtonian",G:1,softening:0.04},
       integration:{method:"leapfrogKDK",timeStep:0.01,substeps:1},
       collision:{model:"mergeOverlap",massRadiusScale:1.2},
-      addedBodyDensityKgM3:1409.78300642665,
+      addedBodyDensityKgM3:5514,
       addedBodyVisualScale:20,
       addedBodyMinScreenRadius:3,
       fitMode:"percentile",
