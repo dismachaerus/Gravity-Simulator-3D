@@ -24,6 +24,7 @@ var view={cx:0,cy:0,cz:0,s:1},camera={yaw:-25,pitch:60,roll:0},followOffset={x:0
 
 /* ---------- preset loading ---------- */
 function mk(n,m,x,y,vx,vy,h,z,vz,visualRadius){return{id:++uid,name:n,m:m,x:x,y:y,z:z==null?0:z,vx:vx,vy:vy,vz:vz==null?0:vz,visualRadius:visualRadius==null?null:visualRadius,ax:0,ay:0,az:0,hue:((colorIndex++)*137.50776405003785+42)%360,tr:[]}}
+function drawnRadius(b){return b.visualRadius==null?1.8*Math.cbrt(b.m)*bodySizeScale:b.visualRadius*bodySizeScale}
 function createPresetOrbit(center,name,mass,radius,angle,hue,gravity){
  var model=window.GravityPhysicsModels[gravity.model];
  if(!model||typeof model.createCircularOrbit!=="function")throw new Error("The active physics model does not provide circular-orbit initial conditions.");
