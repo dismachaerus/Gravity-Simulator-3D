@@ -177,7 +177,7 @@ async function runTests(){
     savedChoice.value=TEST_NAME;
     guideDialog.querySelector("#presetGuideLoadSaved").click();
     var mainAfterStudioLoad=d.getElementById("preset");
-    check(sim.currentPresetName()===TEST_NAME&&mainAfterStudioLoad.selectedIndex===0&&mainAfterStudioLoad.value===""&&mainAfterStudioLoad.options[0].textContent==="Loaded saved universe: "+TEST_NAME+" · choose another below"&&sim.snapshot().bodies.length===65,"The guide loads the selected saved preset while the right-panel selector remains at the top.");
+    check(sim.currentPresetName()===TEST_NAME&&mainAfterStudioLoad.selectedIndex===0&&mainAfterStudioLoad.value===""&&mainAfterStudioLoad.options[0].textContent===TEST_NAME&&sim.snapshot().bodies.length===65,"The guide loads the selected saved preset while the right-panel selector remains at the top.");
     check(!guideDialog.open,"Loading a saved preset closes the guide.");
 
     // Section 01 must load the complete selected preset; Start with empty space remains separate.
@@ -213,7 +213,7 @@ async function runTests(){
     row.querySelector("button").click();
     var loaded=sim.snapshot();
     var mainAfterListLoad=d.getElementById("preset");
-    check(sim.currentPresetName()===TEST_NAME&&mainAfterListLoad.selectedIndex===0&&mainAfterListLoad.value===""&&mainAfterListLoad.options[0].textContent==="Loaded saved universe: "+TEST_NAME+" · choose another below","The saved-universe list loads the user preset while the right-panel selector remains at the top.");
+    check(sim.currentPresetName()===TEST_NAME&&mainAfterListLoad.selectedIndex===0&&mainAfterListLoad.value===""&&mainAfterListLoad.options[0].textContent===TEST_NAME,"The saved-universe list loads the user preset while the right-panel selector remains at the top.");
     check(loaded.bodies.length===65,"Loading restores the exact body count.");
     var expected=stored[TEST_NAME].bodies;
     var loadedProbe=loaded.bodies.find(function(b){return b.name==="User preset test body"});
