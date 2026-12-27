@@ -307,6 +307,9 @@ const EXPECTED_PRESETS = [
     // Trail rendering requires advancing the simulation. Restore the initial
     // ephemeris epoch before the independent added-body force test below.
     await page.locator("#reset").click();
+    // Reset reloads the active preset, which now correctly starts playing.
+    // Pause immediately so the following independent force test uses t = 0.
+    await page.locator("#play").click();
     await page.waitForFunction(() => {
       const hud = document.querySelector("#hud")?.textContent || "";
       return hud.includes("64 bodies") && hud.includes("elapsed 0.000 days");
