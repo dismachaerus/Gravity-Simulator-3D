@@ -191,28 +191,6 @@ The timestep is fixed. Close encounters, chaotic systems, and fast-moving bodies
 
 A planar initial condition remains a valid special case of the three-dimensional engine. If all z coordinates and z velocities are zero, the z acceleration is also zero and the original x-y motion is retained. A development regression check compared a sample planar system for 1,000 integration steps in the old and extended engines: its x-y positions and velocities matched exactly. A separate out-of-plane two-body acceleration check matched the analytic softened-force expression. These checks are not yet packaged as an automated test suite in the repository.
 
-## Development principles
-
-1. **Correctness before spectacle.** The physics engine and numerical checks take priority over visual effects.
-2. **Preserve initial conditions.** Example systems are scientific starting points; their masses, positions, and velocities should not be changed casually.
-3. **Transparency.** Units, equations, numerical methods, approximations, and limitations must be documented.
-4. **Measurable accuracy.** Numerical behavior should be checked against analytical solutions, conservation diagnostics, and regression tests.
-5. **User control.** Simulation, reference-frame, camera, and visualization settings should not silently rewrite an experiment.
-
-## Roadmap
-
-- [x] Implement three-dimensional position, velocity, acceleration, and pairwise gravity.
-- [x] Extend the leapfrog update to all three axes.
-- [x] Extend trajectories, camera projection, and body editing to z.
-- [x] Extend collision checks, merging, and centre-of-mass calculations to three dimensions.
-- [x] Preserve the existing planar presets as planar special cases.
-- [ ] Add a committed automated numerical regression-test suite.
-- [ ] Add energy, angular-momentum, and momentum diagnostics to the interface.
-- [ ] Add selectable integration methods and timestep refinement tools.
-- [ ] Add save/load and numerical data export.
-- [ ] Profile performance and evaluate scalable methods for larger N-body systems.
-
-
 ## Universe Studio: create and manage your own universes
 
 Open **Universe Studio** directly beneath **Read me** in the simulator’s left side panel. It brings the system builder, step-by-step guidance, and saved-universe manager together in one place.
@@ -247,6 +225,27 @@ To find the file later, open File Explorer on Windows or Finder on macOS, go to 
 The browser remembers the folder selection where supported, but may ask you to reconnect access and grant permission again. On browsers without direct folder access, use **Download JSON backup** and **Import JSON file** instead. The simulator also keeps a browser-local working copy, so that copy is limited to the current browser profile and device until you export or connect a file. When the connected file and browser copy differ, choose which one to load or save rather than having either copy silently overwritten.
 
 See the full [Universe Studio guide](docs/user-presets.md), or open the [browser test page](tests/user-presets.html) to exercise the preset workflows.
+
+## Development principles
+
+1. **Correctness before spectacle.** The physics engine and numerical checks take priority over visual effects.
+2. **Preserve initial conditions.** Example systems are scientific starting points; their masses, positions, and velocities should not be changed casually.
+3. **Transparency.** Units, equations, numerical methods, approximations, and limitations must be documented.
+4. **Measurable accuracy.** Numerical behavior should be checked against analytical solutions, conservation diagnostics, and regression tests.
+5. **User control.** Simulation, reference-frame, camera, and visualization settings should not silently rewrite an experiment.
+
+## Roadmap
+
+- [x] Implement three-dimensional position, velocity, acceleration, and pairwise gravity.
+- [x] Extend the leapfrog update to all three axes.
+- [x] Extend trajectories, camera projection, and body editing to z.
+- [x] Extend collision checks, merging, and centre-of-mass calculations to three dimensions.
+- [x] Preserve the existing planar presets as planar special cases.
+- [ ] Add a committed automated numerical regression-test suite.
+- [ ] Add energy, angular-momentum, and momentum diagnostics to the interface.
+- [ ] Add selectable integration methods and timestep refinement tools.
+- [ ] Add save/load and numerical data export.
+- [ ] Profile performance and evaluate scalable methods for larger N-body systems.
 
 ## Acknowledgement
 
