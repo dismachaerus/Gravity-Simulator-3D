@@ -55,6 +55,10 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 label{display:flex;align-items:center;gap:6px;color:var(--mute)}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .grid label{display:block;font-size:12px}
+.body-color-row{margin-top:10px}
+.body-color-row label{font-size:12px}
+.body-color-row input[type="color"]{width:46px;height:34px;padding:3px;border:1px solid rgba(153,132,220,.72);border-radius:6px;background:rgba(12,10,37,.78);cursor:pointer}
+.body-color-row .hint{margin:0;flex:1}
 .hint{color:var(--mute);font-size:12px;margin:6px 0 0}
 #sel{color:var(--accent);font-weight:600;margin:0 0 8px}
 
@@ -192,6 +196,7 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
 <label>z<input type="number" id="z" value="0" step="any"></label>
 <label>Velocity z<input type="number" id="vz" value="0" step="any"></label>
 </div>
+<div class="row body-color-row"><label for="bodyColor">Next body colour</label><input type="color" id="bodyColor" value="#ff5db1" aria-label="Next body colour"><span class="hint">Full spectrum; advances with each body.</span></div>
 <div class="row" style="margin-top:10px"><button class="main" id="add">Add body</button><button id="upd">Update selected</button><button class="danger" id="del">Delete</button></div>
 <label for="bodyScale">Drawn body size <span id="bodyScaleVal">1.0×</span></label><input type="range" id="bodyScale" min="0.5" max="3" step="0.1" value="1">
 <p class="hint">Displayed radius scales as the cube root of mass, as for equal-density spheres. This visual setting does not alter collision radii or gravity.</p>
@@ -201,6 +206,6 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
 </div>
 </aside>
 </div>
-<script src="bootstrap.js?v=20261227-universe-studio-14"></script>
+<script src="bootstrap.js?v=20261227-universe-studio-15"></script>
 </body>
 </html>
