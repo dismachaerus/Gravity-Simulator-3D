@@ -5,6 +5,7 @@
   var STORE_NAME = "handles";
   var HANDLE_KEY = "preset-folder";
   var directoryHandle = null;
+  var writeQueue = Promise.resolve();
 
   function openDatabase() {
     return new Promise(function (resolve, reject) {
@@ -92,18 +93,22 @@
     return text.trim() ? text : null;
   }
 
-  async function writeFile(text) {
-    await permission(directoryHandle, false);
-    var fileHandle = await directoryHandle.getFileHandle(FILE_NAME, { create: true });
-    var writable = await fileHandle.createWritable();
-    try {
-      await writable.write(text);
-      await writable.close();
-    } catch (e) {
-      try { await writable.abort(); } catch (_) {}
-      throw e;
-    }
-    return { directory: directoryHandle.name || "selected folder", fileName: FILE_NAME };
+  function writeFile(text) {
+    var task = writeQueue.then(async function () {
+      await permission(directoryHandle, false);
+      var fileHandle = await directoryHandle.getFileHandle(FILE_NAME, { create: true });
+      var writable = await fileHandle.createWritable();
+      try {
+        await writable.write(text);
+        await writable.close();
+      } catch (e) {
+        try { await writable.abort(); } catch (_) {}
+        throw e;
+      }
+      return { directory: directoryHandle.name || "selected folder", fileName: FILE_NAME };
+    });
+    writeQueue = task.catch(function () {});
+    return task;
   }
 
   function supported() {

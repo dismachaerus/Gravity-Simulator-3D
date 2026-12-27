@@ -136,5 +136,6 @@ if(store.names().indexOf(name)>=0&&!root.confirm("Replace “"+name+"” with th
 try{store.save(name,sim.snapshot());sim.refreshPresets(name);message.textContent="Saved “"+name+"”.";renderChoices();renderSavedList()}
 catch(e){message.textContent="Could not save: browser storage may be full or blocked."}
 };
+root.GravityUserPresetsUI={refresh:function(){renderChoices();renderSavedList()}};
 };
 })(window);

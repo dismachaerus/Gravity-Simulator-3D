@@ -140,6 +140,7 @@ async function runTests(){
     store.importFile(portableText);
     sim.refreshPresets();
     check(store.names().indexOf(TEST_NAME)>=0&&w.GravitySimulatorPresets[TEST_NAME].userPreset,"Importing the JSON file restores the preset to the simulator registry.");
+    check(Array.from(panel.querySelector("#presetGuideSaved").options).some(function(o){return o.value===TEST_NAME;})&&!!findPresetRow(TEST_NAME),"Importing a JSON file refreshes the Studio saved-universe selector and list.");
     var badFileRejected=false;
     try{store.importFile("not valid json")}catch(e){badFileRejected=true}
     check(badFileRejected&&store.names().indexOf(TEST_NAME)>=0,"A damaged JSON file is rejected without deleting existing presets.");

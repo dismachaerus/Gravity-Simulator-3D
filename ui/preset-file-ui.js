@@ -30,7 +30,9 @@
   section.className = "us-file-box";
   section.innerHTML =
     '<h3>Your preset file · keep it on your computer</h3>' +
-    '<p>Choose a folder once. The simulator creates <b>' + access.fileName + '</b> there, remembers the folder in this browser, and updates the file whenever you save or delete a preset. Copy the file to back it up or move your presets to another computer.</p>' +
+    '<p>' + (access.supported()
+      ? 'Choose a folder once. The simulator creates <b>' + access.fileName + '</b> there, remembers the folder in this browser, and updates the file whenever you save or delete a preset. Copy the file to back it up or move your presets to another computer.'
+      : 'This browser cannot write directly to a chosen folder. Import a JSON file and download an updated backup whenever you change your presets.') + '</p>' +
     '<div class="us-file-location" id="presetFileLocation" role="status">No folder connected. Choose a folder to create your preset file.</div>' +
     '<div class="us-file-actions">' +
       '<button type="button" class="us-action" id="presetFileChoose">Choose folder</button>' +
@@ -62,6 +64,8 @@
   }
   function refreshSimulatorPresetChoices() {
     sim.refreshPresets();
+    if (root.GravityUserPresetsUI && typeof root.GravityUserPresetsUI.refresh === "function")
+      root.GravityUserPresetsUI.refresh();
   }
   function downloadBackup() {
     var blob = new Blob([store.exportFile()], { type: "application/json;charset=utf-8" });
