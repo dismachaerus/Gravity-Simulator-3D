@@ -44,7 +44,7 @@ function populatePresetSelect(){
  Object.keys(presets).forEach(function(k){
   var d=presets[k];
   if(typeof d.isAvailable==="function"&&!d.isAvailable())return;
-  var o=document.createElement("option");o.textContent="Preset: "+k;o.value=k;
+  var o=document.createElement("option");o.textContent=k;o.value=k;
   (d.userPreset?userGroup:systemGroup).appendChild(o);
  });
  if(systemGroup.children.length)pre.appendChild(systemGroup);
