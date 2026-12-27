@@ -6,7 +6,7 @@ var store=root.GravityUserPresets,host=document.getElementById("myPresetsHost"),
 if(!store||!sim||!host||!presetSelect||typeof sim.startEmpty!=="function")return;
 function make(tag,parent,props){var e=Object.assign(document.createElement(tag),props||{});parent.appendChild(e);return e}
 var style=make("style",document.head,{textContent:[
-"#myPresets{margin:10px 0 16px;pointer-events:auto}",
+"#myPresets{margin:10px 0 8px;pointer-events:auto}",
 "#myPresetsToggle{display:flex;align-items:center;gap:11px;width:100%;max-width:286px;box-sizing:border-box;min-width:190px;min-height:54px;padding:8px 17px 8px 11px;border:1px solid rgba(133,222,255,.82);border-radius:13px;background:linear-gradient(125deg,rgba(13,23,48,.97),rgba(30,25,76,.97) 55%,rgba(9,52,75,.97));color:#f5f8ff;box-shadow:0 7px 26px rgba(0,0,0,.4),0 0 22px rgba(73,177,255,.16),inset 0 1px 0 rgba(255,255,255,.13);font:700 12px/1.2 'Segoe UI',system-ui,sans-serif;letter-spacing:.11em;text-align:left;text-transform:uppercase;cursor:pointer;transition:transform .16s ease,filter .16s ease,box-shadow .16s ease}",
 "#myPresetsToggle:hover{transform:translateY(-2px);filter:brightness(1.16);box-shadow:0 10px 30px rgba(0,0,0,.46),0 0 27px rgba(73,207,255,.29),inset 0 1px 0 rgba(255,255,255,.2)}",
 "#myPresetsToggle:focus-visible{outline:2px solid #9deeff;outline-offset:3px}",
