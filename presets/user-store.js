@@ -57,11 +57,17 @@
       if (!record || typeof record.baseId !== "string" || !byId(record.baseId) || !Array.isArray(record.bodies))
         throw new Error("Preset " + name + " has an invalid base preset or body list.");
       record.bodies.forEach(function (body, index) {
-        if (!body || typeof body !== "object" || typeof body.name !== "string" ||
-            !Number.isFinite(body.m) || body.m < 0.01 ||
-            ["x", "y", "z", "vx", "vy", "vz"].some(function (key) { return !Number.isFinite(body[key]); })) {
-          throw new Error("Preset " + name + " contains invalid body data at item " + (index + 1) + ".");
+        var invalid = [];
+        if (!body || typeof body !== "object") invalid.push("body");
+        else {
+          if (typeof body.name !== "string") invalid.push("name");
+          if (!Number.isFinite(body.m) || body.m < 0.01) invalid.push("m");
+          ["x", "y", "z", "vx", "vy", "vz"].forEach(function (key) {
+            if (!Number.isFinite(body[key])) invalid.push(key);
+          });
         }
+        if (invalid.length)
+          throw new Error("Preset " + name + " contains invalid body data at item " + (index + 1) + " (fields: " + invalid.join(", ") + ").");
       });
       next[name] = JSON.parse(JSON.stringify(record));
     });
