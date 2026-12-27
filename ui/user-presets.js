@@ -82,6 +82,7 @@ var systemGroup=document.createElement("optgroup"),userGroup=document.createElem
 systemGroup.label="System presets";
 userGroup.label="Your saved presets";
 Array.prototype.forEach.call(presetSelect.options,function(o){
+if(!o.value)return;
 var definition=root.GravitySimulatorPresets[o.value];
 var target=definition&&definition.userPreset?userGroup:systemGroup;
 option(target,o.value,o.textContent.replace(/^Preset:\s*/,""));
