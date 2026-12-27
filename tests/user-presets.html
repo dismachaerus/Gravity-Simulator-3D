@@ -61,7 +61,7 @@ async function readyApp(){
   await waitFor(function(){
     var w=frameWindow();
     return w&&w.GravitySimulator&&w.GravityUserPresets&&w.GravitySimulatorPresets&&
-      frameDocument().getElementById("myPresets");
+      frameDocument().getElementById("myPresets")&&frameDocument().getElementById("presetGuideDialog");
   },"simulator and My presets modules");
 }
 function check(condition,message){
@@ -136,6 +136,20 @@ async function runTests(){
     check(stored[TEST_NAME].bodies.length===65,"All 65 body states are written to local storage.");
     check(!w.GravitySimulatorPresets[TEST_NAME].settings.moonTiers,"The saved Solar System preset does not expose the built-in moon-tier selector.");
 
+    // The in-simulator guide can reopen a saved user preset directly.
+    var guideButton=d.getElementById("presetGuide");
+    check(!!guideButton,"A dedicated Build your own universe button is visible in the simulator.");
+    guideButton.click();
+    var guideDialog=d.getElementById("presetGuideDialog");
+    check(guideDialog.open,"The preset guide opens as an in-simulator dialog.");
+    check(/Mass \(m\)/.test(guideDialog.textContent)&&guideDialog.textContent.indexOf("Velocity")>=0&&guideDialog.textContent.indexOf("Place by dragging")>=0,"The guide explains mass, 3D velocity and drag placement.");
+    var savedChoice=guideDialog.querySelector("#presetGuideSaved");
+    check(Array.from(savedChoice.options).some(function(o){return o.value===TEST_NAME;}),"The guide lists the saved user preset.");
+    savedChoice.value=TEST_NAME;
+    guideDialog.querySelector("#presetGuideLoadSaved").click();
+    check(d.getElementById("preset").value===TEST_NAME&&sim.snapshot().bodies.length===65,"The guide loads the selected saved preset.");
+    check(!guideDialog.open,"Loading a saved preset closes the guide.");
+
     // Reload proves registration happens from localStorage at startup.
     await reloadSimulator();w=frameWindow();d=frameDocument();sim=w.GravitySimulator;store=w.GravityUserPresets;w.confirm=function(){return true};
     check(store.names().indexOf(TEST_NAME)>=0,"The user preset is restored after a full page reload.");
@@ -182,6 +196,25 @@ async function runTests(){
     d.getElementById("reset").click();
     check(d.getElementById("preset").value===firstBuiltIn,"Reset safely falls back to the first built-in preset after deleting the active user preset.");
     check(sim.snapshot().bodies.length>0,"Reset successfully reloads a valid built-in simulation.");
+
+    // Start from empty space using a chosen base preset, then place a body with exact entered values.
+    guideButton.click();
+    guideDialog=d.getElementById("presetGuideDialog");
+    var baseChoice=guideDialog.querySelector("#presetGuideBase");
+    baseChoice.value=firstBuiltIn;
+    guideDialog.querySelector("#presetGuideStartEmpty").click();
+    var emptySnapshot=sim.snapshot();
+    check(emptySnapshot.emptySpace===true&&emptySnapshot.bodies.length===0,"Start with empty space clears the bodies while retaining a valid base preset.");
+    check(d.getElementById("preset").selectedIndex===-1,"The main preset selector is blank while the system is empty.");
+    check(!guideDialog.open,"Starting an empty system closes the guide.");
+
+    setField("name","Empty space test body");setField("m",0.5);
+    setField("x",1.25);setField("y",-2.5);setField("z",3.75);
+    setField("vx",0.1);setField("vy",-0.2);setField("vz",0.3);
+    d.getElementById("add").click();
+    var emptyBody=sim.snapshot().bodies[0];
+    check(sim.snapshot().bodies.length===1,"A body can be added normally after starting with empty space.");
+    check(emptyBody.name==="Empty space test body"&&emptyBody.m===0.5&&emptyBody.x===1.25&&emptyBody.y===-2.5&&emptyBody.z===3.75&&emptyBody.vx===0.1&&emptyBody.vy===-0.2&&emptyBody.vz===0.3,"The empty-space body keeps the entered mass, 3D position and 3D velocity.");
 
     results.dataset.result="pass";results.textContent="PASS — all user-presets browser checks completed.";
   }catch(error){
