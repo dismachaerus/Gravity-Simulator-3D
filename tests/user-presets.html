@@ -135,6 +135,8 @@ async function runTests(){
     var mainPresetSelect=d.getElementById("preset");
     var presetGroups=Array.from(mainPresetSelect.children).filter(function(node){return node.tagName==="OPTGROUP"});
     check(presetGroups.length===2&&presetGroups[0].label==="System presets"&&presetGroups[1].label==="Your saved presets","The right-panel dropdown separates system presets from saved user presets.");
+    var studioHost=d.getElementById("myPresetsHost"),mainPresetPicker=d.getElementById("presetPicker"),presetCaption=mainPresetPicker&&mainPresetPicker.querySelector("label strong");
+    check(!!mainPresetPicker&&studioHost.nextElementSibling===mainPresetPicker&&mainPresetPicker.contains(mainPresetSelect)&&!!presetCaption&&presetCaption.textContent==="Preset","The bold Preset caption and main dropdown sit directly underneath the Universe Studio launcher.");
     check(sim.currentPresetName()===TEST_NAME&&mainPresetSelect.selectedIndex===0&&mainPresetSelect.value===""&&mainPresetSelect.options[0].textContent===TEST_NAME,"The right-panel selector stays at the top and honestly identifies the active saved universe without scrolling down to it.");
     check(Array.from(presetGroups[0].children).some(function(o){return o.tagName==="OPTION"&&o.value===builtInName;})&&Array.from(presetGroups[1].children).some(function(o){return o.tagName==="OPTION"&&o.value===TEST_NAME;}),"Built-in systems appear first and the new user preset appears underneath them.");
     var studioBase=panel.querySelector("#presetGuideBase");
