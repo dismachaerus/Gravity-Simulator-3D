@@ -569,7 +569,8 @@ function addBody(x,y,z,vx,vy,vz){
     $("name").value||"Body "+(uid+1),
     m,x,y,vx,vy,null,z,vz,visualRadius
   );
-  var chosenColor=hexToHsl($("bodyColor").value);
+  var colourControl=$("bodyColor");
+  var chosenColor=colourControl?hexToHsl(colourControl.value):{hue:nextBodyHue,saturation:nextBodySaturation,lightness:nextBodyLightness};
   b.hue=chosenColor.hue;
   b.colorSaturation=chosenColor.saturation.toFixed(2)+"%";
   b.colorLightness=chosenColor.lightness.toFixed(2)+"%";
