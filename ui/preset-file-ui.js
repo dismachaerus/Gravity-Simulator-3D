@@ -22,7 +22,8 @@
     "#myPresetsPanel .us-file-box p{margin:0;color:#b8cce8;font-size:10px;line-height:1.55}",
     "#myPresetsPanel .us-file-location{margin-top:8px;padding:8px 10px;border:1px solid rgba(115,174,218,.2);border-radius:7px;background:rgba(5,15,32,.48);color:#92e5ff;font-size:10px;line-height:1.5;overflow-wrap:anywhere}",
     "#myPresetsPanel .us-file-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}",
-    "#myPresetsPanel .us-file-actions .us-action{min-height:31px;padding:6px 9px;font-size:10px}"
+    "#myPresetsPanel .us-file-actions .us-action{min-height:31px;padding:6px 9px;font-size:10px}",
+    "#myPresetsPanel .us-file-actions [hidden]{display:none!important}"
   ].join("");
   document.head.appendChild(style);
 
