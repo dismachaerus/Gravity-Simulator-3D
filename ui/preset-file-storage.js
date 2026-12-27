@@ -115,7 +115,7 @@
     return typeof root.showDirectoryPicker === "function" && !!root.indexedDB;
   }
 
-  return {
+  root.GravityPresetFileAccess = {
     fileName: FILE_NAME,
     supported: supported,
     hasDirectory: function () { return !!directoryHandle; },
