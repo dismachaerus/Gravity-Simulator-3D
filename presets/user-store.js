@@ -61,7 +61,7 @@
         if (!body || typeof body !== "object") invalid.push("body");
         else {
           if (typeof body.name !== "string") invalid.push("name");
-          if (!Number.isFinite(body.m) || body.m < 0.01) invalid.push("m");
+          if (!Number.isFinite(body.m) || body.m <= 0) invalid.push("m");
           ["x", "y", "z", "vx", "vy", "vz"].forEach(function (key) {
             if (!Number.isFinite(body[key])) invalid.push(key);
           });
