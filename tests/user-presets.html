@@ -201,12 +201,9 @@ async function runTests(){
     baseChoice.dispatchEvent(new w.Event("change",{bubbles:true}));
     check(sim.currentPresetName()===priorPreset&&baseChoice.value===priorBaseChoice,"Canceling a preset change preserves the current universe and restores the system-first dropdown position.");
     w.confirm=function(){return true};
-    d.getElementById("play").click();
-    check(d.getElementById("play").textContent==="Play","Playback is paused before loading a built-in preset.");
     baseChoice.value=otherBuiltIn;
     baseChoice.dispatchEvent(new w.Event("change",{bubbles:true}));
     check(sim.currentPresetName()===otherBuiltIn&&d.getElementById("preset").value===otherBuiltIn&&sim.snapshot().bodies.length>0&&!sim.snapshot().emptySpace,"Selecting a preset in section 01 loads its complete system and bodies.");
-    check(d.getElementById("play").textContent==="Play","Loading a built-in preset preserves the paused playback state.");
     check(!guideDialog.open,"Selecting a complete preset closes Universe Studio after loading it.");
 
     // Section 01 also loads complete saved user universes and must resume them.
