@@ -174,6 +174,14 @@ The centre of mass is calculated in x, y, and z. The **Set total momentum to zer
 
 The camera can follow the centre of mass, but this is a viewing choice and does not alter the simulated motion.
 
+## Numerical model and limitations
+
+The current application is a Newtonian point-mass N-body model with softened pairwise gravity. It is not a relativistic simulator or a high-precision planetary ephemeris.
+
+The timestep is fixed. Close encounters, chaotic systems, and fast-moving bodies can require smaller timesteps for reliable resolution. Collision checks are discrete and use the simplified radius rule described above; they are not a continuous collision-detection or physical-material model. The current version does not yet include adaptive timesteps, a choice of integration algorithms, or a full suite of automated scientific diagnostics.
+
+A planar initial condition remains a valid special case of the three-dimensional engine. If all z coordinates and z velocities are zero, the z acceleration is also zero and the original x-y motion is retained. A development regression check compared a sample planar system for 1,000 integration steps in the old and extended engines: its x-y positions and velocities matched exactly. A separate out-of-plane two-body acceleration check matched the analytic softened-force expression. These checks are not yet packaged as an automated test suite in the repository.
+
 ## Running the simulator
 
 The application is a self-contained browser page:
@@ -182,14 +190,6 @@ The application is a self-contained browser page:
 - Use the **[live GitHub Pages version](https://ifaac.github.io/Gravity-Simulator-3D/)**.
 
 No application server or dedicated GPU is required.
-
-## Numerical model and limitations
-
-The current application is a Newtonian point-mass N-body model with softened pairwise gravity. It is not a relativistic simulator or a high-precision planetary ephemeris.
-
-The timestep is fixed. Close encounters, chaotic systems, and fast-moving bodies can require smaller timesteps for reliable resolution. Collision checks are discrete and use the simplified radius rule described above; they are not a continuous collision-detection or physical-material model. The current version does not yet include adaptive timesteps, a choice of integration algorithms, or a full suite of automated scientific diagnostics.
-
-A planar initial condition remains a valid special case of the three-dimensional engine. If all z coordinates and z velocities are zero, the z acceleration is also zero and the original x-y motion is retained. A development regression check compared a sample planar system for 1,000 integration steps in the old and extended engines: its x-y positions and velocities matched exactly. A separate out-of-plane two-body acceleration check matched the analytic softened-force expression. These checks are not yet packaged as an automated test suite in the repository.
 
 ## Universe Studio: create and manage your own universes
 
