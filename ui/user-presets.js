@@ -76,6 +76,13 @@ panel.innerHTML=[
 ].join("");
 var baseSelect=panel.querySelector("#presetGuideBase"),savedSelect=panel.querySelector("#presetGuideSaved"),startEmptyButton=panel.querySelector("#presetGuideStartEmpty"),loadSavedButton=panel.querySelector("#presetGuideLoadSaved"),nameInput=panel.querySelector("#myPresetName"),saveButton=panel.querySelector("#myPresetSave"),list=panel.querySelector("#myPresetList"),message=panel.querySelector("#presetGuideStatus");
 function option(select,value,label){var o=document.createElement("option");o.value=value;o.textContent=label;select.appendChild(o)}
+function selectBaseChoiceFor(name){
+var definition=name&&root.GravitySimulatorPresets[name];
+if(definition&&!definition.userPreset&&Array.prototype.some.call(baseSelect.options,function(o){return o.value===name})){baseSelect.value=name;return}
+var systemGroup=baseSelect.querySelector('optgroup[label="System presets"]');
+if(systemGroup&&systemGroup.firstElementChild){baseSelect.value=systemGroup.firstElementChild.value;return}
+baseSelect.selectedIndex=baseSelect.options.length?0:-1;
+}
 function renderChoices(){
 baseSelect.textContent="";
 var systemGroup=document.createElement("optgroup"),userGroup=document.createElement("optgroup");
@@ -89,13 +96,6 @@ option(target,o.value,o.textContent.replace(/^Preset:\s*/,""));
 });
 if(systemGroup.children.length)baseSelect.appendChild(systemGroup);
 if(userGroup.children.length)baseSelect.appendChild(userGroup);
-function selectBaseChoiceFor(name){
-var definition=name&&root.GravitySimulatorPresets[name];
-if(definition&&!definition.userPreset&&Array.prototype.some.call(baseSelect.options,function(o){return o.value===name})){baseSelect.value=name;return}
-var systemGroup=baseSelect.querySelector('optgroup[label="System presets"]');
-if(systemGroup&&systemGroup.firstElementChild){baseSelect.value=systemGroup.firstElementChild.value;return}
-baseSelect.selectedIndex=baseSelect.options.length?0:-1;
-}
 var current=sim.currentPresetName?sim.currentPresetName():presetSelect.value;
 selectBaseChoiceFor(current);
 savedSelect.textContent="";
