@@ -142,7 +142,7 @@ async function runTests(){
     guideButton.click();
     var guideDialog=d.getElementById("presetGuideDialog");
     check(guideDialog.open,"The preset guide opens as an in-simulator dialog.");
-    check(/Mass \(m\)/.test(guideDialog.textContent)&&guideDialog.textContent.indexOf("Velocity")>=0&&guideDialog.textContent.indexOf("Place by dragging")>=0,"The guide explains mass, 3D velocity and drag placement.");
+    check(/Mass \(m\)/.test(guideDialog.textContent)&&/velocity/i.test(guideDialog.textContent)&&guideDialog.textContent.indexOf("Place by dragging")>=0,"The guide explains mass, 3D velocity and drag placement.");
     var savedChoice=guideDialog.querySelector("#presetGuideSaved");
     check(Array.from(savedChoice.options).some(function(o){return o.value===TEST_NAME;}),"The guide lists the saved user preset.");
     savedChoice.value=TEST_NAME;
@@ -206,6 +206,8 @@ async function runTests(){
     var emptySnapshot=sim.snapshot();
     check(emptySnapshot.emptySpace===true&&emptySnapshot.bodies.length===0,"Start with empty space clears the bodies while retaining a valid base preset.");
     check(d.getElementById("preset").selectedIndex===-1,"The main preset selector is blank while the system is empty.");
+    d.getElementById("reset").click();
+    check(sim.snapshot().emptySpace===true&&sim.snapshot().bodies.length===0,"Reset preserves the empty-space builder state.");
     check(!guideDialog.open,"Starting an empty system closes the guide.");
 
     setField("name","Empty space test body");setField("m",0.5);

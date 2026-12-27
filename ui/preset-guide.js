@@ -76,7 +76,7 @@
       '  <h3 class="pg-section-title">Place and define your bodies</h3>',
       '  <ol class="pg-steps">',
       '    <li><b>Set the physical values.</b> In the Bodies section, enter <b>Mass (m)</b>, position <b>x, y, z</b>, and velocity <b>vx, vy, vz</b>. Press <b>Add body</b> to create it at those exact coordinates and velocities.</li>',
-      '    <li><b>Place by dragging.</b> Turn on <b>Place by dragging on the canvas</b>. The drag start sets <b>x-y position</b>; the drag direction and length set <b>vx-vy</b>. The <b>z</b> and <b>vz</b> boxes supply the third dimension.</li>',
+      '    <li><b>Place by dragging.</b> Turn on <b>Place by dragging on the canvas</b>. The drag start sets <b>x-y position</b>; the drag direction and length set <b>vx-vy</b> (scaled by the placement tool). The <b>z</b> and <b>vz</b> boxes supply the third dimension.</li>',
       '    <li><b>Edit or remove a body.</b> Click a body to select it. Change the fields and press <b>Update selected</b>; only values changed since selection are applied. Use <b>Delete</b> to remove the selected body.</li>',
       '    <li><b>Save your system.</b> Open <b>My presets</b> at the lower-left of the space view, enter a name and choose <b>Save preset</b>. Saving the same name again replaces it after confirmation.</li>',
       '  </ol>',
