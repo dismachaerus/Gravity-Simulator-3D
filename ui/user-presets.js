@@ -71,7 +71,7 @@ panel.innerHTML=[
 '<div class="us-manage"><section class="us-save-box"><h3>Save the current system</h3><p>Save the bodies exactly as they are now. Names can contain up to 40 characters.</p><label for="myPresetName">Name your universe</label><input id="myPresetName" type="text" maxlength="40" placeholder="e.g. Three-body experiment" autocomplete="off"><button type="button" class="us-action full" id="myPresetSave">Save preset</button></section>',
 '<section class="us-list-box"><h3>Your saved presets</h3><p>Open a saved universe, or delete one you no longer need. Built-in presets are protected.</p><ul id="myPresetList" aria-label="Saved universes"></ul></section></div>',
 '<p class="us-status" id="presetGuideStatus" role="status" aria-live="polite"></p>',
-'<footer class="us-foot"><span><b>Private to this browser.</b> Your presets are stored locally on this device. Clearing this site’s browser data removes them.</span><span>Built-in systems are never overwritten.</span></footer>',
+'<footer class="us-foot"><span><b>Your preset library.</b> The browser keeps a local working copy; connect a folder to maintain a separate JSON file on your computer. Use that file for backups or to move presets between devices.</span><span>Built-in systems are never overwritten.</span></footer>',
 '</div>'
 ].join("");
 var baseSelect=panel.querySelector("#presetGuideBase"),savedSelect=panel.querySelector("#presetGuideSaved"),startEmptyButton=panel.querySelector("#presetGuideStartEmpty"),loadSavedButton=panel.querySelector("#presetGuideLoadSaved"),nameInput=panel.querySelector("#myPresetName"),saveButton=panel.querySelector("#myPresetSave"),list=panel.querySelector("#myPresetList"),message=panel.querySelector("#presetGuideStatus");

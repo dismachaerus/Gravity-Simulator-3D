@@ -121,10 +121,10 @@
       if (!text) {
         await access.writeFile(store.exportFile());
         setStatus("Created " + access.fileName + " in " + info.directory + " with your existing browser presets.");
-      } else if (!store.names().length || await readConnectedFile(true)) {
-        setStatus("Connected to " + info.directory + ". Presets are loaded from the file.");
       } else {
-        setStatus("Folder connected. Your current browser presets were not changed. Choose Load from file or Save to file.");
+        var loaded = await readConnectedFile(!!store.names().length);
+        if (loaded) setStatus("Connected to " + info.directory + ". Presets are loaded from the file.");
+        else setStatus("Folder connected. Your current browser presets were not changed. Choose Load from file or Save to file.");
       }
       if (!info.remembered)
         setStatus("This session can use the folder, but the browser could not remember it. Download a JSON backup as well.");
@@ -179,9 +179,15 @@
         try {
           var text = await access.readFile();
           if (text) {
-            store.importFile(text);
-            refreshSimulatorPresetChoices();
-            setStatus("Automatically reconnected to " + access.fileName + " in " + info.directory + ".");
+            var fileData = JSON.parse(text);
+            var localData = JSON.parse(store.exportFile());
+            if (!store.names().length || JSON.stringify(fileData.presets) === JSON.stringify(localData.presets)) {
+              store.importFile(text);
+              refreshSimulatorPresetChoices();
+              setStatus("Automatically reconnected to " + access.fileName + " in " + info.directory + ".");
+            } else {
+              setStatus("Preset file found in " + info.directory + ", but it differs from this browser's saved presets. Choose Load from file to use the file, or Save to file to replace it with this browser's presets.");
+            }
           } else {
             await access.writeFile(store.exportFile());
             setStatus("Reconnected and created " + access.fileName + " in " + info.directory + ".");

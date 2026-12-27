@@ -61,7 +61,7 @@ async function readyApp(){
   await waitFor(function(){
     var w=frameWindow();
     return w&&w.GravitySimulator&&w.GravityUserPresets&&w.GravitySimulatorPresets&&
-      frameDocument().getElementById("myPresetsHost")&&frameDocument().getElementById("myPresets")&&frameDocument().getElementById("myPresetsToggle")&&frameDocument().getElementById("myPresetsPanel");
+      frameDocument().getElementById("myPresetsHost")&&frameDocument().getElementById("myPresets")&&frameDocument().getElementById("myPresetsToggle")&&frameDocument().getElementById("myPresetsPanel")&&frameDocument().getElementById("presetFileLocation");
   },"simulator and My presets modules");
 }
 function check(condition,message){
@@ -132,6 +132,18 @@ async function runTests(){
     nameInput.value=TEST_NAME;save.click();
     check(panel.querySelector('[role="status"]').textContent.indexOf("Saved")===0,"The UI saves a user preset.");
     check(store.names().indexOf(TEST_NAME)>=0,"Saved preset is registered in the current browser.");
+    var portableText=store.exportFile();
+    var portableData=JSON.parse(portableText);
+    check(portableData.format==="gravity-simulator-user-presets"&&portableData.version===1&&portableData.presets[TEST_NAME].bodies.length===65,"The portable JSON file contains a versioned copy of all saved body states.");
+    store.remove(TEST_NAME);
+    check(store.names().indexOf(TEST_NAME)<0&&!JSON.parse(store.exportFile()).presets[TEST_NAME],"Deleting a preset removes it from the exported file data.");
+    store.importFile(portableText);
+    sim.refreshPresets();
+    check(store.names().indexOf(TEST_NAME)>=0&&w.GravitySimulatorPresets[TEST_NAME].userPreset,"Importing the JSON file restores the preset to the simulator registry.");
+    var badFileRejected=false;
+    try{store.importFile("not valid json")}catch(e){badFileRejected=true}
+    check(badFileRejected&&store.names().indexOf(TEST_NAME)>=0,"A damaged JSON file is rejected without deleting existing presets.");
+    check(!!d.getElementById("presetFileLocation")&&!!d.getElementById("presetFileExport")&&!!d.getElementById("presetFileImport"),"Universe Studio provides persistent-file, import and backup controls.");
     var stored=JSON.parse(w.localStorage.getItem(KEY));
     check(stored[TEST_NAME].bodies.length===65,"All 65 body states are written to local storage.");
     check(!w.GravitySimulatorPresets[TEST_NAME].settings.moonTiers,"The saved Solar System preset does not expose the built-in moon-tier selector.");

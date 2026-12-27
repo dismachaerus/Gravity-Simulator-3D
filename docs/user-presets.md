@@ -30,7 +30,18 @@ Open **Universe Studio** in the lower-left corner. Save the current body arrange
 - Trails, simulation time and camera view are not stored.
 
 ## Where they are kept
-User presets are saved in this browser's local storage, on this device only. Other browsers do not see them, and clearing site data removes them.
+
+Open **Universe Studio → Your preset file** and choose a folder on your computer (for example, Documents). The simulator creates:
+
+`Gravity-Simulator-3D-presets.json`
+
+inside that folder. It remembers the folder selection in the browser and reconnects to the file when permission is available. New saves and individual preset deletions are written to the file automatically. Copy the file to back it up or move your presets to another computer, then use **Import JSON file** there.
+
+To find it later, open File Explorer (Windows) or Finder (macOS), navigate to the folder you selected in the folder picker, and look for `Gravity-Simulator-3D-presets.json`. Browsers deliberately do not reveal an absolute file path to websites, so Universe Studio shows the selected folder name and exact filename. If the browser asks again, press **Reconnect folder access** and approve it.
+
+On browsers without direct folder access, use **Download JSON backup** and **Import JSON file**. An imported file is copied into the browser's preset library; after making changes, download a fresh backup to update the file you keep on your computer.
+
+The browser also keeps a local working copy. When you connect an existing file, you can load it to replace the current browser-saved list, or save the current browser list to that file. On a later visit, if both copies differ, the simulator will not silently overwrite either one; choose **Load from file** or **Save to file** to decide which copy to keep.
 
 ## Limits
 A preset made from the Solar System keeps the moons that were loaded when you saved; the moon-level selector is not shown for it.
