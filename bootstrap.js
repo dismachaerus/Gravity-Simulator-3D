@@ -23,7 +23,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
   var files = root.GRAVITY_SIMULATOR_SCRIPT_FILES;
   var currentScript = document.currentScript;
   var baseUrl = currentScript && currentScript.src ? currentScript.src : document.baseURI;
-  var assetVersion = "20261227-follow-selected-new-body-1";
+  var assetVersion = "20261227-follow-selected-identity-2";
 
   function showLoadError(path) {
     var hud = document.getElementById("hud");
