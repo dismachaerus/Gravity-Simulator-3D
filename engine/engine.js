@@ -1,7 +1,8 @@
 (function(){
 var cv=document.getElementById("c"),ctx=cv.getContext("2d");
 var $=function(i){return document.getElementById(i)};
-var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0,currentPreset=null;
+var BODY_HUE_STEP=137.50776405003785;
+var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0,nextBodyHue=42,nextBodySaturation=90,nextBodyLightness=66,currentPreset=null;
 var presets=window.GravitySimulatorPresets;
 function activePresetDefinition(){return presets[currentPreset]||loadedDefinition}
 var loadedDefinition=null,isEmptySpace=false;/* still valid if the running preset is deleted */
@@ -24,7 +25,7 @@ function formatPresetSpeedLabel(b){var d=activePresetDefinition();return d&&type
 var view={cx:0,cy:0,cz:0,s:1},camera={yaw:-25,pitch:60,roll:0},followOffset={x:0,y:0,z:0},C={},drag=null,ptrs=new Map(),pinch=0,W=0,H=0,dpr=1,bodySizeScale=1,panReferenceScale=1;var spaceCanvas=document.createElement("canvas"),spaceCtx=spaceCanvas.getContext("2d");var backgroundStars=[],starTick=0,backgroundPanX=0,backgroundPanY=0;
 
 /* ---------- preset loading ---------- */
-function mk(n,m,x,y,vx,vy,h,z,vz,visualRadius){return{id:++uid,name:n,m:m,x:x,y:y,z:z==null?0:z,vx:vx,vy:vy,vz:vz==null?0:vz,visualRadius:visualRadius==null?null:visualRadius,ax:0,ay:0,az:0,hue:((colorIndex++)*137.50776405003785+42)%360,tr:[]}}
+function mk(n,m,x,y,vx,vy,h,z,vz,visualRadius){return{id:++uid,name:n,m:m,x:x,y:y,z:z==null?0:z,vx:vx,vy:vy,vz:vz==null?0:vz,visualRadius:visualRadius==null?null:visualRadius,ax:0,ay:0,az:0,hue:((colorIndex++)*BODY_HUE_STEP+42)%360,tr:[]}}
 function drawnRadius(b){return b.visualRadius==null?1.8*Math.cbrt(b.m)*bodySizeScale:b.visualRadius*bodySizeScale}
 function createPresetOrbit(center,name,mass,radius,angle,hue,gravity){
  var model=window.GravityPhysicsModels[gravity.model];
@@ -67,6 +68,36 @@ function firstSystemPresetName(){
  return group&&group.firstElementChild?group.firstElementChild.value:"";
 }
 populatePresetSelect();
+function hexToHsl(hex){
+ var value=String(hex||"").replace(/^#/,"");
+ if(!/^[0-9a-f]{6}$/i.test(value))return{hue:nextBodyHue,saturation:nextBodySaturation,lightness:nextBodyLightness};
+ var r=parseInt(value.slice(0,2),16)/255,g=parseInt(value.slice(2,4),16)/255,b=parseInt(value.slice(4,6),16)/255;
+ var max=Math.max(r,g,b),min=Math.min(r,g,b),delta=max-min,l=(max+min)/2,h=0,s=0;
+ if(delta!==0){
+  s=l>0.5?delta/(2-max-min):delta/(max+min);
+  if(max===r)h=(g-b)/delta+(g<b?6:0);
+  else if(max===g)h=(b-r)/delta+2;
+  else h=(r-g)/delta+4;
+  h*=60;
+ }
+ return{hue:h,saturation:s*100,lightness:l*100};
+}
+function hslToHex(h,s,l){
+ h=((h%360)+360)%360;s=Math.max(0,Math.min(100,s))/100;l=Math.max(0,Math.min(100,l))/100;
+ var c=(1-Math.abs(2*l-1))*s,hp=h/60,x=c*(1-Math.abs(hp%2-1)),rgb;
+ if(hp<1)rgb=[c,x,0];else if(hp<2)rgb=[x,c,0];else if(hp<3)rgb=[0,c,x];else if(hp<4)rgb=[0,x,c];else if(hp<5)rgb=[x,0,c];else rgb=[c,0,x];
+ var m=l-c/2;
+ return"#"+rgb.map(function(v){return Math.round((v+m)*255).toString(16).padStart(2,"0")}).join("");
+}
+function syncNextBodyColor(){
+ var input=$("bodyColor");
+ if(input)input.value=hslToHex(nextBodyHue,nextBodySaturation,nextBodyLightness);
+}
+function resetAddedBodyPalette(){
+ nextBodyHue=(colorIndex*BODY_HUE_STEP+42)%360;
+ nextBodySaturation=90;nextBodyLightness=66;
+ syncNextBodyColor();
+}
 function load(k){
  var d=presets[k],settings=d&&d.settings||{},physics=settings.physics||{};
  if(!d)throw new Error("Unknown preset: "+k);
@@ -76,6 +107,7 @@ function load(k){
  currentPreset=k;loadedDefinition=d;isEmptySpace=false;colorIndex=0;
  syncPresetSelection(k);
  bodies=d.createBodies({mk:mk,G:physics.G,physics:physics,units:settings.units||{},orbit:function(c,n,m,r,a,h){return createPresetOrbit(c,n,m,r,a,h,physics)}});
+ resetAddedBodyPalette();
  t=0;sel=null;followed=null;accOK=false;$("follow").value="none";
   running=true;$("play").textContent="Pause";
  followOffset={x:0,y:0,z:0};view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;
@@ -90,7 +122,7 @@ function startEmpty(baseName){
  if(!physics.model||!window.GravityPhysicsModels[physics.model])throw new Error("Unavailable physics model: "+physics.model);
  if(!integration.method||!window.GravityIntegrators[integration.method])throw new Error("Unavailable integrator: "+integration.method);
  currentPreset=d.name||name;loadedDefinition=d;isEmptySpace=true;colorIndex=0;
- bodies=[];t=0;sel=null;followed=null;accOK=false;running=false;$("play").textContent="Play";
+ bodies=[];resetAddedBodyPalette();t=0;sel=null;followed=null;accOK=false;running=false;$("play").textContent="Play";
  $("follow").value="none";followOffset={x:0,y:0,z:0};
  view.cx=0;view.cy=0;view.cz=0;view.s=1;panReferenceScale=1;
  backgroundPanX=0;backgroundPanY=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;
@@ -537,6 +569,15 @@ function addBody(x,y,z,vx,vy,vz){
     $("name").value||"Body "+(uid+1),
     m,x,y,vx,vy,null,z,vz,visualRadius
   );
+  var chosenColor=hexToHsl($("bodyColor").value);
+  b.hue=chosenColor.hue;
+  b.colorSaturation=chosenColor.saturation.toFixed(2)+"%";
+  b.colorLightness=chosenColor.lightness.toFixed(2)+"%";
+  b.fixedHue=true;
+  nextBodyHue=(chosenColor.hue+BODY_HUE_STEP)%360;
+  nextBodySaturation=chosenColor.saturation;
+  nextBodyLightness=chosenColor.lightness;
+  syncNextBodyColor();
   if(presetRadiusUnits!==null){
     b.presetAddedBody=true;
     b.presetRadiusUnits=presetRadiusUnits;
