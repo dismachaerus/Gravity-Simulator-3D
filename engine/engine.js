@@ -55,7 +55,7 @@ function populatePresetSelect(){
 function syncPresetSelection(name){
  var d=name&&presets[name];
  if(d&&d.userPreset){
-  currentPresetOption.textContent="Loaded saved universe: "+name+" · choose another below";
+  currentPresetOption.textContent=name;
   pre.value="";
  }else{
   currentPresetOption.textContent="Choose a universe...";
