@@ -127,10 +127,10 @@ async function runTests(){
     // Built-in names must be rejected by the visible save interface.
     var panel=getPanel(),nameInput=panel.querySelector("#myPresetName"),save=Array.from(panel.querySelectorAll("button")).find(function(b){return b.textContent==="Save preset"});
     nameInput.value=builtInName;save.click();
-    check(panel.querySelector('[role="status"]').textContent==="That name belongs to a built-in preset.","The UI prevents overwriting a built-in preset.");
+    check(panel.querySelector("#presetGuideStatus").textContent==="That name belongs to a built-in preset.","The UI prevents overwriting a built-in preset.");
 
     nameInput.value=TEST_NAME;save.click();
-    check(panel.querySelector('[role="status"]').textContent.indexOf("Saved")===0,"The UI saves a user preset.");
+    check(panel.querySelector("#presetGuideStatus").textContent.indexOf("Saved")===0,"The UI saves a user preset.");
     check(store.names().indexOf(TEST_NAME)>=0,"Saved preset is registered in the current browser.");
     var portableText=store.exportFile();
     var portableData=JSON.parse(portableText);
@@ -214,7 +214,7 @@ async function runTests(){
     d.getElementById("add").click();
     panel=getPanel();nameInput=panel.querySelector("#myPresetName");save=Array.from(panel.querySelectorAll("button")).find(function(b){return b.textContent==="Save preset"});
     nameInput.value=TEST_NAME;save.click();
-    check(panel.querySelector('[role="status"]').textContent.indexOf("Saved")===0,"Saving an existing name replaces it after confirmation.");
+    check(panel.querySelector("#presetGuideStatus").textContent.indexOf("Saved")===0,"Saving an existing name replaces it after confirmation.");
     stored=JSON.parse(w.localStorage.getItem(KEY));
     check(stored[TEST_NAME].bodies.length===66,"Replacement stores the updated 66-body configuration.");
 
