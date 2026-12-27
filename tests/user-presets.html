@@ -144,7 +144,11 @@ async function runTests(){
     var studioGroups=Array.from(studioBase.children).filter(function(node){return node.tagName==="OPTGROUP"});
     check(studioGroups.length===2&&studioGroups[0].label==="System presets"&&studioGroups[1].label==="Your saved presets","Section 01 groups system presets first and saved user presets last.");
     check(Array.from(studioGroups[0].children).some(function(o){return o.tagName==="OPTION"&&o.value===builtInName;})&&Array.from(studioGroups[1].children).some(function(o){return o.tagName==="OPTION"&&o.value===TEST_NAME;}),"Section 01 lists the complete built-in systems before any saved user presets.");
-    check(studioBase.value===studioGroups[0].firstElementChild.value,"Section 01 remains positioned at the first built-in system while a saved universe is active.");
+    var preferredStudioBase=Array.from(studioGroups[0].children).find(function(o){
+      var definition=w.GravitySimulatorPresets[o.value],physics=definition&&definition.settings&&definition.settings.physics;
+      return physics&&Number(physics.softening)===0.04;
+    });
+    check(!!preferredStudioBase&&studioBase.value===preferredStudioBase.value,"Section 01 defaults to a built-in preset with squared softening 0.04 while a saved universe is active.");
     var portableText=store.exportFile();
     var portableData=JSON.parse(portableText);
     check(portableData.format==="gravity-simulator-user-presets"&&portableData.version===1&&portableData.presets[TEST_NAME].bodies.length===65,"The portable JSON file contains a versioned copy of all saved body states.");
@@ -196,11 +200,11 @@ async function runTests(){
     check(!!otherBuiltIn,"Section 01 offers another built-in preset to load.");
     var priorPreset=sim.currentPresetName();
     var priorBaseChoice=baseChoice.value;
-    check(priorPreset===TEST_NAME&&priorBaseChoice===builtInName&&!w.GravitySimulatorPresets[priorBaseChoice].userPreset,"When a saved universe is active, Section 01 still opens at the first system preset instead of scrolling to the saved-preset group.");
+    check(priorPreset===TEST_NAME&&priorBaseChoice===preferredStudioBase.value&&!w.GravitySimulatorPresets[priorBaseChoice].userPreset,"When a saved universe is active, Section 01 defaults to the built-in system with squared softening 0.04.");
     w.confirm=function(){return false};
     baseChoice.value=otherBuiltIn;
     baseChoice.dispatchEvent(new w.Event("change",{bubbles:true}));
-    check(sim.currentPresetName()===priorPreset&&baseChoice.value===priorBaseChoice,"Canceling a preset change preserves the current universe and restores the system-first dropdown position.");
+    check(sim.currentPresetName()===priorPreset&&baseChoice.value===priorBaseChoice,"Canceling a preset change preserves the current universe and restores the 0.04-softening base selection.");
     w.confirm=function(){return true};
     baseChoice.value=otherBuiltIn;
     baseChoice.dispatchEvent(new w.Event("change",{bubbles:true}));
