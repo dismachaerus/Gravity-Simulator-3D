@@ -177,9 +177,12 @@ async function runTests(){
     var savedChoice=guideDialog.querySelector("#presetGuideSaved");
     check(Array.from(savedChoice.options).some(function(o){return o.value===TEST_NAME;}),"The guide lists the saved user preset.");
     savedChoice.value=TEST_NAME;
+    d.getElementById("play").click();
+    check(d.getElementById("play").textContent==="Play","Playback can be paused before reopening a saved universe from Universe Studio.");
     guideDialog.querySelector("#presetGuideLoadSaved").click();
     var mainAfterStudioLoad=d.getElementById("preset");
     check(sim.currentPresetName()===TEST_NAME&&mainAfterStudioLoad.selectedIndex===0&&mainAfterStudioLoad.value===""&&mainAfterStudioLoad.options[0].textContent===TEST_NAME&&sim.snapshot().bodies.length===65,"The guide loads the selected saved preset while the right-panel selector remains at the top.");
+    check(d.getElementById("play").textContent==="Pause","Loading a saved preset from Universe Studio automatically resumes playback.");
     check(!guideDialog.open,"Loading a saved preset closes the guide.");
 
     // Section 01 must load the complete selected preset; Start with empty space remains separate.
@@ -203,6 +206,14 @@ async function runTests(){
     check(sim.currentPresetName()===otherBuiltIn&&d.getElementById("preset").value===otherBuiltIn&&sim.snapshot().bodies.length>0&&!sim.snapshot().emptySpace,"Selecting a preset in section 01 loads its complete system and bodies.");
     check(!guideDialog.open,"Selecting a complete preset closes Universe Studio after loading it.");
 
+    // The main right-panel dropdown must also resume when it loads a saved preset.
+    var mainSavedChoice=d.getElementById("preset");
+    d.getElementById("play").click();
+    check(d.getElementById("play").textContent==="Play","Playback is paused before selecting a saved preset from the main dropdown.");
+    mainSavedChoice.value=TEST_NAME;
+    mainSavedChoice.dispatchEvent(new w.Event("change",{bubbles:true}));
+    check(sim.currentPresetName()===TEST_NAME&&d.getElementById("play").textContent==="Pause"&&sim.snapshot().bodies.length===65,"Selecting a saved preset from the right-panel dropdown automatically resumes playback.");
+
     // Reload proves registration happens from localStorage at startup.
     await reloadSimulator();w=frameWindow();d=frameDocument();sim=w.GravitySimulator;store=w.GravityUserPresets;w.confirm=function(){return true};
     check(store.names().indexOf(TEST_NAME)>=0,"The user preset is restored after a full page reload.");
@@ -212,10 +223,13 @@ async function runTests(){
     panel=getPanel();
     var row=findPresetRow(TEST_NAME);
     check(!!row,"The restored preset appears in the My presets list.");
+    d.getElementById("play").click();
+    check(d.getElementById("play").textContent==="Play","Playback is paused before reopening a saved universe from the Studio list.");
     row.querySelector("button").click();
     var loaded=sim.snapshot();
     var mainAfterListLoad=d.getElementById("preset");
     check(sim.currentPresetName()===TEST_NAME&&mainAfterListLoad.selectedIndex===0&&mainAfterListLoad.value===""&&mainAfterListLoad.options[0].textContent===TEST_NAME,"The saved-universe list loads the user preset while the right-panel selector remains at the top.");
+    check(d.getElementById("play").textContent==="Pause","Opening a saved universe from the Studio list automatically resumes playback.");
     check(loaded.bodies.length===65,"Loading restores the exact body count.");
     var expected=stored[TEST_NAME].bodies;
     var loadedProbe=loaded.bodies.find(function(b){return b.name==="User preset test body"});
