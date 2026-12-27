@@ -2,12 +2,12 @@
 (function (root) {
 "use strict";
 root.initUserPresetsUI=function(sim){
-var store=root.GravityUserPresets,stage=document.getElementById("stage"),presetSelect=document.getElementById("preset");
-if(!store||!sim||!stage||!presetSelect||typeof sim.startEmpty!=="function")return;
+var store=root.GravityUserPresets,host=document.getElementById("myPresetsHost"),presetSelect=document.getElementById("preset");
+if(!store||!sim||!host||!presetSelect||typeof sim.startEmpty!=="function")return;
 function make(tag,parent,props){var e=Object.assign(document.createElement(tag),props||{});parent.appendChild(e);return e}
 var style=make("style",document.head,{textContent:[
-"#myPresets{position:absolute;left:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:20;pointer-events:auto}",
-"#myPresetsToggle{display:flex;align-items:center;gap:11px;min-width:190px;min-height:54px;padding:8px 17px 8px 11px;border:1px solid rgba(133,222,255,.82);border-radius:13px;background:linear-gradient(125deg,rgba(13,23,48,.97),rgba(30,25,76,.97) 55%,rgba(9,52,75,.97));color:#f5f8ff;box-shadow:0 7px 26px rgba(0,0,0,.4),0 0 22px rgba(73,177,255,.16),inset 0 1px 0 rgba(255,255,255,.13);font:700 12px/1.2 'Segoe UI',system-ui,sans-serif;letter-spacing:.11em;text-align:left;text-transform:uppercase;cursor:pointer;transition:transform .16s ease,filter .16s ease,box-shadow .16s ease}",
+"#myPresets{margin:10px 0 16px;pointer-events:auto}",
+"#myPresetsToggle{display:flex;align-items:center;gap:11px;width:100%;max-width:286px;box-sizing:border-box;min-width:190px;min-height:54px;padding:8px 17px 8px 11px;border:1px solid rgba(133,222,255,.82);border-radius:13px;background:linear-gradient(125deg,rgba(13,23,48,.97),rgba(30,25,76,.97) 55%,rgba(9,52,75,.97));color:#f5f8ff;box-shadow:0 7px 26px rgba(0,0,0,.4),0 0 22px rgba(73,177,255,.16),inset 0 1px 0 rgba(255,255,255,.13);font:700 12px/1.2 'Segoe UI',system-ui,sans-serif;letter-spacing:.11em;text-align:left;text-transform:uppercase;cursor:pointer;transition:transform .16s ease,filter .16s ease,box-shadow .16s ease}",
 "#myPresetsToggle:hover{transform:translateY(-2px);filter:brightness(1.16);box-shadow:0 10px 30px rgba(0,0,0,.46),0 0 27px rgba(73,207,255,.29),inset 0 1px 0 rgba(255,255,255,.2)}",
 "#myPresetsToggle:focus-visible{outline:2px solid #9deeff;outline-offset:3px}",
 "#myPresetsToggle .us-orb{position:relative;display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 34% 30%,#e9ffff 0 5%,#8deaff 10%,#5f7cff 44%,#28245c 72%);box-shadow:0 0 15px rgba(100,204,255,.56),inset -5px -5px 9px rgba(4,8,35,.6)}",
@@ -33,6 +33,8 @@ var style=make("style",document.head,{textContent:[
 "#myPresetsPanel .us-how:before{position:absolute;left:13px;top:12px;color:#77dff9;font:750 10px system-ui,sans-serif;letter-spacing:.05em}#myPresetsPanel .us-how:nth-child(1):before{content:'01'}#myPresetsPanel .us-how:nth-child(2):before{content:'02'}#myPresetsPanel .us-how:nth-child(3):before{content:'03'}#myPresetsPanel .us-how:nth-child(4):before{content:'04'}#myPresetsPanel .us-how b{color:#f3f6ff}",
 "#myPresetsPanel .us-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:9px}#myPresetsPanel .us-value{padding:9px 10px;border:1px solid rgba(114,146,209,.17);border-radius:8px;background:rgba(16,28,53,.65);color:#b9c9e8;font-size:10px;line-height:1.45}#myPresetsPanel .us-value b{display:block;margin-bottom:3px;color:#9be9ff;font-size:11px}",
 "#myPresetsPanel .us-note{margin:11px 0 0;padding:10px 12px;border-left:2px solid #78dfff;border-radius:0 7px 7px 0;background:rgba(52,113,155,.12);color:#c3d6f1;font-size:10px;line-height:1.55}",
+"#myPresetsPanel .us-play-reminder{display:flex;align-items:flex-start;gap:10px;margin:12px 0 0;padding:12px 14px;border:1px solid rgba(120,223,255,.36);border-radius:9px;background:linear-gradient(110deg,rgba(40,102,143,.22),rgba(83,71,150,.17));color:#d8eaff;font-size:11px;line-height:1.55}",
+"#myPresetsPanel .us-play-reminder strong{flex:none;color:#91eaff;letter-spacing:.03em}",
 "#myPresetsPanel .us-manage{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);gap:13px}#myPresetsPanel .us-save-box,#myPresetsPanel .us-list-box{min-width:0;padding:14px;border:1px solid rgba(133,164,225,.23);border-radius:11px;background:rgba(17,29,55,.7)}",
 "#myPresetsPanel .us-save-box h3,#myPresetsPanel .us-list-box h3{margin:0 0 6px;color:#f4f7ff;font-size:13px}#myPresetsPanel .us-save-box p,#myPresetsPanel .us-list-box p{margin:0;color:#aebfdf;font-size:10px;line-height:1.5}",
 "#myPresetsPanel #myPresetList{display:grid;gap:6px;max-height:180px;overflow:auto;margin:10px 0 0;padding:0;list-style:none}#myPresetsPanel #myPresetList li{display:flex;align-items:center;gap:6px;min-width:0;padding:7px 8px;border:1px solid rgba(120,147,204,.18);border-radius:7px;background:rgba(8,18,37,.58)}",
@@ -41,7 +43,7 @@ var style=make("style",document.head,{textContent:[
 "@media(max-width:680px){#myPresetsPanel .us-head{padding:22px 19px 18px}#myPresetsPanel .us-head h2{font-size:21px}#myPresetsPanel .us-body{padding:15px}#myPresetsPanel .us-start-grid,#myPresetsPanel .us-manage{grid-template-columns:1fr}#myPresetsPanel .us-values{grid-template-columns:1fr 1fr}#myPresetsPanel .us-how-grid{grid-template-columns:1fr}#myPresetsPanel .us-foot{align-items:flex-start;flex-direction:column}}",
 "@media(max-width:420px){#myPresetsToggle{min-width:0;min-height:48px;padding-right:13px}#myPresetsToggle .us-orb{width:30px;height:30px;flex-basis:30px}#myPresetsPanel .us-values{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){#myPresetsToggle{transition:none}}"
 ].join("")});
-var launcher=make("div",stage,{id:"myPresets"});
+var launcher=make("div",host,{id:"myPresets"});
 var toggle=make("button",launcher,{id:"myPresetsToggle",type:"button"});
 toggle.setAttribute("aria-haspopup","dialog");toggle.setAttribute("aria-expanded","false");
 toggle.innerHTML='<span class="us-orb" aria-hidden="true"></span><span class="us-label"><span class="us-title">UNIVERSE STUDIO</span><span class="us-subtitle">build · save · explore</span></span>';
@@ -61,6 +63,7 @@ panel.innerHTML=[
 '<div class="us-how"><b>Edit an existing body.</b> Click a body to select it. Change the fields and press <b>Update selected</b>. Only fields changed since selection are applied, so untouched values stay as they were.</div>',
 '<div class="us-how"><b>Remove a body.</b> Select it and press <b>Delete</b>. To begin again, start with empty space. The simulation pauses automatically when you create a blank system.</div>',
 '</div>',
+'<div class="us-play-reminder"><strong>Final step · press Play</strong><span>A new empty system starts paused. After you have added your bodies and set their values, press <b>Play</b> in the Simulation section to start the motion.</span></div>',
 '<h3 class="us-section-title">What each value means</h3>',
 '<div class="us-values"><div class="us-value"><b>m · Mass</b>Body mass in the mass unit used by the selected base preset. The editor minimum is 0.01.</div><div class="us-value"><b>x, y, z · Position</b>Initial location along the three spatial axes, measured from the simulator’s coordinate origin.</div><div class="us-value"><b>vx, vy, vz · Velocity</b>Initial velocity components along x, y and z, measured in the base preset’s length-per-time unit.</div></div>',
 '<p class="us-note"><b>Units matter.</b> The simulator does not convert values typed into the boxes from SI automatically. Use the mass, distance and velocity units belonging to your chosen base preset. The Drawn body size slider changes appearance only; it does not change gravity. Saved presets retain body values and inherit the selected base preset’s physics and units; trails, simulation time and camera view are not saved.</p>',

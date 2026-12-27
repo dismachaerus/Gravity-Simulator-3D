@@ -61,7 +61,7 @@ async function readyApp(){
   await waitFor(function(){
     var w=frameWindow();
     return w&&w.GravitySimulator&&w.GravityUserPresets&&w.GravitySimulatorPresets&&
-      frameDocument().getElementById("myPresets")&&frameDocument().getElementById("myPresetsToggle")&&frameDocument().getElementById("myPresetsPanel");
+      frameDocument().getElementById("myPresetsHost")&&frameDocument().getElementById("myPresets")&&frameDocument().getElementById("myPresetsToggle")&&frameDocument().getElementById("myPresetsPanel");
   },"simulator and My presets modules");
 }
 function check(condition,message){
@@ -141,12 +141,13 @@ async function runTests(){
     var guideButton=d.getElementById("myPresetsToggle");
     check(!!guideButton,"A single Universe Studio button is visible at the former My presets position.");
     check(!d.getElementById("presetGuide"),"No separate preset-builder button is added to the right-hand panel.");
-    check(d.getElementById("myPresets").parentElement===d.getElementById("stage"),"Universe Studio stays at the lower-left of the simulation canvas.");
-    check(!!d.getElementById("readme")&&d.getElementById("readme").closest("aside"),"The right-hand panel retains its original physics help control.");
+    check(d.getElementById("myPresets").parentElement===d.getElementById("myPresetsHost"),"Universe Studio launcher uses its dedicated Read me mount.");
+    check(d.getElementById("myPresetsHost").parentElement===d.querySelector("aside")&&d.getElementById("myPresetsHost").previousElementSibling.contains(d.getElementById("readme")),"Universe Studio sits directly beneath Read me in the side panel.");
     guideButton.click();
     var guideDialog=d.getElementById("myPresetsPanel");
     check(guideDialog.open,"The preset guide opens as an in-simulator dialog.");
     check(/Mass \(m\)/.test(guideDialog.textContent)&&/velocity/i.test(guideDialog.textContent)&&guideDialog.textContent.indexOf("Place by dragging")>=0,"The guide explains mass, 3D velocity and drag placement.");
+    check(/press Play/i.test(guideDialog.textContent)&&/starts paused/i.test(guideDialog.textContent),"The guide reminds users that an empty system starts paused and needs Play pressed.");
     var savedChoice=guideDialog.querySelector("#presetGuideSaved");
     check(Array.from(savedChoice.options).some(function(o){return o.value===TEST_NAME;}),"The guide lists the saved user preset.");
     savedChoice.value=TEST_NAME;

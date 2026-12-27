@@ -1,13 +1,13 @@
 # Your own presets
 
-The single **Universe Studio** button at the lower-left of the space view opens the builder, instructions and saved-preset manager in one place. The right-hand control panel is unchanged.
+The single **Universe Studio** button sits directly beneath **Read me** in the side panel. It opens the builder, instructions and saved-preset manager in one place.
 
 ## Start a system
 - **Start with empty space:** choose a base preset. The simulator retains its force model, units, integrator and collision settings, but clears all bodies and pauses the simulation.
 - **Open a saved universe:** select one of your own saved presets, or use the Open action beside it in the saved list.
 - The main preset selector also lists the built-in and saved presets.
 
-Reset returns an empty workspace to empty space. Selecting a preset in the main selector loads its bodies again.
+Reset returns an empty workspace to empty space. Selecting a preset in the main selector loads its bodies again. A new empty system starts paused: after adding bodies and setting their initial values, press **Play** in the Simulation section to start the motion.
 
 ## Add and place bodies
 In the Bodies section, enter:
