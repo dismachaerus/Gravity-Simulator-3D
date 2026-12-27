@@ -1,0 +1,281 @@
+diff --git a/README.md b/README.md
+index f15e354..d7c62ac 100644
+--- a/README.md
++++ b/README.md
+@@ -215,3 +215,7 @@ A planar initial condition remains a valid special case of the three-dimensional
+ ## Acknowledgement
+ 
+ The project is informed by the wider community of gravity-simulation developers and educators whose work makes orbital mechanics easier to explore and understand.
++
++## Your own presets
++
++Use the **My presets** button to save and delete your own setups. See [the guide](docs/user-presets.md).
+diff --git a/bootstrap.js b/bootstrap.js
+index dcb1111..8cdb30f 100644
+--- a/bootstrap.js
++++ b/bootstrap.js
+@@ -14,7 +14,9 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
+   "presets/figure-eight.js",
+   "presets/comet-flyby.js",
+   "presets/disc-200.js",
++  "presets/user-store.js",
+   "ui/physics-help.js",
++  "ui/user-presets.js",
+   "engine/engine.js"
+ ];
+ 
+@@ -23,7 +25,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
+   var files = root.GRAVITY_SIMULATOR_SCRIPT_FILES;
+   var currentScript = document.currentScript;
+   var baseUrl = currentScript && currentScript.src ? currentScript.src : document.baseURI;
+-  var assetVersion = "20261227-zoom-at-hand-1";
++  var assetVersion = "20261227-user-presets-1";
+ 
+   function showLoadError(path) {
+     var hud = document.getElementById("hud");
+diff --git a/docs/user-presets.md b/docs/user-presets.md
+new file mode 100644
+index 0000000..43abfc8
+--- /dev/null
++++ b/docs/user-presets.md
+@@ -0,0 +1,26 @@
++# Your own presets
++
++The **My presets** button at the lower left saves and removes your own setups.
++
++## Create one
++1. Load the built-in preset closest to what you want. Its units, gravity constant, time step and collision rule are reused.
++2. Add, update or delete bodies. Pause first if you want exact positions and velocities.
++3. Press **My presets**, type a name (up to 40 characters) and press **Save preset**.
++
++The preset stores every body as it is at that moment. Trails, simulation time and camera view are not stored.
++
++## Load, replace, delete
++- **Load:** press **Load** in the panel, or pick it in the preset list next to the built-ins.
++- **Replace:** save again with the same name and confirm.
++- **Delete:** press **Delete** beside the name and confirm. Built-in presets cannot be deleted or overwritten.
++
++## Where they are kept
++In your browser's local storage, on this device only. Other people and other browsers do not see them, and clearing site data removes them.
++
++## Limits
++A preset made from the Solar System keeps the moons that were loaded when you saved; the moon-level selector is not shown for it.
++
++## For developers
++- `presets/user-store.js`: saving and registering.
++- `ui/user-presets.js`: button and panel.
++- `window.GravitySimulator` in `engine/engine.js`, passed to `initUserPresetsUI`: `snapshot()`, `refreshPresets(name)`, `loadPreset(name)`.
+diff --git a/engine/engine.js b/engine/engine.js
+index b8f3dc1..05e8343 100644
+--- a/engine/engine.js
++++ b/engine/engine.js
+@@ -3,7 +3,8 @@ var cv=document.getElementById("c"),ctx=cv.getContext("2d");
+ var $=function(i){return document.getElementById(i)};
+ var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0,currentPreset=null;
+ var presets=window.GravitySimulatorPresets;
+-function activePresetDefinition(){return presets[currentPreset]||null}
++function activePresetDefinition(){return presets[currentPreset]||loadedDefinition}
++var loadedDefinition=null;/* still valid if the running preset is deleted */
+ function activePresetSettings(){var d=activePresetDefinition();return d?d.settings||{}:{}}
+ function activePhysicsSettings(){return activePresetSettings().physics||{}}
+ function activeIntegrationSettings(){return activePresetSettings().integration||{}}
+@@ -38,7 +39,7 @@ function load(k){
+  if(!physics.model||!window.GravityPhysicsModels[physics.model])throw new Error("Unavailable physics model: "+physics.model);
+  var integration=settings.integration||{};
+  if(!integration.method||!window.GravityIntegrators[integration.method])throw new Error("Unavailable integrator: "+integration.method);
+- currentPreset=k;colorIndex=0;
++ currentPreset=k;loadedDefinition=d;colorIndex=0;
+  bodies=d.createBodies({mk:mk,G:physics.G,physics:physics,units:settings.units||{},orbit:function(c,n,m,r,a,h){return createPresetOrbit(c,n,m,r,a,h,physics)}});
+  t=0;sel=null;followed=null;accOK=false;$("follow").value="none";
+  followOffset={x:0,y:0,z:0};view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;
+@@ -539,7 +540,7 @@ $("bodyScale").oninput=function(){bodySizeScale=+this.value;$("bodyScaleVal").te
+ $("speed").oninput=syncSpeedUI;
+ $("play").onclick=function(){running=!running;$("play").textContent=running?"Pause":"Play"};
+ $("step").onclick=function(){running=false;$("play").textContent="Play";step();collide();info()};
+-$("reset").onclick=function(){load(pre.value)};
++$("reset").onclick=function(){load(pre.value||pre.options[0].value)};
+ $("zin").onclick=function(){zoomAt(W/2,H/2,1.4)};$("zout").onclick=function(){zoomAt(W/2,H/2,1/1.4)};$("fit").onclick=function(){$("follow").value="none";fit()};
+ $("follow").onchange=function(){followed=null;if(this.value==="com"){/* keep the current view, then travel with the barycentre */var c=com();followOffset={x:view.cx-c.x,y:view.cy-c.y,z:view.cz-c.z}}else if(this.value==="sel")followOffset={x:0,y:0,z:0}};
+ $("camYaw").oninput=function(){setCamera(+this.value,camera.pitch,camera.roll)};$("camPitch").oninput=function(){setCamera(camera.yaw,+this.value,camera.roll)};$("camRoll").oninput=function(){setCamera(camera.yaw,camera.pitch,+this.value)};
+@@ -551,5 +552,20 @@ document.addEventListener("keydown",function(e){if(/INPUT|SELECT|TEXTAREA/.test(
+ window.addEventListener("resize",function(){resize()});
+ var resizeQueued=false;new ResizeObserver(function(){if(resizeQueued)return;resizeQueued=true;requestAnimationFrame(function(){resizeQueued=false;resize()})}).observe(cv);
+ 
++/* ---------- interface for optional UI modules ---------- */
++function refreshPresets(selected){
++  var keep=selected||currentPreset;
++  pre.textContent="";
++  Object.keys(presets).forEach(function(k){var o=document.createElement("option");o.textContent="Preset: "+k;o.value=k;pre.appendChild(o)});
++  /* a deleted preset stays on screen until another is picked */
++  if(presets[keep])pre.value=keep;else pre.selectedIndex=-1;
++  if(selected){currentPreset=selected;loadedDefinition=presets[selected]}
++}
++window.GravitySimulator={
++  snapshot:function(){var d=activePresetDefinition();return{baseId:d.baseId||d.id,bodies:bodies}},
++  refreshPresets:refreshPresets,
++  loadPreset:function(name){pre.value=name;load(name)}
++};
++if(window.initUserPresetsUI)window.initUserPresetsUI(window.GravitySimulator);
+ colors();resize();syncCameraUI();syncSpeedUI();load(pre.value);requestAnimationFrame(loop);
+ })();
+\ No newline at end of file
+diff --git a/index.html b/index.html
+index 13ce7f3..ecb59a1 100644
+--- a/index.html
++++ b/index.html
+@@ -196,6 +196,6 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
+ </div>
+ </aside>
+ </div>
+-<script src="bootstrap.js?v=20261227-zoom-at-hand-1"></script>
++<script src="bootstrap.js?v=20261227-user-presets-1"></script>
+ </body>
+ </html>
+diff --git a/presets/registry.js b/presets/registry.js
+index aa5be67..7ecf939 100644
+--- a/presets/registry.js
++++ b/presets/registry.js
+@@ -15,5 +15,7 @@
+     registry[definition.name] = definition;
+   };
+ 
++  root.unregisterGravityPreset = function (name) { delete registry[name]; };
++
+   root.GravitySimulatorPresets = registry;
+ })(window);
+diff --git a/presets/user-store.js b/presets/user-store.js
+new file mode 100644
+index 0000000..ce23df5
+--- /dev/null
++++ b/presets/user-store.js
+@@ -0,0 +1,59 @@
++/* User presets: storage only. Saved in this browser and registered beside the built-ins. */
++(function (root) {
++  "use strict";
++  var KEY = "gravitySimulator.userPresets.v1", presets = root.GravitySimulatorPresets;
++  var SKIP = ["id", "ax", "ay", "az", "tr", "anchor"];
++
++  function read() {
++    try { return JSON.parse(root.localStorage.getItem(KEY)) || {}; } catch (e) { return {}; }
++  }
++  function write(all) { root.localStorage.setItem(KEY, JSON.stringify(all)); }
++  function byId(id) {
++    return Object.keys(presets).map(function (k) { return presets[k]; })
++      .filter(function (p) { return p.id === id; })[0];
++  }
++  /* A record keeps the bodies; units and physics come from the built-in preset it started from. */
++  function register(name, record) {
++    var base = byId(record.baseId);
++    if (!base || !Array.isArray(record.bodies)) return;
++    var settings = Object.assign({}, base.settings);
++    delete settings.moonTiers; /* the moon selector would reload the built-in bodies */
++    root.unregisterGravityPreset(name);
++    root.registerGravityPreset({
++      id: "user:" + name, name: name, baseId: record.baseId, userPreset: true, settings: settings,
++      createBodies: function (api) {
++        return record.bodies.map(function (s) {
++          var b = api.mk(s.name, s.m, s.x, s.y, s.vx, s.vy, s.hue, s.z, s.vz, s.visualRadius);
++          return Object.assign(b, JSON.parse(JSON.stringify(s)));
++        });
++      }
++    });
++  }
++
++  root.GravityUserPresets = {
++    names: function () { return Object.keys(read()).filter(function (n) { return presets[n] && presets[n].userPreset; }); },
++    isBuiltIn: function (name) { return !!presets[name] && !presets[name].userPreset; },
++    save: function (name, snapshot) {
++      var all = read();
++      all[name] = {
++        baseId: snapshot.baseId,
++        bodies: snapshot.bodies.map(function (b) {
++          var out = {};
++          Object.keys(b).forEach(function (k) { if (SKIP.indexOf(k) < 0) out[k] = b[k]; });
++          return out;
++        })
++      };
++      write(all); /* throws if the browser refuses, before anything is registered */
++      register(name, all[name]);
++    },
++    remove: function (name) {
++      var all = read();
++      delete all[name];
++      write(all);
++      if (presets[name] && presets[name].userPreset) root.unregisterGravityPreset(name);
++    }
++  };
++
++  var saved = read();
++  Object.keys(saved).forEach(function (n) { if (!presets[n]) register(n, saved[n]); });
++})(window);
+diff --git a/ui/user-presets.js b/ui/user-presets.js
+new file mode 100644
+index 0000000..794db2f
+--- /dev/null
++++ b/ui/user-presets.js
+@@ -0,0 +1,65 @@
++/* "My presets" button and panel. Talks to the engine only through window.GravitySimulator. */
++(function (root) {
++  "use strict";
++  /* The engine calls this once it is ready. */
++  root.initUserPresetsUI = function (sim) {
++  var store = root.GravityUserPresets;
++  var stage = document.getElementById("stage");
++  if (!store || !sim || !stage) return;
++
++  function make(tag, parent, props) {
++    var el = Object.assign(document.createElement(tag), props || {});
++    parent.appendChild(el);
++    return el;
++  }
++  make("style", document.head, { textContent:
++    "#myPresets{position:absolute;left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:20;display:flex;flex-direction:column-reverse;align-items:flex-start;gap:8px}" +
++    "#myPresetsPanel{width:260px;max-height:50vh;overflow:auto;padding:12px;border-radius:8px;background:#101827;color:#e8edf5;border:1px solid #33415c;font-size:13px}" +
++    "#myPresetsPanel[hidden]{display:none}#myPresetsPanel input{width:100%;box-sizing:border-box;margin:6px 0}" +
++    "#myPresetsPanel li{display:flex;gap:6px;align-items:center;margin-top:6px}#myPresetsPanel li span{flex:1;overflow-wrap:anywhere}#myPresetsPanel ul{list-style:none;padding:0}" });
++
++  var box = make("div", stage, { id: "myPresets" });
++  var toggle = make("button", box, { type: "button", textContent: "My presets" });
++  var panel = make("div", box, { id: "myPresetsPanel", hidden: true });
++  make("label", panel, { textContent: "Save the bodies as they are now", htmlFor: "myPresetName" });
++  var input = make("input", panel, { id: "myPresetName", maxLength: 40, placeholder: "Preset name" });
++  var saveButton = make("button", panel, { type: "button", textContent: "Save preset" });
++  var message = make("p", panel);
++  message.setAttribute("role", "status");
++  var list = make("ul", panel);
++
++  function render() {
++    list.textContent = "";
++    var names = store.names();
++    if (!names.length) make("li", list, { textContent: "No saved presets yet." });
++    names.forEach(function (name) {
++      var row = make("li", list);
++      make("span", row, { textContent: name });
++      make("button", row, { type: "button", textContent: "Load" }).onclick = function () { sim.loadPreset(name); };
++      make("button", row, { type: "button", textContent: "Delete" }).onclick = function () {
++        if (!root.confirm("Delete preset “" + name + "”?")) return;
++        try { store.remove(name); } catch (e) { message.textContent = "Could not delete: browser storage is unavailable."; return; }
++        sim.refreshPresets();
++        message.textContent = "Deleted “" + name + "”.";
++        render();
++      };
++    });
++  }
++  saveButton.onclick = function () {
++    var name = input.value.trim();
++    if (!name) { message.textContent = "Type a name first."; return; }
++    if (store.isBuiltIn(name)) { message.textContent = "That name belongs to a built-in preset."; return; }
++    if (store.names().indexOf(name) >= 0 && !root.confirm("Replace preset “" + name + "”?")) return;
++    try { store.save(name, sim.snapshot()); } catch (e) { message.textContent = "Could not save: browser storage is full or blocked."; return; }
++    sim.refreshPresets(name);
++    message.textContent = "Saved “" + name + "”.";
++    render();
++  };
++  toggle.setAttribute("aria-expanded", "false");
++  toggle.onclick = function () {
++    panel.hidden = !panel.hidden;
++    toggle.setAttribute("aria-expanded", String(!panel.hidden));
++    if (!panel.hidden) render();
++  };
++  };
++})(window);
