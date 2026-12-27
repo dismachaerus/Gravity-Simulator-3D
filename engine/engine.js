@@ -486,44 +486,29 @@ cv.addEventListener("wheel",function(e){e.preventDefault();var p=pos(e);zoomAt(p
 
 /* In barycentre mode, editing the bodies moves the barycentre: absorb that jump so the camera stays put. */
 function holdCamera(before){if($("follow").value!=="com")return;var c=com();followOffset.x-=c.x-before.x;followOffset.y-=c.y-before.y;followOffset.z-=c.z-before.z}
-function seedNewBodyTrail(b,priorTrailLength){
-  var c=com(),trailAnchor=[b.x,b.y,b.z,c.x,c.y,c.z];
-  b.tr=Array.from({length:Math.max(1,priorTrailLength)},function(){return trailAnchor.slice()});
-  b.trailBreaks=null;
-}
-function addBody(x,y,z,vx,vy,vz,replacing){
-  var before=com(),replaceIndex=replacing?bodies.indexOf(replacing):-1;
-  if(replaceIndex>=0)bodies.splice(replaceIndex,1);
+function addBody(x,y,z,vx,vy,vz){
+  var before=com();
   var m=Math.max(+$("m").value||1,0.01);
-  var b;
-  if(replaceIndex>=0){
-    /* A teleport in Follow selected creates a fresh body, while retaining the
-       replaced body's visual and preset identity. */
-    b=Object.assign({},replacing,{
-      id:++uid,name:$("name").value||"Body "+uid,m:m,
-      x:x,y:y,z:z,vx:vx,vy:vy,vz:vz,ax:0,ay:0,az:0,
-      tr:[],trailBreaks:null
-    });
-  }else{
-    var visualRadius=null,presetRadiusUnits=null,definition=activePresetDefinition();
-    var sizing=definition&&typeof definition.estimateAddedBodySizing==="function"?definition.estimateAddedBodySizing(m):null;
-    if(sizing&&Number.isFinite(sizing.visualRadius)&&sizing.visualRadius>0&&Number.isFinite(sizing.physicalRadiusUnits)&&sizing.physicalRadiusUnits>0){
-      visualRadius=sizing.visualRadius;presetRadiusUnits=sizing.physicalRadiusUnits;
-    }
-    b=mk(
-      $("name").value||"Body "+(uid+1),
-      m,x,y,vx,vy,null,z,vz,visualRadius
-    );
-    if(presetRadiusUnits!==null){
-      b.presetAddedBody=true;
-      b.presetRadiusUnits=presetRadiusUnits;
-      if(activePresetSettings().collision&&activePresetSettings().collision.addedBodyRadiusMode==="physical")b.solidRadius=presetRadiusUnits;
-    }
+  var visualRadius=null,presetRadiusUnits=null,definition=activePresetDefinition();
+  var sizing=definition&&typeof definition.estimateAddedBodySizing==="function"?definition.estimateAddedBodySizing(m):null;
+  if(sizing&&Number.isFinite(sizing.visualRadius)&&sizing.visualRadius>0&&Number.isFinite(sizing.physicalRadiusUnits)&&sizing.physicalRadiusUnits>0){
+    visualRadius=sizing.visualRadius;presetRadiusUnits=sizing.physicalRadiusUnits;
+  }
+  var b=mk(
+    $("name").value||"Body "+(uid+1),
+    m,x,y,vx,vy,null,z,vz,visualRadius
+  );
+  if(presetRadiusUnits!==null){
+    b.presetAddedBody=true;
+    b.presetRadiusUnits=presetRadiusUnits;
+    if(activePresetSettings().collision&&activePresetSettings().collision.addedBodyRadiusMode==="physical")b.solidRadius=presetRadiusUnits;
   }
   var priorTrailLength=bodies.reduce(function(max,body){return Math.max(max,body.tr?body.tr.length:0)},0);
   bodies.push(b);
   holdCamera(before);
-  seedNewBodyTrail(b,priorTrailLength);
+  var c=com();
+  var trailAnchor=[x,y,z,c.x,c.y,c.z];
+  b.tr=Array.from({length:Math.max(1,priorTrailLength)},function(){return trailAnchor.slice()});
   sel=b;
   accOK=false;
   if($("follow").value==="sel"){
@@ -551,10 +536,6 @@ if(edited("m")){sel.m=Math.max(+$("m").value||1,0.01);massChanged=sel.m!==oldMas
 if(edited("name"))sel.name=$("name").value;
 ["x","y","z"].forEach(function(k){if(edited(k)){sel[k]=+$(k).value||0;moved=true}});
 ["vx","vy","vz"].forEach(function(k){if(edited(k))sel[k]=+$(k).value||0});
-if(moved&&$("follow").value==="sel"){
- addBody(+$("x").value||0,+$("y").value||0,+$("z").value||0,+$("vx").value||0,+$("vy").value||0,+$("vz").value||0,sel);
- return;
-}
 /* Preserve old samples. Insert one synchronized state at the edit instant and
    split any path whose body or camera reference frame jumps. */
 accOK=false;holdCamera(before);
