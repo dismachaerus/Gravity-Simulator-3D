@@ -134,7 +134,7 @@ const EXPECTED_PRESETS = [
     for (const [name, expectedBodies] of EXPECTED_PRESETS) {
       currentPresetUnderTest = name;
       await page.evaluate(() => { window.__gravityBodyArcCount = 0; });
-      const selectedValue = await page.locator("#preset").selectOption({ label: "Preset: " + name });
+      const selectedValue = await page.locator("#preset").selectOption({ value: name });
       await page.waitForTimeout(120);
       const immediateState = await page.evaluate(() => ({
         selectedValue: document.querySelector("#preset")?.value || "",
@@ -159,7 +159,7 @@ const EXPECTED_PRESETS = [
     // Verify mass-box values reach the Newtonian force model unchanged, and
     // verify an Earth-mass added body has Earth's physical radius/collision size.
     currentPresetUnderTest = "Solar System added-body mass and radius";
-    await page.locator("#preset").selectOption({ label: "Preset: Solar System (24 Dec 2026)" });
+    await page.locator("#preset").selectOption({ value: "Solar System (24 Dec 2026)" });
     await page.waitForFunction(() => (document.querySelector("#hud")?.textContent || "").includes("64 bodies"));
     const moonTierUi = await page.locator(".solar-system-moon-tiers").evaluate(el => {
       const rect = el.getBoundingClientRect();
@@ -400,7 +400,7 @@ const EXPECTED_PRESETS = [
     // Verify the Sun–Earth–Moon preset uses the same 3 px floor for its
     // native bodies and added bodies, then verify the added-body radius grows
     // with the preset's physical ×20 display factor when zoomed in.
-    await page.locator("#preset").selectOption({ label: "Preset: Sun – Earth – Moon (23 Dec 2026)" });
+    await page.locator("#preset").selectOption({ value: "Sun – Earth – Moon (23 Dec 2026)" });
     await page.waitForFunction(() => (document.querySelector("#hud")?.textContent || "").includes("3 bodies"));
     const semClassification = await page.evaluate(() => {
       const definition = window.GravitySimulatorPresets["Sun – Earth – Moon (23 Dec 2026)"];
