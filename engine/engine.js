@@ -77,7 +77,7 @@ function load(k){
  syncPresetSelection(k);
  bodies=d.createBodies({mk:mk,G:physics.G,physics:physics,units:settings.units||{},orbit:function(c,n,m,r,a,h){return createPresetOrbit(c,n,m,r,a,h,physics)}});
  t=0;sel=null;followed=null;accOK=false;$("follow").value="none";
-  if(d.userPreset){running=true;$("play").textContent="Pause";}
+  running=true;$("play").textContent="Pause";
  followOffset={x:0,y:0,z:0};view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;
  camera.yaw=-25;camera.pitch=60;camera.roll=0;
  recordTrailSamples();syncCameraUI();fit();clearForm();info();
