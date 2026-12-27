@@ -132,6 +132,9 @@ async function runTests(){
     nameInput.value=TEST_NAME;save.click();
     check(panel.querySelector("#presetGuideStatus").textContent.indexOf("Saved")===0,"The UI saves a user preset.");
     check(store.names().indexOf(TEST_NAME)>=0,"Saved preset is registered in the current browser.");
+    var presetGroups=Array.from(d.getElementById("preset").children).filter(function(node){return node.tagName==="OPTGROUP"});
+    check(presetGroups.length===2&&presetGroups[0].label==="System presets"&&presetGroups[1].label==="Your saved presets","The right-panel dropdown separates system presets from saved user presets.");
+    check(Array.from(presetGroups[0].options).some(function(o){return o.value===builtInName;})&&Array.from(presetGroups[1].options).some(function(o){return o.value===TEST_NAME;}),"Built-in systems appear first and the new user preset appears underneath them.");
     var portableText=store.exportFile();
     var portableData=JSON.parse(portableText);
     check(portableData.format==="gravity-simulator-user-presets"&&portableData.version===1&&portableData.presets[TEST_NAME].bodies.length===65,"The portable JSON file contains a versioned copy of all saved body states.");
