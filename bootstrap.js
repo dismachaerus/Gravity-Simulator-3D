@@ -17,7 +17,6 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
   "presets/user-store.js",
   "ui/physics-help.js",
   "ui/user-presets.js",
-  "ui/preset-guide.js",
   "engine/engine.js"
 ];
 
@@ -26,7 +25,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
   var files = root.GRAVITY_SIMULATOR_SCRIPT_FILES;
   var currentScript = document.currentScript;
   var baseUrl = currentScript && currentScript.src ? currentScript.src : document.baseURI;
-  var assetVersion = "20261227-preset-guide-1";
+  var assetVersion = "20261227-universe-studio-1";
 
   function showLoadError(path) {
     var hud = document.getElementById("hud");

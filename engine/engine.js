@@ -585,6 +585,5 @@ window.GravitySimulator={
   currentPresetName:function(){return currentPreset||(loadedDefinition&&loadedDefinition.name)||""}
 };
 if(window.initUserPresetsUI)window.initUserPresetsUI(window.GravitySimulator);
-if(window.initPresetGuideUI)window.initPresetGuideUI(window.GravitySimulator);
 colors();resize();syncCameraUI();syncSpeedUI();load(pre.value);requestAnimationFrame(loop);
 })();

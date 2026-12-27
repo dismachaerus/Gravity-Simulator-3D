@@ -61,7 +61,7 @@ async function readyApp(){
   await waitFor(function(){
     var w=frameWindow();
     return w&&w.GravitySimulator&&w.GravityUserPresets&&w.GravitySimulatorPresets&&
-      frameDocument().getElementById("myPresets")&&frameDocument().getElementById("presetGuideDialog");
+      frameDocument().getElementById("myPresets")&&frameDocument().getElementById("myPresetsToggle")&&frameDocument().getElementById("myPresetsPanel");
   },"simulator and My presets modules");
 }
 function check(condition,message){
@@ -71,11 +71,11 @@ function check(condition,message){
 function getPanel(){
   var panel=frameDocument().getElementById("myPresetsPanel");
   if(!panel)throw new Error("My presets panel was not created.");
-  if(panel.hidden)frameDocument().querySelector("#myPresets > button").click();
+  if(!panel.open)frameDocument().getElementById("myPresetsToggle").click();
   return panel;
 }
 function findPresetRow(name){
-  var rows=Array.from(frameDocument().querySelectorAll("#myPresetsPanel ul > li"));
+  var rows=Array.from(frameDocument().querySelectorAll("#myPresetList > li"));
   return rows.find(function(row){return row.firstElementChild&&row.firstElementChild.textContent===name});
 }
 function setField(id,value){frameDocument().getElementById(id).value=String(value)}
@@ -137,10 +137,11 @@ async function runTests(){
     check(!w.GravitySimulatorPresets[TEST_NAME].settings.moonTiers,"The saved Solar System preset does not expose the built-in moon-tier selector.");
 
     // The in-simulator guide can reopen a saved user preset directly.
-    var guideButton=d.getElementById("presetGuide");
-    check(!!guideButton,"A dedicated Build your own universe button is visible in the simulator.");
+    var guideButton=d.getElementById("myPresetsToggle");
+    check(!!guideButton,"A single Universe Studio button is visible at the former My presets position.");
+    check(!d.getElementById("presetGuide"),"No separate preset-builder button is added to the right-hand panel.");
     guideButton.click();
-    var guideDialog=d.getElementById("presetGuideDialog");
+    var guideDialog=d.getElementById("myPresetsPanel");
     check(guideDialog.open,"The preset guide opens as an in-simulator dialog.");
     check(/Mass \(m\)/.test(guideDialog.textContent)&&/velocity/i.test(guideDialog.textContent)&&guideDialog.textContent.indexOf("Place by dragging")>=0,"The guide explains mass, 3D velocity and drag placement.");
     var savedChoice=guideDialog.querySelector("#presetGuideSaved");
@@ -199,8 +200,9 @@ async function runTests(){
 
     // Start from empty space using a chosen base preset, then place a body with exact entered values.
     guideButton=d.getElementById("presetGuide");
+    guideButton=d.getElementById("myPresetsToggle");
     guideButton.click();
-    guideDialog=d.getElementById("presetGuideDialog");
+    guideDialog=d.getElementById("myPresetsPanel");
     var baseChoice=guideDialog.querySelector("#presetGuideBase");
     baseChoice.value=firstBuiltIn;
     guideDialog.querySelector("#presetGuideStartEmpty").click();
