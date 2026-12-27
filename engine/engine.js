@@ -132,15 +132,13 @@ if($("follow").value!=="none"){followOffset.x+=v[0]-view.cx;followOffset.y+=v[1]
 view.cx=v[0];view.cy=v[1];view.cz=v[2];
 }
 function zoomAt(px,py,f){
-var mode=$("follow").value,hit=bodyNear(px,py,40),other=hit&&!(mode==="sel"&&hit===fsel());
-if(hit&&other)focusOn(hit);
-/* Barycentre mode zooms about the cursor, like free mode. */
-if(mode==="com")other=true;
-/* Never zoom around a followed target that is off screen: use the cursor instead. */
-else if(mode!=="none"){var target=fsel();if(target&&!onScreen(target))other=true}
+var mode=$("follow").value;
+if(mode==="sel")fsel();
+/* Every camera mode zooms where the hand points. A body under or next to the hand sets the
+   depth; if it is drawn small, zoom on its centre so that magnifying cannot push it away. */
+var hit=bodyNear(px,py,40);
+if(hit){var p=project3(hit.x,hit.y,hit.z),small=drawnRadius(hit)*p.scale<40;focusOn(hit);if(small){px=p.x;py=p.y}}
 var old=view.s;view.s=clamp(view.s*f,0.0005,500);
-if(mode!=="none"&&!other){/* the followed target keeps its place on screen */
-var g=old/view.s;followOffset.x*=g;followOffset.y*=g;followOffset.z*=g;return}
 /* Keep the point under the cursor fixed, at the depth of the view target. */
 var b=basis(),k=1/old-1/view.s,mx=(px-W/2)*k,my=(H/2-py)*k;
 var sx=mx*b.right[0]+my*b.up[0],sy=mx*b.right[1]+my*b.up[1],sz=mx*b.right[2]+my*b.up[2];
