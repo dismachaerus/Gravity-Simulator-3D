@@ -53,7 +53,7 @@ panel.innerHTML=[
 '<header class="us-head"><p class="us-kicker">Gravity Simulator 3D · Your creative workspace</p><h2 id="myPresetsTitle">Create your own universe.</h2><p class="us-lead">Start from a blank system or reopen one of your saved worlds. Set every body’s mass, three-dimensional position and velocity, then keep the complete arrangement as a personal preset.</p><button type="button" class="us-close" id="myPresetsClose" aria-label="Close Universe Studio">×</button></header>',
 '<div class="us-body">',
 '<div class="us-start-grid">',
-'<section class="us-card empty"><span class="us-tag">01 · New system</span><h3>Start with empty space</h3><p>Choose the physics and unit system to use. The preset’s bodies are cleared; its force model, integration and collision settings are retained.</p><label for="presetGuideBase">Base preset · physics and units</label><select id="presetGuideBase" aria-label="Base preset for an empty system"></select><button type="button" class="us-action full" id="presetGuideStartEmpty">＋ Start with empty space</button></section>',
+'<section class="us-card empty"><span class="us-tag">01 · Load a universe</span><h3>Choose a complete system</h3><p>Select a preset to load its complete universe, including all its bodies. To create a blank system using that preset’s physics and units, press Start with empty space.</p><label for="presetGuideBase">Choose a preset · loads immediately</label><select id="presetGuideBase" aria-label="Preset to load"></select><button type="button" class="us-action full" id="presetGuideStartEmpty">＋ Start with empty space instead</button></section>',
 '<section class="us-card"><span class="us-tag">02 · Continue building</span><h3>Open a saved universe</h3><p>Return to one of your own saved body arrangements. You can edit it and save another version without changing the built-in presets.</p><label for="presetGuideSaved">Your saved universes</label><select id="presetGuideSaved" aria-label="Saved user presets"></select><button type="button" class="us-action secondary full" id="presetGuideLoadSaved">↗ Open selected universe</button></section>',
 '</div>',
 '<h3 class="us-section-title">How to build your system</h3>',
@@ -104,6 +104,19 @@ toggle.onclick=function(){if(panel.open)close();else open()};
 panel.querySelector("#myPresetsClose").onclick=close;
 panel.addEventListener("click",function(e){if(e.target===panel)close()});
 panel.addEventListener("close",function(){toggle.setAttribute("aria-expanded","false")});
+function restoreBaseChoice(name){
+if(name&&Array.prototype.some.call(baseSelect.options,function(o){return o.value===name}))baseSelect.value=name;else baseSelect.selectedIndex=-1;
+}
+function loadFromBaseChoice(name){
+if(!name)return;
+var current=sim.currentPresetName?sim.currentPresetName():presetSelect.value;
+if(name===current)return;
+var count=sim.snapshot().bodies.length;
+if(count&&!root.confirm("Load “"+name+"”? Your current unsaved body changes will be replaced.")){restoreBaseChoice(current);return}
+try{sim.loadPreset(name);message.textContent="Loaded “"+name+"”.";close()}
+catch(e){message.textContent=e.message||"The selected preset could not be loaded.";restoreBaseChoice(current)}
+}
+baseSelect.onchange=function(){loadFromBaseChoice(baseSelect.value)};
 startEmptyButton.onclick=function(){
 var baseName=baseSelect.value;if(!baseName){message.textContent="Choose a base preset first.";return}
 var count=sim.snapshot().bodies.length;

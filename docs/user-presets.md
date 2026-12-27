@@ -3,9 +3,10 @@
 The single **Universe Studio** button sits directly beneath **Read me** in the side panel. It opens the builder, instructions and saved-preset manager in one place.
 
 ## Start a system
-- **Start with empty space:** choose a base preset. The simulator retains its force model, units, integrator and collision settings, but clears all bodies and pauses the simulation.
-- **Open a saved universe:** select one of your own saved presets, or use the Open action beside it in the saved list.
-- The main preset selector also lists the built-in and saved presets.
+- **Load a complete universe:** in section 01, choose a preset from the dropdown. It loads immediately, including all of its bodies.
+- **Start with empty space:** choose a preset in that same dropdown, then press **Start with empty space instead**. The simulator retains its force model, units, integrator and collision settings, but clears all bodies and pauses the simulation.
+- **Open a saved universe:** select one of your own saved presets in section 02, or use the Open action beside it in the saved list.
+- The main preset selector under Simulation also lists the built-in and saved presets.
 
 Reset returns an empty workspace to empty space. Selecting a preset in the main selector loads its bodies again. A new empty system starts paused: after adding bodies and setting their initial values, press **Play** in the Simulation section to start the motion.
 

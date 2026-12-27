@@ -155,6 +155,25 @@ async function runTests(){
     check(d.getElementById("preset").value===TEST_NAME&&sim.snapshot().bodies.length===65,"The guide loads the selected saved preset.");
     check(!guideDialog.open,"Loading a saved preset closes the guide.");
 
+    // Section 01 must load the complete selected preset; Start with empty space remains separate.
+    guideButton.click();
+    guideDialog=d.getElementById("myPresetsPanel");
+    var baseChoice=guideDialog.querySelector("#presetGuideBase");
+    var otherBuiltIn=Array.from(baseChoice.options).map(function(o){return o.value;}).find(function(name){
+      return name!==builtInName&&w.GravitySimulatorPresets[name]&&!w.GravitySimulatorPresets[name].userPreset;
+    });
+    check(!!otherBuiltIn,"Section 01 offers another built-in preset to load.");
+    var priorPreset=sim.currentPresetName();
+    w.confirm=function(){return false};
+    baseChoice.value=otherBuiltIn;
+    baseChoice.dispatchEvent(new w.Event("change",{bubbles:true}));
+    check(sim.currentPresetName()===priorPreset&&baseChoice.value===priorPreset,"Canceling a preset change preserves the current universe and restores the dropdown choice.");
+    w.confirm=function(){return true};
+    baseChoice.value=otherBuiltIn;
+    baseChoice.dispatchEvent(new w.Event("change",{bubbles:true}));
+    check(sim.currentPresetName()===otherBuiltIn&&d.getElementById("preset").value===otherBuiltIn&&sim.snapshot().bodies.length>0&&!sim.snapshot().emptySpace,"Selecting a preset in section 01 loads its complete system and bodies.");
+    check(!guideDialog.open,"Selecting a complete preset closes Universe Studio after loading it.");
+
     // Reload proves registration happens from localStorage at startup.
     await reloadSimulator();w=frameWindow();d=frameDocument();sim=w.GravitySimulator;store=w.GravityUserPresets;w.confirm=function(){return true};
     check(store.names().indexOf(TEST_NAME)>=0,"The user preset is restored after a full page reload.");
