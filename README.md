@@ -215,3 +215,7 @@ A planar initial condition remains a valid special case of the three-dimensional
 ## Acknowledgement
 
 The project is informed by the wider community of gravity-simulation developers and educators whose work makes orbital mechanics easier to explore and understand.
+
+## Your own presets
+
+Use the **My presets** button to save and delete your own setups. See [the guide](docs/user-presets.md).
