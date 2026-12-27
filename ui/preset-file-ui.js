@@ -1,10 +1,12 @@
 (function (root) {
   "use strict";
-  var store = root.GravityUserPresets;
-  var sim = root.GravitySimulator;
-  var access = root.GravityPresetFileAccess;
-  var dialog = document.getElementById("myPresetsPanel");
-  if (!store || !sim || !access || !dialog) return;
+  var originalInit = root.initUserPresetsUI;
+  root.initUserPresetsUI = function (sim) {
+    if (typeof originalInit === "function") originalInit(sim);
+    var store = root.GravityUserPresets;
+    var access = root.GravityPresetFileAccess;
+    var dialog = document.getElementById("myPresetsPanel");
+    if (!store || !sim || !access || !dialog) return;
 
   var body = dialog.querySelector(".us-body");
   if (!body) return;
@@ -228,5 +230,6 @@
     if (access.hasDirectory()) writeConnectedFile();
     else setStatus("Preset deleted from this browser. Download a new JSON backup to update your separate file.");
     return result;
+  };
   };
 })(window);
