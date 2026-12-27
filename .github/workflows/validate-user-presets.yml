@@ -1,0 +1,73 @@
+name: Validate user presets
+
+on:
+  push:
+    branches:
+      - user-presets
+    paths:
+      - "index.html"
+      - "bootstrap.js"
+      - "engine/**"
+      - "presets/**"
+      - "ui/**"
+      - "data/**"
+      - "physics/**"
+      - "integrators/**"
+      - "tests/user-presets.html"
+      - "scripts/user-presets-browser-test.cjs"
+      - "scripts/build_standalone.py"
+      - ".github/workflows/validate-user-presets.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  user-presets:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build standalone simulator
+        run: python3 scripts/build_standalone.py --output /tmp/Gravity-Simulator-3D-standalone.html
+
+      - name: Check modular JavaScript syntax
+        run: |
+          for file in bootstrap.js data/*.js presets/*.js engine/*.js physics/*.js integrators/*.js ui/*.js; do
+            node --check "$file"
+          done
+          node --check scripts/user-presets-browser-test.cjs
+
+      - name: Install Chromium test dependencies
+        run: |
+          npm install --prefix /tmp/gravity-user-presets-smoke --no-save --no-package-lock playwright
+          /tmp/gravity-user-presets-smoke/node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Run isolated user-presets test page in Chromium
+        run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 >/tmp/gravity-user-presets-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/tests/user-presets.html >/dev/null; then break; fi
+            sleep 1
+          done
+          NODE_PATH=/tmp/gravity-user-presets-smoke/node_modules node scripts/user-presets-browser-test.cjs
+
+      - name: Upload browser failure screenshot
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: user-presets-browser-test-failure
+          path: user-presets-test-failure.png
+          if-no-files-found: ignore
