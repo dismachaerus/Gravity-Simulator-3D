@@ -132,13 +132,16 @@ async function runTests(){
     nameInput.value=TEST_NAME;save.click();
     check(panel.querySelector("#presetGuideStatus").textContent.indexOf("Saved")===0,"The UI saves a user preset.");
     check(store.names().indexOf(TEST_NAME)>=0,"Saved preset is registered in the current browser.");
-    var presetGroups=Array.from(d.getElementById("preset").children).filter(function(node){return node.tagName==="OPTGROUP"});
+    var mainPresetSelect=d.getElementById("preset");
+    var presetGroups=Array.from(mainPresetSelect.children).filter(function(node){return node.tagName==="OPTGROUP"});
     check(presetGroups.length===2&&presetGroups[0].label==="System presets"&&presetGroups[1].label==="Your saved presets","The right-panel dropdown separates system presets from saved user presets.");
+    check(sim.currentPresetName()===TEST_NAME&&mainPresetSelect.selectedIndex===0&&mainPresetSelect.value===""&&mainPresetSelect.options[0].textContent==="Loaded saved universe: "+TEST_NAME+" · choose another below","The right-panel selector stays at the top and honestly identifies the active saved universe without scrolling down to it.");
     check(Array.from(presetGroups[0].children).some(function(o){return o.tagName==="OPTION"&&o.value===builtInName;})&&Array.from(presetGroups[1].children).some(function(o){return o.tagName==="OPTION"&&o.value===TEST_NAME;}),"Built-in systems appear first and the new user preset appears underneath them.");
     var studioBase=panel.querySelector("#presetGuideBase");
     var studioGroups=Array.from(studioBase.children).filter(function(node){return node.tagName==="OPTGROUP"});
     check(studioGroups.length===2&&studioGroups[0].label==="System presets"&&studioGroups[1].label==="Your saved presets","Section 01 groups system presets first and saved user presets last.");
     check(Array.from(studioGroups[0].children).some(function(o){return o.tagName==="OPTION"&&o.value===builtInName;})&&Array.from(studioGroups[1].children).some(function(o){return o.tagName==="OPTION"&&o.value===TEST_NAME;}),"Section 01 lists the complete built-in systems before any saved user presets.");
+    check(studioBase.value===studioGroups[0].firstElementChild.value,"Section 01 remains positioned at the first built-in system while a saved universe is active.");
     var portableText=store.exportFile();
     var portableData=JSON.parse(portableText);
     check(portableData.format==="gravity-simulator-user-presets"&&portableData.version===1&&portableData.presets[TEST_NAME].bodies.length===65,"The portable JSON file contains a versioned copy of all saved body states.");
@@ -173,7 +176,8 @@ async function runTests(){
     check(Array.from(savedChoice.options).some(function(o){return o.value===TEST_NAME;}),"The guide lists the saved user preset.");
     savedChoice.value=TEST_NAME;
     guideDialog.querySelector("#presetGuideLoadSaved").click();
-    check(d.getElementById("preset").value===TEST_NAME&&sim.snapshot().bodies.length===65,"The guide loads the selected saved preset.");
+    var mainAfterStudioLoad=d.getElementById("preset");
+    check(sim.currentPresetName()===TEST_NAME&&mainAfterStudioLoad.selectedIndex===0&&mainAfterStudioLoad.value===""&&mainAfterStudioLoad.options[0].textContent==="Loaded saved universe: "+TEST_NAME+" · choose another below"&&sim.snapshot().bodies.length===65,"The guide loads the selected saved preset while the right-panel selector remains at the top.");
     check(!guideDialog.open,"Loading a saved preset closes the guide.");
 
     // Section 01 must load the complete selected preset; Start with empty space remains separate.
@@ -208,7 +212,8 @@ async function runTests(){
     check(!!row,"The restored preset appears in the My presets list.");
     row.querySelector("button").click();
     var loaded=sim.snapshot();
-    check(d.getElementById("preset").value===TEST_NAME,"The Load button selects and loads the user preset.");
+    var mainAfterListLoad=d.getElementById("preset");
+    check(sim.currentPresetName()===TEST_NAME&&mainAfterListLoad.selectedIndex===0&&mainAfterListLoad.value===""&&mainAfterListLoad.options[0].textContent==="Loaded saved universe: "+TEST_NAME+" · choose another below","The saved-universe list loads the user preset while the right-panel selector remains at the top.");
     check(loaded.bodies.length===65,"Loading restores the exact body count.");
     var expected=stored[TEST_NAME].bodies;
     var loadedProbe=loaded.bodies.find(function(b){return b.name==="User preset test body"});
@@ -239,7 +244,8 @@ async function runTests(){
     check(store.names().indexOf(TEST_NAME)<0,"Delete removes the user preset from local storage and registration.");
     check(!w.GravitySimulatorPresets[TEST_NAME],"Deleted preset is removed from the registry.");
     check(sim.snapshot().bodies.length===66,"The currently running setup remains usable immediately after deleting its preset.");
-    var firstBuiltIn=d.getElementById("preset").options[0].value;
+    var systemPresetGroup=d.getElementById("preset").querySelector('optgroup[label="System presets"]');
+    var firstBuiltIn=systemPresetGroup.firstElementChild.value;
     d.getElementById("reset").click();
     check(d.getElementById("preset").value===firstBuiltIn,"Reset safely falls back to the first built-in preset after deleting the active user preset.");
     check(sim.snapshot().bodies.length>0,"Reset successfully reloads a valid built-in simulation.");
