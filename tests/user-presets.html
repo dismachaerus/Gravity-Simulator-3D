@@ -198,6 +198,7 @@ async function runTests(){
     check(sim.snapshot().bodies.length>0,"Reset successfully reloads a valid built-in simulation.");
 
     // Start from empty space using a chosen base preset, then place a body with exact entered values.
+    guideButton=d.getElementById("presetGuide");
     guideButton.click();
     guideDialog=d.getElementById("presetGuideDialog");
     var baseChoice=guideDialog.querySelector("#presetGuideBase");
