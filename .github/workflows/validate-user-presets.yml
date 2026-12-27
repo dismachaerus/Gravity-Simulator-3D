@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - user-presets
+      - main
     paths:
       - "index.html"
       - "bootstrap.js"
