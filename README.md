@@ -216,6 +216,37 @@ A planar initial condition remains a valid special case of the three-dimensional
 
 The project is informed by the wider community of gravity-simulation developers and educators whose work makes orbital mechanics easier to explore and understand.
 
-## Your own presets
+## Universe Studio: create and manage your own universes
 
-Open **Universe Studio** beneath **Read me** in the simulator’s side panel to build a system, read the instructions, and save or manage your own presets. Remember to press **Play** when your bodies are ready. See [the guide](docs/user-presets.md).
+Open **Universe Studio** directly beneath **Read me** in the simulator’s left side panel. It brings the system builder, step-by-step guidance, and saved-universe manager together in one place.
+
+### Load a complete universe or start from empty space
+
+- **Section 01 — Load a universe:** choose any built-in preset from the dropdown. The complete system loads immediately, including its bodies and initial conditions.
+- **Start with empty space instead:** choose a base preset and use this separate action to clear its bodies while retaining its physics model, units, integrator, and collision settings. The simulation starts paused.
+- **Section 02 — Your saved universes:** select one of your saved systems to open it, or use the Open action beside its name.
+
+The main preset selector under **Simulation** also lists built-in and saved user presets. Built-in presets are protected: they cannot be overwritten or deleted.
+
+### Build, edit, and save a system
+
+Use the body editor to enter mass, three-dimensional position `x, y, z`, and velocity `vx, vy, vz`. Bodies can also be placed by dragging on the canvas. Select a body to edit it, or delete it when it is no longer needed.
+
+Save the current arrangement with a name in Universe Studio. Saving an existing user-preset name replaces that saved version after confirmation. Opening a saved universe restores its saved bodies and initial conditions. Trails, elapsed simulation time, and camera view are not included in a preset.
+
+A new empty system is paused. After adding bodies and setting their initial values, press **Play** in the **Simulation** section to start the motion.
+
+### Keep a persistent preset file on your computer
+
+Universe Studio can keep a portable JSON library in a folder you choose:
+
+1. Open **Your preset file** and choose a folder on your computer, such as `Documents/Gravity Simulator`.
+2. The simulator creates `Gravity-Simulator-3D-presets.json` in that folder.
+3. New saves and individual preset deletions are written to the connected file automatically.
+4. Use **Load from file** to import the file’s library into the browser, or **Save to file** to write the browser’s current library to the connected file.
+
+To find the file later, open File Explorer on Windows or Finder on macOS, go to the folder you selected, and look for `Gravity-Simulator-3D-presets.json`. The browser displays the selected folder name and filename; websites are not given unrestricted access to the computer’s full filesystem.
+
+The browser remembers the folder selection where supported, but may ask you to reconnect access and grant permission again. On browsers without direct folder access, use **Download JSON backup** and **Import JSON file** instead. The simulator also keeps a browser-local working copy, so that copy is limited to the current browser profile and device until you export or connect a file. When the connected file and browser copy differ, choose which one to load or save rather than having either copy silently overwritten.
+
+See the full [Universe Studio guide](docs/user-presets.md), or open the [browser test page](tests/user-presets.html) to exercise the preset workflows.
