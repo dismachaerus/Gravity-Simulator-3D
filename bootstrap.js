@@ -27,7 +27,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
   var files = root.GRAVITY_SIMULATOR_SCRIPT_FILES;
   var currentScript = document.currentScript;
   var baseUrl = currentScript && currentScript.src ? currentScript.src : document.baseURI;
-  var assetVersion = "20261227-universe-studio-15";
+  var assetVersion = "20261227-universe-studio-16";
 
   function showLoadError(path) {
     var hud = document.getElementById("hud");
