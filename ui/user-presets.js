@@ -88,8 +88,15 @@ option(target,o.value,o.textContent.replace(/^Preset:\s*/,""));
 });
 if(systemGroup.children.length)baseSelect.appendChild(systemGroup);
 if(userGroup.children.length)baseSelect.appendChild(userGroup);
+function selectBaseChoiceFor(name){
+var definition=name&&root.GravitySimulatorPresets[name];
+if(definition&&!definition.userPreset&&Array.prototype.some.call(baseSelect.options,function(o){return o.value===name})){baseSelect.value=name;return}
+var systemGroup=baseSelect.querySelector('optgroup[label="System presets"]');
+if(systemGroup&&systemGroup.firstElementChild){baseSelect.value=systemGroup.firstElementChild.value;return}
+baseSelect.selectedIndex=baseSelect.options.length?0:-1;
+}
 var current=sim.currentPresetName?sim.currentPresetName():presetSelect.value;
-if(current&&Array.prototype.some.call(baseSelect.options,function(o){return o.value===current}))baseSelect.value=current;else if(baseSelect.options.length)baseSelect.selectedIndex=0;
+selectBaseChoiceFor(current);
 savedSelect.textContent="";
 var names=store.names();
 if(!names.length){option(savedSelect,"","No saved universes yet");savedSelect.disabled=true;loadSavedButton.disabled=true}
@@ -114,7 +121,7 @@ panel.querySelector("#myPresetsClose").onclick=close;
 panel.addEventListener("click",function(e){if(e.target===panel)close()});
 panel.addEventListener("close",function(){toggle.setAttribute("aria-expanded","false")});
 function restoreBaseChoice(name){
-if(name&&Array.prototype.some.call(baseSelect.options,function(o){return o.value===name}))baseSelect.value=name;else baseSelect.selectedIndex=-1;
+selectBaseChoiceFor(name);
 }
 function loadFromBaseChoice(name){
 if(!name)return;
