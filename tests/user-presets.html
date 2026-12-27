@@ -110,6 +110,7 @@ async function runTests(){
     var builtInName="Solar System (24 Dec 2026)";
     choosePreset(builtInName);
     await waitFor(function(){return sim.snapshot().bodies.length===64},"64-body Solar System preset");
+    check(d.getElementById("play").textContent==="Pause","Loading a built-in preset from a paused simulation starts playback.");
     var baseDefinition=w.GravitySimulatorPresets[builtInName];
     var original=sim.snapshot();
     check(original.baseId===baseDefinition.id,"Snapshot identifies the built-in Solar System as its base.");
@@ -177,6 +178,7 @@ async function runTests(){
     var savedChoice=guideDialog.querySelector("#presetGuideSaved");
     check(Array.from(savedChoice.options).some(function(o){return o.value===TEST_NAME;}),"The guide lists the saved user preset.");
     savedChoice.value=TEST_NAME;
+    if(d.getElementById("play").textContent==="Pause")d.getElementById("play").click();
     check(d.getElementById("play").textContent==="Play","The saved-universe load test begins with playback paused.");
     guideDialog.querySelector("#presetGuideLoadSaved").click();
     var mainAfterStudioLoad=d.getElementById("preset");
@@ -203,6 +205,7 @@ async function runTests(){
     baseChoice.value=otherBuiltIn;
     baseChoice.dispatchEvent(new w.Event("change",{bubbles:true}));
     check(sim.currentPresetName()===otherBuiltIn&&d.getElementById("preset").value===otherBuiltIn&&sim.snapshot().bodies.length>0&&!sim.snapshot().emptySpace,"Selecting a preset in section 01 loads its complete system and bodies.");
+    check(d.getElementById("play").textContent==="Pause","Loading a built-in preset while playback is already running keeps playback active.");
     check(!guideDialog.open,"Selecting a complete preset closes Universe Studio after loading it.");
 
     // Section 01 also loads complete saved user universes and must resume them.
@@ -211,7 +214,7 @@ async function runTests(){
     baseChoice=guideDialog.querySelector("#presetGuideBase");
     baseChoice.value=TEST_NAME;
     baseChoice.dispatchEvent(new w.Event("change",{bubbles:true}));
-    check(sim.currentPresetName()===TEST_NAME&&d.getElementById("play").textContent==="Pause"&&sim.snapshot().bodies.length===65,"Section 01 automatically resumes playback when loading a saved user preset.");
+    check(sim.currentPresetName()===TEST_NAME&&d.getElementById("play").textContent==="Pause"&&sim.snapshot().bodies.length===65,"Section 01 automatically starts playback when loading a saved user preset, even from a running simulation.");
 
     // The main right-panel dropdown must also resume when it loads a saved preset.
     var mainSavedChoice=d.getElementById("preset");
