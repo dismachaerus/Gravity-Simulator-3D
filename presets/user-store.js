@@ -30,7 +30,52 @@
     });
   }
 
+  function exportFile() {
+    return JSON.stringify({
+      format: "gravity-simulator-user-presets",
+      version: 1,
+      updatedAt: new Date().toISOString(),
+      presets: read()
+    }, null, 2);
+  }
+
+  function importFile(text) {
+    var data;
+    try { data = JSON.parse(text); }
+    catch (e) { throw new Error("The selected file is not valid JSON."); }
+    if (!data || data.format !== "gravity-simulator-user-presets" || data.version !== 1 ||
+        !data.presets || typeof data.presets !== "object" || Array.isArray(data.presets)) {
+      throw new Error("This is not a supported Gravity Simulator preset file (expected format version 1).");
+    }
+    var next = Object.create(null);
+    Object.keys(data.presets).forEach(function (name) {
+      var record = data.presets[name];
+      if (!name || name.length > 40 || name.trim() !== name)
+        throw new Error("Invalid preset name in file: " + name);
+      if (presets[name] && !presets[name].userPreset)
+        throw new Error("The file contains a built-in preset name: " + name);
+      if (!record || typeof record.baseId !== "string" || !byId(record.baseId) || !Array.isArray(record.bodies))
+        throw new Error("Preset " + name + " has an invalid base preset or body list.");
+      record.bodies.forEach(function (body, index) {
+        if (!body || typeof body !== "object" || typeof body.name !== "string" ||
+            !Number.isFinite(body.m) || body.m < 0.01 ||
+            ["x", "y", "z", "vx", "vy", "vz"].some(function (key) { return !Number.isFinite(body[key]); })) {
+          throw new Error("Preset " + name + " contains invalid body data at item " + (index + 1) + ".");
+        }
+      });
+      next[name] = JSON.parse(JSON.stringify(record));
+    });
+    write(next);
+    Object.keys(presets).forEach(function (name) {
+      if (presets[name] && presets[name].userPreset) root.unregisterGravityPreset(name);
+    });
+    Object.keys(next).forEach(function (name) { register(name, next[name]); });
+    return Object.keys(next);
+  }
+
   root.GravityUserPresets = {
+    exportFile: exportFile,
+    importFile: importFile,
     names: function () { return Object.keys(read()).filter(function (n) { return presets[n] && presets[n].userPreset; }); },
     isBuiltIn: function (name) { return !!presets[name] && !presets[name].userPreset; },
     save: function (name, snapshot) {
