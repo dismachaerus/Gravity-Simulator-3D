@@ -81,7 +81,8 @@ var definition=name&&root.GravitySimulatorPresets[name],physics=definition&&defi
 return !!physics&&Number(physics.softening)===0.04;
 }
 function selectBaseChoiceFor(name){
-if(hasStudioSoftening(name)&&Array.prototype.some.call(baseSelect.options,function(o){return o.value===name})){baseSelect.value=name;return}
+var definition=name&&root.GravitySimulatorPresets[name];
+if(definition&&!definition.userPreset&&hasStudioSoftening(name)&&Array.prototype.some.call(baseSelect.options,function(o){return o.value===name})){baseSelect.value=name;return}
 var preferred=Array.prototype.filter.call(baseSelect.options,function(o){return o.value&&hasStudioSoftening(o.value)})[0];
 if(preferred){baseSelect.value=preferred.value;return}
 baseSelect.selectedIndex=baseSelect.options.length?0:-1;
