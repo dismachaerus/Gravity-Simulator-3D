@@ -532,6 +532,11 @@ $("upd").onclick=function(){if(!sel)return;
 var before=com(),oldMass=sel.m,moved=false,massChanged=false;
 /* Apply only the boxes the user changed: the others still hold values from when the body was selected. */
 function edited(k){return $(k).value!==filled[k]}
+if($("follow").value==="sel"&&["x","y","z"].some(edited)){
+ bodies.splice(bodies.indexOf(sel),1);
+ addBody(+$("x").value||0,+$("y").value||0,+$("z").value||0,+$("vx").value||0,+$("vy").value||0,+$("vz").value||0);
+ return;
+}
 if(edited("m")){sel.m=Math.max(+$("m").value||1,0.01);massChanged=sel.m!==oldMass;var grow=Math.cbrt(sel.m/oldMass);["solidRadius","visualRadius","presetRadiusUnits"].forEach(function(key){if(sel[key]!=null)sel[key]*=grow})}
 if(edited("name"))sel.name=$("name").value;
 ["x","y","z"].forEach(function(k){if(edited(k)){sel[k]=+$(k).value||0;moved=true}});
