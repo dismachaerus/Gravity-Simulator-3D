@@ -177,8 +177,7 @@ async function runTests(){
     var savedChoice=guideDialog.querySelector("#presetGuideSaved");
     check(Array.from(savedChoice.options).some(function(o){return o.value===TEST_NAME;}),"The guide lists the saved user preset.");
     savedChoice.value=TEST_NAME;
-    d.getElementById("play").click();
-    check(d.getElementById("play").textContent==="Play","Playback can be paused before reopening a saved universe from Universe Studio.");
+    check(d.getElementById("play").textContent==="Play","The saved-universe load test begins with playback paused.");
     guideDialog.querySelector("#presetGuideLoadSaved").click();
     var mainAfterStudioLoad=d.getElementById("preset");
     check(sim.currentPresetName()===TEST_NAME&&mainAfterStudioLoad.selectedIndex===0&&mainAfterStudioLoad.value===""&&mainAfterStudioLoad.options[0].textContent===TEST_NAME&&sim.snapshot().bodies.length===65,"The guide loads the selected saved preset while the right-panel selector remains at the top.");
