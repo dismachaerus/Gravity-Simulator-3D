@@ -126,7 +126,7 @@ function startEmpty(baseName){
  $("follow").value="none";followOffset={x:0,y:0,z:0};
  view.cx=0;view.cy=0;view.cz=0;view.s=1;panReferenceScale=1;
  backgroundPanX=0;backgroundPanY=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;
- $("place").checked=false;cv.classList.remove("place","grabbing");clearForm();
+cv.classList.remove("place","grabbing");clearForm();
  pre.selectedIndex=-1;syncCameraUI();info();
  return {baseId:d.baseId||d.id,bodies:bodies,emptySpace:true};
 }
