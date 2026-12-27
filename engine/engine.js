@@ -31,9 +31,13 @@ function createPresetOrbit(center,name,mass,radius,angle,hue,gravity){
  if(!model||typeof model.createCircularOrbit!=="function")throw new Error("The active physics model does not provide circular-orbit initial conditions.");
  return model.createCircularOrbit({center:center,name:name,mass:mass,radius:radius,angle:angle,hue:hue,G:gravity.G,mk:mk});
 }
-var pre=$("preset");
+var pre=$("preset"),currentPresetOption=null;
 function populatePresetSelect(){
  pre.textContent="";
+ currentPresetOption=document.createElement("option");
+ currentPresetOption.value="";
+ currentPresetOption.textContent="Choose a universe...";
+ pre.appendChild(currentPresetOption);
  var systemGroup=document.createElement("optgroup"),userGroup=document.createElement("optgroup");
  systemGroup.label="System presets";
  userGroup.label="Your saved presets";
@@ -45,6 +49,22 @@ function populatePresetSelect(){
  });
  if(systemGroup.children.length)pre.appendChild(systemGroup);
  if(userGroup.children.length)pre.appendChild(userGroup);
+ var first=systemGroup.firstElementChild||userGroup.firstElementChild;
+ if(first)pre.value=first.value;
+}
+function syncPresetSelection(name){
+ var d=name&&presets[name];
+ if(d&&d.userPreset){
+  currentPresetOption.textContent="Loaded saved universe: "+name+" · choose another below";
+  pre.value="";
+ }else{
+  currentPresetOption.textContent="Choose a universe...";
+  pre.value=d?name:"";
+ }
+}
+function firstSystemPresetName(){
+ var group=pre.querySelector('optgroup[label="System presets"]');
+ return group&&group.firstElementChild?group.firstElementChild.value:"";
 }
 populatePresetSelect();
 function load(k){
@@ -54,6 +74,7 @@ function load(k){
  var integration=settings.integration||{};
  if(!integration.method||!window.GravityIntegrators[integration.method])throw new Error("Unavailable integrator: "+integration.method);
  currentPreset=k;loadedDefinition=d;isEmptySpace=false;colorIndex=0;
+ syncPresetSelection(k);
  bodies=d.createBodies({mk:mk,G:physics.G,physics:physics,units:settings.units||{},orbit:function(c,n,m,r,a,h){return createPresetOrbit(c,n,m,r,a,h,physics)}});
  t=0;sel=null;followed=null;accOK=false;$("follow").value="none";
  followOffset={x:0,y:0,z:0};view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;
@@ -76,7 +97,7 @@ function startEmpty(baseName){
  pre.selectedIndex=-1;syncCameraUI();info();
  return {baseId:d.baseId||d.id,bodies:bodies,emptySpace:true};
 }
-pre.onchange=function(){load(pre.value)};
+pre.onchange=function(){if(pre.value)load(pre.value);else syncPresetSelection(currentPreset)};
 /* ---------- physics / integrator / collision dispatch ---------- */
 function accel(){
  var q=activePhysicsSettings(),model=window.GravityPhysicsModels[q.model];
@@ -570,7 +591,7 @@ $("bodyScale").oninput=function(){bodySizeScale=+this.value;$("bodyScaleVal").te
 $("speed").oninput=syncSpeedUI;
 $("play").onclick=function(){running=!running;$("play").textContent=running?"Pause":"Play"};
 $("step").onclick=function(){running=false;$("play").textContent="Play";step();collide();info()};
-$("reset").onclick=function(){if(isEmptySpace){startEmpty();return}var k=pre.value||(presets[currentPreset]?currentPreset:pre.options[0].value);pre.value=k;load(k)};
+$("reset").onclick=function(){if(isEmptySpace){startEmpty();return}var k=pre.value||(presets[currentPreset]?currentPreset:firstSystemPresetName());if(k)load(k)};
 $("zin").onclick=function(){zoomAt(W/2,H/2,1.4)};$("zout").onclick=function(){zoomAt(W/2,H/2,1/1.4)};$("fit").onclick=function(){$("follow").value="none";fit()};
 $("follow").onchange=function(){followed=null;if(this.value==="com"){/* keep the current view, then travel with the barycentre */var c=com();followOffset={x:view.cx-c.x,y:view.cy-c.y,z:view.cz-c.z}}else if(this.value==="sel")followOffset={x:0,y:0,z:0}};
 $("camYaw").oninput=function(){setCamera(+this.value,camera.pitch,camera.roll)};$("camPitch").oninput=function(){setCamera(camera.yaw,+this.value,camera.roll)};$("camRoll").oninput=function(){setCamera(camera.yaw,camera.pitch,+this.value)};
@@ -586,14 +607,13 @@ var resizeQueued=false;new ResizeObserver(function(){if(resizeQueued)return;resi
 function refreshPresets(selected){
   var keep=selected||(isEmptySpace?null:currentPreset);
   populatePresetSelect();
-  /* a deleted preset stays on screen until another is picked */
-  if(presets[keep])pre.value=keep;else pre.selectedIndex=-1;
   if(selected){currentPreset=selected;loadedDefinition=presets[selected];isEmptySpace=false}
+  if(presets[keep])syncPresetSelection(keep);else pre.selectedIndex=-1;
 }
 window.GravitySimulator={
   snapshot:function(){var d=activePresetDefinition();return{baseId:d.baseId||d.id,presetName:d.name,emptySpace:isEmptySpace,bodies:bodies}},
   refreshPresets:refreshPresets,
-  loadPreset:function(name){pre.value=name;load(name)},
+  loadPreset:function(name){load(name)},
   startEmpty:startEmpty,
   currentPresetName:function(){return currentPreset||(loadedDefinition&&loadedDefinition.name)||""}
 };
