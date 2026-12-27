@@ -15,5 +15,7 @@
     registry[definition.name] = definition;
   };
 
+  root.unregisterGravityPreset = function (name) { delete registry[name]; };
+
   root.GravitySimulatorPresets = registry;
 })(window);
