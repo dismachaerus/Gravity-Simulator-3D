@@ -304,15 +304,16 @@ const EXPECTED_PRESETS = [
       JSON.stringify({ controls: moonTierUi, celestialBodies: Object.keys(stableCelestialColors).length,
         moonCount: expectedMoonCounts.Heavy, capturedTrailStyles: renderedTrailStyles.length }));
 
-    // Trail rendering requires advancing the simulation. Restore the initial
-    // ephemeris epoch before the independent added-body force test below.
+    // Trail rendering requires advancing the simulation. Reset the preset,
+    // then pause playback for the independent added-body force test below.
+    // A standard preset must autoplay from its saved epoch, so its clock is
+    // expected to advance before this test pauses it.
     await page.locator("#reset").click();
-    // Reset reloads the active preset, which now correctly starts playing.
-    // Pause immediately so the following independent force test uses t = 0.
     await page.locator("#play").click();
     await page.waitForFunction(() => {
       const hud = document.querySelector("#hud")?.textContent || "";
-      return hud.includes("64 bodies") && hud.includes("elapsed 0.000 days");
+      const playLabel = document.querySelector("#play")?.textContent || "";
+      return hud.includes("64 bodies") && playLabel === "Play";
     });
 
     const earthSizing = await page.evaluate(() => {
@@ -354,15 +355,16 @@ const EXPECTED_PRESETS = [
         })));
       };
     });
-    const earthInitialState = await page.evaluate(() => {
-      const earth = window.SOLAR_SYSTEM_EPHEMERIS.bodies.find(body => body.name === "Earth");
+    const earthCurrentState = await page.evaluate(() => {
+      const earth = window.GravitySimulator.snapshot().bodies.find(body => body.name === "Earth");
+      if (!earth) throw new Error("Earth is missing from the active Solar System preset.");
       return { x: earth.x, y: earth.y, z: earth.z };
     });
     await page.locator("#m").fill("24");
     await page.locator("#name").fill("Entered mass probe");
-    await page.locator("#x").fill(String(earthInitialState.x + 1));
-    await page.locator("#y").fill(String(earthInitialState.y));
-    await page.locator("#z").fill(String(earthInitialState.z));
+    await page.locator("#x").fill(String(earthCurrentState.x + 1));
+    await page.locator("#y").fill(String(earthCurrentState.y));
+    await page.locator("#z").fill(String(earthCurrentState.z));
     await page.locator("#vx").fill("0");
     await page.locator("#vy").fill("0");
     await page.locator("#vz").fill("0");
