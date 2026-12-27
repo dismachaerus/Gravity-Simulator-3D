@@ -78,7 +78,16 @@ var baseSelect=panel.querySelector("#presetGuideBase"),savedSelect=panel.querySe
 function option(select,value,label){var o=document.createElement("option");o.value=value;o.textContent=label;select.appendChild(o)}
 function renderChoices(){
 baseSelect.textContent="";
-Array.prototype.forEach.call(presetSelect.options,function(o){option(baseSelect,o.value,o.textContent.replace(/^Preset:\s*/,""))});
+var systemGroup=document.createElement("optgroup"),userGroup=document.createElement("optgroup");
+systemGroup.label="System presets";
+userGroup.label="Your saved presets";
+Array.prototype.forEach.call(presetSelect.options,function(o){
+var definition=root.GravitySimulatorPresets[o.value];
+var target=definition&&definition.userPreset?userGroup:systemGroup;
+option(target,o.value,o.textContent.replace(/^Preset:\s*/,""));
+});
+if(systemGroup.children.length)baseSelect.appendChild(systemGroup);
+if(userGroup.children.length)baseSelect.appendChild(userGroup);
 var current=sim.currentPresetName?sim.currentPresetName():presetSelect.value;
 if(current&&Array.prototype.some.call(baseSelect.options,function(o){return o.value===current}))baseSelect.value=current;else if(baseSelect.options.length)baseSelect.selectedIndex=0;
 savedSelect.textContent="";
