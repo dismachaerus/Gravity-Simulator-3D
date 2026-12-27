@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>User Presets Test Bench · Gravity Simulator 3D</title>
+<style>
+:root{color-scheme:dark;font:15px/1.5 system-ui,sans-serif;background:#080d19;color:#e8eefb}
+*{box-sizing:border-box}body{margin:0;padding:24px}
+header{max-width:1180px;margin:0 auto 16px}
+h1{font-size:22px;margin:0 0 4px}p{color:#aab8d2;margin:5px 0}
+.note{border:1px solid #495a7b;background:#121d31;border-radius:8px;padding:10px 12px;margin:12px 0}
+button{border:1px solid #6579a0;background:#26375a;color:#fff;border-radius:6px;padding:8px 14px;font:inherit;cursor:pointer}
+button:disabled{opacity:.55;cursor:wait}
+#test-results{max-width:1180px;margin:12px auto;padding:10px 14px;border:1px solid #354565;border-radius:8px;min-height:44px;background:#0e1728}
+#test-results[data-result="pass"]{border-color:#3e9b71}
+#test-results[data-result="fail"]{border-color:#d45e67}
+#test-log{max-width:1180px;margin:10px auto 16px;padding-left:22px}
+#test-log li{margin:3px 0}#test-log .pass{color:#8ce0b1}#test-log .fail{color:#ff9da5}
+iframe{display:block;width:100%;height:76vh;min-height:620px;border:1px solid #435574;border-radius:8px;background:#03040d}
+.small{font-size:12px;color:#8e9db9}
+</style>
+</head>
+<body>
+<header>
+  <h1>User Presets Test Bench</h1>
+  <p>This page embeds the actual simulator from this branch. Automated checks exercise the visible My presets controls and browser-local storage.</p>
+  <div class="note"><strong>Isolated test data:</strong> the test creates one temporary preset named <code>__user_presets_browser_test__</code>, verifies it survives a reload, then deletes it. Other saved presets are not modified. This page is not part of the production deployment.</div>
+  <button id="run-tests" type="button" disabled>Run user-presets tests</button>
+  <span id="ready" class="small">Loading simulator…</span>
+</header>
+<div id="test-results" data-result="idle" role="status">No tests run yet.</div>
+<ol id="test-log"></ol>
+<iframe id="simulator" title="Gravity Simulator 3D test instance" src="../index.html"></iframe>
+<script>
+(function(){
+"use strict";
+var frame=document.getElementById("simulator");
+var runButton=document.getElementById("run-tests");
+var ready=document.getElementById("ready");
+var results=document.getElementById("test-results");
+var log=document.getElementById("test-log");
+var TEST_NAME="__user_presets_browser_test__";
+var KEY="gravitySimulator.userPresets.v1";
+function delay(ms){return new Promise(function(resolve){setTimeout(resolve,ms)})}
+function waitFor(fn,label,timeout){
+  timeout=timeout||12000;
+  var start=Date.now();
+  return new Promise(function(resolve,reject){
+    (function poll(){
+      try{if(fn())return resolve()}
+      catch(e){}
+      if(Date.now()-start>timeout)return reject(new Error("Timed out waiting for "+label));
+      setTimeout(poll,50);
+    })();
+  });
+}
+function frameWindow(){return frame.contentWindow}
+function frameDocument(){return frameWindow().document}
+async function readyApp(){
+  await waitFor(function(){
+    var w=frameWindow();
+    return w&&w.GravitySimulator&&w.GravityUserPresets&&w.GravitySimulatorPresets&&
+      frameDocument().getElementById("myPresets");
+  },"simulator and My presets modules");
+}
+function check(condition,message){
+  if(!condition)throw new Error(message);
+  var item=document.createElement("li");item.className="pass";item.textContent="✓ "+message;log.appendChild(item);
+}
+function getPanel(){
+  var panel=frameDocument().getElementById("myPresetsPanel");
+  if(!panel)throw new Error("My presets panel was not created.");
+  if(panel.hidden)frameDocument().querySelector("#myPresets > button").click();
+  return panel;
+}
+function findPresetRow(name){
+  var rows=Array.from(frameDocument().querySelectorAll("#myPresetsPanel ul > li"));
+  return rows.find(function(row){return row.firstElementChild&&row.firstElementChild.textContent===name});
+}
+function setField(id,value){frameDocument().getElementById(id).value=String(value)}
+function choosePreset(name){
+  var d=frameDocument(),select=d.getElementById("preset");
+  var option=Array.from(select.options).find(function(o){return o.value===name});
+  if(!option)throw new Error("Built-in preset not found: "+name);
+  select.value=name;select.dispatchEvent(new frameWindow().Event("change",{bubbles:true}));
+}
+function copyBodyState(b){
+  return {name:b.name,m:b.m,x:b.x,y:b.y,z:b.z,vx:b.vx,vy:b.vy,vz:b.vz,hue:b.hue,visualRadius:b.visualRadius};
+}
+async function reloadSimulator(){
+  await new Promise(function(resolve,reject){
+    var timer=setTimeout(function(){reject(new Error("Simulator iframe reload timed out."))},15000);
+    frame.addEventListener("load",function(){
+      clearTimeout(timer);
+      readyApp().then(resolve,reject);
+    },{once:true});
+    frameWindow().location.reload();
+  });
+}
+async function runTests(){
+  runButton.disabled=true;log.textContent="";results.dataset.result="running";results.textContent="Running browser tests…";
+  try{
+    await readyApp();
+    var w=frameWindow(),d=frameDocument(),sim=w.GravitySimulator,store=w.GravityUserPresets;
+    w.confirm=function(){return true};
+    if(d.getElementById("play").textContent.trim()==="Pause")d.getElementById("play").click();
+    // Remove only this test's stale record from a previously interrupted run.
+    if(store.names().indexOf(TEST_NAME)>=0){store.remove(TEST_NAME);sim.refreshPresets()}
+    var builtInName="Solar System (24 Dec 2026)";
+    choosePreset(builtInName);
+    await waitFor(function(){return sim.snapshot().bodies.length===64},"64-body Solar System preset");
+    var baseDefinition=w.GravitySimulatorPresets[builtInName];
+    var original=sim.snapshot();
+    check(original.baseId===baseDefinition.id,"Snapshot identifies the built-in Solar System as its base.");
+    check(original.bodies.length===64,"Started from the full 64-body Solar System configuration.");
+
+    // Add a distinctive body through the normal editor controls.
+    var sun=original.bodies.find(function(b){return b.name==="Sun"});
+    setField("m",0.01);setField("name","User preset test body");
+    setField("x",sun.x+123456.75);setField("y",sun.y+23456.5);setField("z",sun.z+3456.25);
+    setField("vx",0.0125);setField("vy",-0.025);setField("vz",0.0375);
+    d.getElementById("add").click();
+    var afterAdd=sim.snapshot();
+    check(afterAdd.bodies.length===65,"The test body was added through the normal body editor.");
+
+    // Built-in names must be rejected by the visible save interface.
+    var panel=getPanel(),nameInput=panel.querySelector("#myPresetName"),save=Array.from(panel.querySelectorAll("button")).find(function(b){return b.textContent==="Save preset"});
+    nameInput.value=builtInName;save.click();
+    check(panel.querySelector('[role="status"]').textContent==="That name belongs to a built-in preset.","The UI prevents overwriting a built-in preset.");
+
+    nameInput.value=TEST_NAME;save.click();
+    check(panel.querySelector('[role="status"]').textContent.indexOf("Saved")===0,"The UI saves a user preset.");
+    check(store.names().indexOf(TEST_NAME)>=0,"Saved preset is registered in the current browser.");
+    var stored=JSON.parse(w.localStorage.getItem(KEY));
+    check(stored[TEST_NAME].bodies.length===65,"All 65 body states are written to local storage.");
+    check(!w.GravitySimulatorPresets[TEST_NAME].settings.moonTiers,"The saved Solar System preset does not expose the built-in moon-tier selector.");
+
+    // Reload proves registration happens from localStorage at startup.
+    await reloadSimulator();w=frameWindow();d=frameDocument();sim=w.GravitySimulator;store=w.GravityUserPresets;w.confirm=function(){return true};
+    check(store.names().indexOf(TEST_NAME)>=0,"The user preset is restored after a full page reload.");
+    check(Array.from(d.getElementById("preset").options).some(function(o){return o.value===TEST_NAME;}),"The restored preset appears in the main preset selector.");
+
+    // Load through the visible panel and compare the saved physical state.
+    panel=getPanel();
+    var row=findPresetRow(TEST_NAME);
+    check(!!row,"The restored preset appears in the My presets list.");
+    row.querySelector("button").click();
+    var loaded=sim.snapshot();
+    check(d.getElementById("preset").value===TEST_NAME,"The Load button selects and loads the user preset.");
+    check(loaded.bodies.length===65,"Loading restores the exact body count.");
+    var expected=stored[TEST_NAME].bodies;
+    var loadedProbe=loaded.bodies.find(function(b){return b.name==="User preset test body"});
+    var storedProbe=expected.find(function(b){return b.name==="User preset test body"});
+    check(!!loadedProbe&&JSON.stringify(copyBodyState(loadedProbe))===JSON.stringify(copyBodyState(storedProbe)),"Loading restores the test body's mass, 3D position, 3D velocity and display state.");
+    check(!d.querySelector(".solar-system-moon-tiers"),"The user copy keeps the selected moons without showing the built-in tier selector.");
+
+    // Replace the same preset with one additional body.
+    setField("m",0.02);setField("name","Replacement test body");
+    setField("x",loadedProbe.x+34567.5);setField("y",loadedProbe.y-4567.25);setField("z",loadedProbe.z+987.5);
+    setField("vx",-0.01);setField("vy",0.02);setField("vz",-0.03);
+    d.getElementById("add").click();
+    panel=getPanel();nameInput=panel.querySelector("#myPresetName");save=Array.from(panel.querySelectorAll("button")).find(function(b){return b.textContent==="Save preset"});
+    nameInput.value=TEST_NAME;save.click();
+    check(panel.querySelector('[role="status"]').textContent.indexOf("Saved")===0,"Saving an existing name replaces it after confirmation.");
+    stored=JSON.parse(w.localStorage.getItem(KEY));
+    check(stored[TEST_NAME].bodies.length===66,"Replacement stores the updated 66-body configuration.");
+
+    await reloadSimulator();w=frameWindow();d=frameDocument();sim=w.GravitySimulator;store=w.GravityUserPresets;w.confirm=function(){return true};
+    check(store.names().indexOf(TEST_NAME)>=0,"The replaced preset also survives a second reload.");
+    panel=getPanel();row=findPresetRow(TEST_NAME);row.querySelector("button").click();
+    check(sim.snapshot().bodies.length===66,"The replaced 66-body version loads after reload.");
+
+    // Delete while it is active; current simulation must remain valid until Reset.
+    panel=getPanel();row=findPresetRow(TEST_NAME);
+    var deleteButton=Array.from(row.querySelectorAll("button")).find(function(b){return b.textContent==="Delete"});
+    deleteButton.click();
+    check(store.names().indexOf(TEST_NAME)<0,"Delete removes the user preset from local storage and registration.");
+    check(!w.GravitySimulatorPresets[TEST_NAME],"Deleted preset is removed from the registry.");
+    check(sim.snapshot().bodies.length===66,"The currently running setup remains usable immediately after deleting its preset.");
+    var firstBuiltIn=d.getElementById("preset").options[0].value;
+    d.getElementById("reset").click();
+    check(d.getElementById("preset").value===firstBuiltIn,"Reset safely falls back to the first built-in preset after deleting the active user preset.");
+    check(sim.snapshot().bodies.length>0,"Reset successfully reloads a valid built-in simulation.");
+
+    results.dataset.result="pass";results.textContent="PASS — all user-presets browser checks completed.";
+  }catch(error){
+    var item=document.createElement("li");item.className="fail";item.textContent="✗ "+(error.stack||error.message||String(error));log.appendChild(item);
+    results.dataset.result="fail";results.textContent="FAIL — "+(error.message||String(error));
+  }finally{
+    try{
+      var w=frameWindow();
+      if(w&&w.GravityUserPresets&&w.GravityUserPresets.names().indexOf(TEST_NAME)>=0){
+        w.GravityUserPresets.remove(TEST_NAME);
+        w.GravitySimulator.refreshPresets();
+      }
+    }catch(e){}
+    runButton.disabled=false;
+  }
+}
+runButton.addEventListener("click",runTests);
+frame.addEventListener("load",function(){
+  readyApp().then(function(){ready.textContent="Simulator ready";runButton.disabled=false})
+    .catch(function(e){ready.textContent=e.message});
+});
+if(frame.contentDocument&&frame.contentDocument.readyState==="complete"){
+  readyApp().then(function(){ready.textContent="Simulator ready";runButton.disabled=false})
+    .catch(function(e){ready.textContent=e.message});
+}
+})();
+</script>
+</body>
+</html>
