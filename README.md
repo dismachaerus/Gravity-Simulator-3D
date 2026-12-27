@@ -212,9 +212,6 @@ A planar initial condition remains a valid special case of the three-dimensional
 - [ ] Add save/load and numerical data export.
 - [ ] Profile performance and evaluate scalable methods for larger N-body systems.
 
-## Acknowledgement
-
-The project is informed by the wider community of gravity-simulation developers and educators whose work makes orbital mechanics easier to explore and understand.
 
 ## Universe Studio: create and manage your own universes
 
@@ -250,3 +247,7 @@ To find the file later, open File Explorer on Windows or Finder on macOS, go to 
 The browser remembers the folder selection where supported, but may ask you to reconnect access and grant permission again. On browsers without direct folder access, use **Download JSON backup** and **Import JSON file** instead. The simulator also keeps a browser-local working copy, so that copy is limited to the current browser profile and device until you export or connect a file. When the connected file and browser copy differ, choose which one to load or save rather than having either copy silently overwritten.
 
 See the full [Universe Studio guide](docs/user-presets.md), or open the [browser test page](tests/user-presets.html) to exercise the preset workflows.
+
+## Acknowledgement
+
+The project is informed by the wider community of gravity-simulation developers and educators whose work makes orbital mechanics easier to explore and understand.
