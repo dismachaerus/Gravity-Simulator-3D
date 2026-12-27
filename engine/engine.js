@@ -32,7 +32,21 @@ function createPresetOrbit(center,name,mass,radius,angle,hue,gravity){
  return model.createCircularOrbit({center:center,name:name,mass:mass,radius:radius,angle:angle,hue:hue,G:gravity.G,mk:mk});
 }
 var pre=$("preset");
-Object.keys(presets).forEach(function(k){var d=presets[k];if(typeof d.isAvailable==="function"&&!d.isAvailable())return;var o=document.createElement("option");o.textContent="Preset: "+k;o.value=k;pre.appendChild(o)});
+function populatePresetSelect(){
+ pre.textContent="";
+ var systemGroup=document.createElement("optgroup"),userGroup=document.createElement("optgroup");
+ systemGroup.label="System presets";
+ userGroup.label="Your saved presets";
+ Object.keys(presets).forEach(function(k){
+  var d=presets[k];
+  if(typeof d.isAvailable==="function"&&!d.isAvailable())return;
+  var o=document.createElement("option");o.textContent=k;o.value=k;
+  (d.userPreset?userGroup:systemGroup).appendChild(o);
+ });
+ if(systemGroup.children.length)pre.appendChild(systemGroup);
+ if(userGroup.children.length)pre.appendChild(userGroup);
+}
+populatePresetSelect();
 function load(k){
  var d=presets[k],settings=d&&d.settings||{},physics=settings.physics||{};
  if(!d)throw new Error("Unknown preset: "+k);
@@ -571,8 +585,7 @@ var resizeQueued=false;new ResizeObserver(function(){if(resizeQueued)return;resi
 /* ---------- interface for optional UI modules ---------- */
 function refreshPresets(selected){
   var keep=selected||(isEmptySpace?null:currentPreset);
-  pre.textContent="";
-  Object.keys(presets).forEach(function(k){var o=document.createElement("option");o.textContent="Preset: "+k;o.value=k;pre.appendChild(o)});
+  populatePresetSelect();
   /* a deleted preset stays on screen until another is picked */
   if(presets[keep])pre.value=keep;else pre.selectedIndex=-1;
   if(selected){currentPreset=selected;loadedDefinition=presets[selected];isEmptySpace=false}
