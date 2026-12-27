@@ -368,7 +368,27 @@ const EXPECTED_PRESETS = [
     await page.locator("#vx").fill("0");
     await page.locator("#vy").fill("0");
     await page.locator("#vz").fill("0");
+    await page.locator("#bodyColor").evaluate(el => {
+      el.value = "#123abc";
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
     await page.locator("#add").click();
+    const addedBodyColour = await page.evaluate(() => {
+      const body = window.GravitySimulator.snapshot().bodies.find(item => item.name === "Entered mass probe");
+      return body && {
+        hue: body.hue,
+        saturation: body.colorSaturation,
+        lightness: body.colorLightness,
+        fixedHue: body.fixedHue,
+        nextColor: document.querySelector("#bodyColor")?.value
+      };
+    });
+    assert(addedBodyColour, "The added body was not found for its colour check.");
+    assert.equal(addedBodyColour.fixedHue, true, "A manually chosen body colour must not be changed by the theme.");
+    assert(Math.abs(addedBodyColour.hue - 225.88235) < 0.01, "The colour picker hue was not applied to the new body.");
+    assert.equal(addedBodyColour.saturation, "82.52%", "The colour picker saturation was not applied.");
+    assert.equal(addedBodyColour.lightness, "40.39%", "The colour picker lightness was not applied.");
+    assert.notEqual(addedBodyColour.nextColor, "#123abc", "The next-body palette should advance after adding a body.");
     await page.locator("#step").click();
     const massBoxForce = await page.evaluate(() => {
       const first = window.__gravityPhysicsCaptures[0] || [];
