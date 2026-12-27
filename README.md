@@ -218,4 +218,4 @@ The project is informed by the wider community of gravity-simulation developers 
 
 ## Your own presets
 
-Use the **My presets** button to save and delete your own setups. See [the guide](docs/user-presets.md).
+Open **Universe Studio** beneath **Read me** in the simulator’s side panel to build a system, read the instructions, and save or manage your own presets. Remember to press **Play** when your bodies are ready. See [the guide](docs/user-presets.md).
