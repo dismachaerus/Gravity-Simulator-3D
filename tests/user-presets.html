@@ -83,7 +83,7 @@ function choosePreset(name){
   var d=frameDocument(),select=d.getElementById("preset");
   var option=Array.from(select.options).find(function(o){return o.value===name});
   if(!option)throw new Error("Built-in preset not found: "+name);
-  select.value=name;select.dispatchEvent(new frameWindow().Event("change",{bubbles:true}));
+  select.value=name;var EventCtor=frameWindow().Event;select.dispatchEvent(new EventCtor("change",{bubbles:true}));
 }
 function copyBodyState(b){
   return {name:b.name,m:b.m,x:b.x,y:b.y,z:b.z,vx:b.vx,vy:b.vy,vz:b.vz,hue:b.hue,visualRadius:b.visualRadius};
