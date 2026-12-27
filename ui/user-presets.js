@@ -97,7 +97,7 @@ remove.onclick=function(){if(!root.confirm("Delete “"+name+"”? This cannot b
 });
 }
 function open(){renderChoices();renderSavedList();if(typeof panel.showModal==="function")panel.showModal();else panel.setAttribute("open","");toggle.setAttribute("aria-expanded","true")}
-toggle.onclick=open;
+toggle.onclick=function(){if(panel.open)close();else open()};
 panel.querySelector("#myPresetsClose").onclick=close;
 panel.addEventListener("click",function(e){if(e.target===panel)close()});
 panel.addEventListener("close",function(){toggle.setAttribute("aria-expanded","false")});

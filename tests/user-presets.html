@@ -136,10 +136,13 @@ async function runTests(){
     check(stored[TEST_NAME].bodies.length===65,"All 65 body states are written to local storage.");
     check(!w.GravitySimulatorPresets[TEST_NAME].settings.moonTiers,"The saved Solar System preset does not expose the built-in moon-tier selector.");
 
-    // The in-simulator guide can reopen a saved user preset directly.
+    // The in-simulator Studio can reopen a saved user preset directly.
+    panel.close();
     var guideButton=d.getElementById("myPresetsToggle");
     check(!!guideButton,"A single Universe Studio button is visible at the former My presets position.");
     check(!d.getElementById("presetGuide"),"No separate preset-builder button is added to the right-hand panel.");
+    check(d.getElementById("myPresets").parentElement===d.getElementById("stage"),"Universe Studio stays at the lower-left of the simulation canvas.");
+    check(!!d.getElementById("readme")&&d.getElementById("readme").closest("aside"),"The right-hand panel retains its original physics help control.");
     guideButton.click();
     var guideDialog=d.getElementById("myPresetsPanel");
     check(guideDialog.open,"The preset guide opens as an in-simulator dialog.");
@@ -199,10 +202,9 @@ async function runTests(){
     check(sim.snapshot().bodies.length>0,"Reset successfully reloads a valid built-in simulation.");
 
     // Start from empty space using a chosen base preset, then place a body with exact entered values.
-    guideButton=d.getElementById("presetGuide");
     guideButton=d.getElementById("myPresetsToggle");
-    guideButton.click();
     guideDialog=d.getElementById("myPresetsPanel");
+    if(!guideDialog.open)guideButton.click();
     var baseChoice=guideDialog.querySelector("#presetGuideBase");
     baseChoice.value=firstBuiltIn;
     guideDialog.querySelector("#presetGuideStartEmpty").click();
