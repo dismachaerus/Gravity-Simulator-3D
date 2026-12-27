@@ -185,10 +185,12 @@ async function runTests(){
     });
     check(!!otherBuiltIn,"Section 01 offers another built-in preset to load.");
     var priorPreset=sim.currentPresetName();
+    var priorBaseChoice=baseChoice.value;
+    check(priorPreset===TEST_NAME&&priorBaseChoice===builtInName&&!w.GravitySimulatorPresets[priorBaseChoice].userPreset,"When a saved universe is active, Section 01 still opens at the first system preset instead of scrolling to the saved-preset group.");
     w.confirm=function(){return false};
     baseChoice.value=otherBuiltIn;
     baseChoice.dispatchEvent(new w.Event("change",{bubbles:true}));
-    check(sim.currentPresetName()===priorPreset&&baseChoice.value===priorPreset,"Canceling a preset change preserves the current universe and restores the dropdown choice.");
+    check(sim.currentPresetName()===priorPreset&&baseChoice.value===priorBaseChoice,"Canceling a preset change preserves the current universe and restores the system-first dropdown position.");
     w.confirm=function(){return true};
     baseChoice.value=otherBuiltIn;
     baseChoice.dispatchEvent(new w.Event("change",{bubbles:true}));
