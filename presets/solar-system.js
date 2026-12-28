@@ -107,43 +107,66 @@
           moonHueByName[source.name] = (moonIndex++ * 137.50776405003785 + 12) % 360;
         }
       });
-      /* Planetary zonal gravity in the preset's J2000 ecliptic inertial frame.
-         Pole directions are transformed from IAU/IAG J2000 equatorial pole coordinates
-         at the preset epoch (2026-12-24). Jn values are dimensionless and use the
-         listed harmonic reference radius, not the visual body radius. */
+      /* Planetary gravity fields for the Solar System preset.
+         Pole coordinates use the IAU WGCCRE 2015 ICRF model evaluated at the
+         preset epoch (TDB Julian centuries from J2000), then transformed into
+         the J2000 ecliptic frame used by the ephemeris. Earth is a fixed J2000
+         mean-pole approximation; WGCCRE 2015 directs precision work to IERS.
+         Jn values use each body's listed gravitational reference radius. */
       var planetaryGravity = {
         Mercury: {
           referenceRadiusKm: 2440.53, J2: 50.3e-6, J4: 0, J6: 0,
-          rotationPeriodDays: 58.6462, spinAxis: [0.0912054109,-0.0810456995,0.9925286735]
+          rotationPeriodDays: 58.6462,
+          poleRA: 281.0014508692, poleDec: 61.4141780262,
+          spinAxis: [0.0913091481,-0.0816355312,0.9924707953]
         },
         Venus: {
           referenceRadiusKm: 6051.8, J2: 4.458e-6, J4: 0, J6: 0,
-          rotationPeriodDays: -243.018, spinAxis: [0.0186908142,0.0108725229,0.9997661935]
+          rotationPeriodDays: -243.018,
+          poleRA: 272.76, poleDec: 67.16,
+          spinAxis: [0.0186908142,0.0108725229,0.9997661935]
         },
         Earth: {
-          referenceRadiusKm: 6378.1366, J2: 1.08262617385222e-3, J4: -1.61989759991697e-6, J6: 5.406812e-7,
-          rotationPeriodDays: 0.99726968, spinAxis: [0.0026227498,0.3977685248,0.9174820553]
+          referenceRadiusKm: 6378.1366, J2: 1.08262617385222e-3,
+          J4: -1.61989759991697e-6, J6: 5.406812e-7,
+          rotationPeriodDays: 0.99726968,
+          poleRA: 0, poleDec: 90,
+          spinAxis: [0,0.3977771559,0.9174820621],
+          poleModel: "Fixed J2000 mean pole; use IERS for time-dependent Earth orientation"
         },
         Mars: {
           referenceRadiusKm: 3396.19, J2: 1.96045e-3, J4: 0, J6: 0,
-          rotationPeriodDays: 1.02595676, spinAxis: [0.4461247070,-0.0559262161,0.8932216994]
+          rotationPeriodDays: 1.02595676,
+          poleRA: 317.6519372814, poleDec: 52.8697728325,
+          spinAxis: [0.4461216009,-0.0559362143,0.8932226246]
         },
         Jupiter: {
-          referenceRadiusKm: 71492, J2: 14.69562e-3, J4: -591.31e-6, J6: 20.78e-6,
-          rotationPeriodDays: 0.41354, spinAxis: [-0.0145935238,-0.0357896971,0.9992527842]
+          referenceRadiusKm: 71492, J2: 14.6965735e-3,
+          J4: -586.6085e-6, J6: 34.2007e-6,
+          rotationPeriodDays: 0.41354,
+          poleRA: 268.0576452329, poleDec: 64.4966592532,
+          spinAxis: [-0.0145935238,-0.0357896971,0.9992527842]
         },
         Saturn: {
-          /* The published Jn set is normalized to its 60,330 km reference radius. */
-          referenceRadiusKm: 60330, J2: 16.29071e-3, J4: -935.83e-6, J6: 86.14e-6,
-          rotationPeriodDays: 0.44401, spinAxis: [0.0855054595,0.4624387087,0.8825187007]
+          referenceRadiusKm: 60330, J2: 16.290573e-3,
+          J4: -935.314e-6, J6: 86.340e-6,
+          rotationPeriodDays: 0.44401,
+          poleRA: 40.5792875394, poleDec: 83.5359208377,
+          spinAxis: [0.0855054595,0.4624387087,0.8825187007]
         },
         Uranus: {
-          referenceRadiusKm: 25559, J2: 3.34343e-3, J4: -34.17e-6, J6: 0,
-          rotationPeriodDays: -0.71833, spinAxis: [-0.2119995815,-0.9679890019,0.1343632006]
+          referenceRadiusKm: 25559, J2: 3.51068e-3,
+          J4: -34.17e-6, J6: 0,
+          rotationPeriodDays: -0.71833,
+          poleRA: 257.311, poleDec: -15.175,
+          spinAxis: [-0.2119995815,-0.9679890019,0.1343632006]
         },
         Neptune: {
-          referenceRadiusKm: 24764, J2: 3.40843e-3, J4: -33.40e-6, J6: 0,
-          rotationPeriodDays: 0.67125, spinAxis: [0.3604206721,-0.3132666926,0.8786130652]
+          referenceRadiusKm: 25225, J2: 3.40843e-3,
+          J4: -33.40e-6, J6: 0,
+          rotationPeriodDays: 0.67125,
+          poleRA: 299.5051122883, poleDec: 42.9610788692,
+          spinAxis: [0.3604206721,-0.3132666926,0.8786130652]
         }
       };
       var solarBodyColors = {
@@ -183,6 +206,10 @@
             J4: gravityField.J4,
             J6: gravityField.J6,
             spinAxis: gravityField.spinAxis.slice(),
+            poleRA: gravityField.poleRA,
+            poleDec: gravityField.poleDec,
+            poleModel: gravityField.poleModel || "IAU WGCCRE 2015",
+            referenceFrame: "J2000 ecliptic",
             rotationPeriodDays: gravityField.rotationPeriodDays
           };
         }
