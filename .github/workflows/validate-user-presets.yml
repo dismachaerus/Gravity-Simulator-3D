@@ -139,6 +139,14 @@ jobs:
           test -s previous-validation/validation-output-eih/reference_vectors.json
           test -s previous-validation/validation-output-eih/checkpoints.txt
 
+      - name: Smoke-test both Newtonian force configurations
+        env:
+          REFERENCE_DIR: previous-validation/validation-output-eih
+          OUTPUT_DIR: /tmp/validation-output-zonal-smoke
+          SUBSTEPS_LIST: "4,8"
+          SMOKE_STEPS: "512"
+        run: node scripts/validate_newtonian_zonal_5yr.cjs
+
       - name: Run five-year Newtonian A/B comparison
         env:
           REFERENCE_DIR: previous-validation/validation-output-eih
