@@ -5,6 +5,7 @@ function load(file){(0,eval)(fs.readFileSync(path.join(__dirname,"..",file),"utf
 load("physics/newtonian.js");
 load("physics/eih-1pn.js");
 load("integrators/runge-kutta-4.js");
+load("integrators/eih-kdk.js");
 const N=GravityPhysicsModels.newtonian,E=GravityPhysicsModels.eih1pn;
 function body(m,x,y,z,vx,vy,vz){return {m,x,y,z,vx,vy,vz,ax:0,ay:0,az:0}}
 function close(actual,expected,tolerance,label){
@@ -53,7 +54,7 @@ E.computeAccelerations({bodies:system,G:1,softening:0,settings:{speedOfLight:100
 for(const b of system)for(const key of ["ax","ay","az"])
  assert(Number.isFinite(b[key]),"non-finite multi-body acceleration "+key);
 
-// The model-selected RK4 integrator advances all 3D coordinates and leaves valid end-state accelerations.
+// The legacy RK4 reference remains available, although the production EIH model now selects implicit KDK.
 const orbit=[body(1,0,0,0,0,0,0),body(1e-6,2,0,0,0,0.7,0.1)];
 let valid=false,calls=0;
 function compute(){calls++;E.computeAccelerations({bodies:orbit,G:1,softening:0,settings:{speedOfLight:100},units:{}});valid=true}
@@ -66,6 +67,35 @@ assert(orbit.some((b,i)=>i===1&&(b.x!==2||b.y!==0||b.z!==0)),"RK4 did not advanc
 for(const b of orbit)for(const key of ["x","y","z","vx","vy","vz","ax","ay","az"])
  assert(Number.isFinite(b[key]),"RK4 generated non-finite "+key);
 assert(valid,"RK4 did not leave the acceleration cache valid");
+
+assert(valid,"RK4 did not leave the acceleration cache valid");
+
+// EIH KDK is the model-selected production integrator. Check both supported
+// fixed-point iteration counts over the intended eight substeps.
+assert.strictEqual(E.integrator,"eihKDK","Production EIH must select implicit KDK.");
+function runProductionEihKdk(iterations){
+ const state=[body(1,0,0,0,0,0,0),body(1e-6,2,0,0,0,0.7,0.1)];
+ let accelerationValid=false,forceCalls=0;
+ function compute(){
+  forceCalls++;
+  E.computeAccelerations({bodies:state,G:1,softening:0,settings:{speedOfLight:100},units:{}});
+  accelerationValid=true;
+ }
+ GravityIntegrators.eihKDK.advance({
+  bodies:state,getBodies:()=>state,timeStep:1e-4,substeps:8,
+  fixedPointIterations:iterations,
+  computeAccelerations:compute,accelerationIsValid:()=>accelerationValid,collide:()=>{}
+ });
+ assert.strictEqual(forceCalls,1+8*(iterations+1),
+  "EIH KDK must evaluate each of its "+iterations+" implicit-kick iterations and refresh the accepted-state acceleration.");
+ assert(accelerationValid,"EIH KDK did not leave the acceleration cache valid.");
+ assert(state.some((b,i)=>i===1&&(b.x!==2||b.y!==0||b.z!==0)),
+  "EIH KDK did not advance body position.");
+ for(const b of state)for(const key of ["x","y","z","vx","vy","vz","ax","ay","az"])
+  assert(Number.isFinite(b[key]),"EIH KDK generated non-finite "+key+" with "+iterations+" iterations.");
+}
+runProductionEihKdk(2);
+runProductionEihKdk(3);
 
 // EIH can add the same planetary zonal acceleration increment as Newtonian.
 // This is an explicitly hybrid 1PN point-mass + Newtonian J2/J4/J6 model.
@@ -126,4 +156,4 @@ assert(valid,"RK4 did not leave the acceleration cache valid");
  }),/requires zero gravitational softening/);
 }
 
-console.log("EIH 1PN and RK4 regression tests: all checks passed");
+console.log("EIH 1PN, implicit KDK and legacy RK4 regression tests: all checks passed");
