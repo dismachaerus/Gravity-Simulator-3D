@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Gravity Simulator — WebAssembly Test Drive</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg:#0b1220; --panel:#121e30; --panel2:#17263b;
+      --line:#263b55; --text:#e8f0fa; --muted:#9db0c7;
+      --blue:#76b9ff; --green:#77d6ae; --amber:#f4c778; --red:#ff8f91;
+    }
+    * { box-sizing:border-box; }
+    body {
+      margin:0; padding:32px 18px 56px; background:
+        radial-gradient(ellipse at 15% 0%, #17304a 0, transparent 38%),
+        var(--bg); color:var(--text); font:15px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;
+    }
+    main { max-width:1100px; margin:0 auto; }
+    h1 { margin:0; font-size:clamp(28px,4vw,42px); line-height:1.12; letter-spacing:-.03em; }
+    h2 { margin:0 0 12px; font-size:19px; }
+    p { margin:8px 0 0; color:var(--muted); }
+    .eyebrow { color:var(--blue); text-transform:uppercase; letter-spacing:.16em; font-size:11px; font-weight:750; }
+    .hero { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:20px; margin-bottom:22px; }
+    .hero-copy { max-width:760px; }
+    .hero-copy p { max-width:740px; font-size:16px; }
+    .pill { border:1px solid #315071; border-radius:999px; padding:7px 12px; color:#bcdcff; font-size:12px; white-space:nowrap; }
+    .notice { margin:18px 0 22px; padding:14px 16px; border:1px solid #33506e; border-radius:12px; background:#102238; color:#c7d9ec; }
+    .notice strong { color:white; }
+    .panel { padding:20px; margin:16px 0; border:1px solid var(--line); border-radius:16px; background:linear-gradient(145deg,var(--panel),#101a2a); box-shadow:0 14px 38px #0002; }
+    .controls { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; }
+    label { display:grid; gap:7px; color:#c9d8e9; font-size:13px; font-weight:650; }
+    select,input {
+      width:100%; min-width:0; padding:11px 12px; color:var(--text);
+      border:1px solid #38516d; border-radius:9px; background:#0b1727;
+      font:inherit; font-size:14px;
+    }
+    select:focus,input:focus,button:focus { outline:2px solid var(--blue); outline-offset:2px; }
+    .actions { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:18px; }
+    button {
+      border:1px solid #42658a; border-radius:9px; padding:10px 15px;
+      color:var(--text); background:#203a56; cursor:pointer; font:650 14px system-ui,sans-serif;
+    }
+    button.primary { color:#071321; background:var(--blue); border-color:var(--blue); }
+    button.secondary { background:#172a40; }
+    button.danger { background:#42242e; border-color:#81505b; }
+    button:disabled { opacity:.45; cursor:not-allowed; }
+    .presets { margin-left:auto; display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    .presets span { color:var(--muted); font-size:12px; }
+    .presets button { padding:7px 10px; font-size:12px; }
+    .status-row { display:flex; justify-content:space-between; gap:14px; margin-top:20px; color:#c9d8e9; font-size:13px; }
+    progress { width:100%; height:12px; margin-top:8px; accent-color:var(--blue); }
+    .small { color:var(--muted); font-size:12px; }
+    .stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-top:14px; }
+    .stat { min-width:0; padding:14px; border-radius:12px; background:var(--panel2); border:1px solid #263d57; }
+    .stat .name { color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.09em; }
+    .stat .value { margin-top:5px; font-size:clamp(17px,2.4vw,24px); font-weight:750; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+    .stat .unit { color:var(--muted); font-size:11px; }
+    .table-wrap { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+    th,td { padding:11px 10px; text-align:left; border-bottom:1px solid var(--line); white-space:nowrap; }
+    th { color:#a9bfd8; font-size:11px; text-transform:uppercase; letter-spacing:.07em; }
+    td { font-size:13px; }
+    .good { color:var(--green); } .warn { color:var(--amber); } .bad { color:var(--red); }
+    .empty { color:var(--muted); padding:22px 4px; text-align:center; }
+    details { margin-top:14px; }
+    summary { cursor:pointer; color:#b9d6f4; font-weight:650; }
+    pre { max-height:320px; overflow:auto; padding:14px; border-radius:10px; background:#08111e; color:#c5d6e8; font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
+    footer { margin-top:24px; color:var(--muted); font-size:12px; }
+    code { color:#c8e3ff; }
+    @media(max-width:850px) { .controls { grid-template-columns:repeat(2,minmax(0,1fr)); } .stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media(max-width:520px) { body { padding:22px 12px 40px; } .panel { padding:15px; } .controls { grid-template-columns:1fr 1fr; gap:10px; } .presets { margin-left:0; width:100%; } .stats { gap:8px; } }
+  </style>
+</head>
+<body>
+<main>
+  <header class="hero">
+    <div class="hero-copy">
+      <div class="eyebrow">Experimental C++ / WebAssembly backend</div>
+      <h1>Gravity Simulator<br>Engine Test Drive</h1>
+      <p>Run the new KDK engines in your own browser and compare them with the matching JavaScript integrator on the same initial conditions.</p>
+    </div>
+    <div class="pill">Isolated test page · production app unchanged</div>
+  </header>
+
+  <div class="notice">
+    <strong>Full Solar System test:</strong> 64 bodies — Sun, 8 planets and all 55 moons — with the eight planetary J2/J4/J6 sources enabled. The test uses the simulator's 24 December 2026 JPL-Horizons initial state. No moon tier is reduced.
+  </div>
+
+  <section class="panel">
+    <h2>Test configuration</h2>
+    <div class="controls">
+      <label>Physics engine
+        <select id="engine">
+          <option value="eih2" selected>EIH 1PN KDK · 2 fixed-point iterations</option>
+          <option value="eih3">EIH 1PN KDK · 3 fixed-point iterations</option>
+          <option value="newtonian">Newtonian KDK</option>
+        </select>
+      </label>
+      <label>WebAssembly build
+        <select id="variant">
+          <option value="simd" selected>SIMD</option>
+          <option value="scalar">Scalar fallback</option>
+        </select>
+      </label>
+      <label>KDK substeps per outer step
+        <select id="substeps">
+          <option value="8">8</option>
+          <option value="16">16</option>
+          <option value="32">32</option>
+          <option value="64" selected>64</option>
+        </select>
+      </label>
+      <label>Measured outer steps
+        <input id="steps" type="number" min="1" max="5000" step="1" value="250">
+      </label>
+      <label>Warm-up outer steps
+        <input id="warmup" type="number" min="0" max="500" step="1" value="25">
+      </label>
+      <label>Outer timestep
+        <input type="text" value="0.01 simulator time units" readonly>
+      </label>
+      <label>Gravitational softening
+        <input type="text" value="0 (required for J2/J4/J6)" readonly>
+      </label>
+      <label>Force model
+        <input type="text" value="Newtonian / EIH 1PN + J2/J4/J6" readonly>
+      </label>
+    </div>
+
+    <div class="actions">
+      <button class="primary" id="run">Run selected test</button>
+      <button class="secondary" id="runAll">Run all 3 engines</button>
+      <button class="danger" id="cancel" disabled>Cancel run</button>
+      <div class="presets">
+        <span>Presets:</span>
+        <button class="secondary" data-steps="100" data-warmup="10">Quick</button>
+        <button class="secondary" data-steps="500" data-warmup="50">Standard</button>
+        <button class="secondary" data-steps="1000" data-warmup="100">Long</button>
+      </div>
+    </div>
+
+    <div class="status-row">
+      <span id="status">Checking the Solar System data…</span>
+      <span id="progressText">Ready state</span>
+    </div>
+    <progress id="progress" value="0" max="4"></progress>
+    <div class="small" id="machine"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Results</h2>
+    <div class="stats">
+      <div class="stat"><div class="name">JavaScript runtime</div><div class="value" id="jsTime">—</div><div class="unit">measured engine time</div></div>
+      <div class="stat"><div class="name">WebAssembly runtime</div><div class="value" id="wasmTime">—</div><div class="unit">measured engine time</div></div>
+      <div class="stat"><div class="name">Wasm speed ratio</div><div class="value" id="speed">—</div><div class="unit" id="speedHint">JS time ÷ Wasm time</div></div>
+      <div class="stat"><div class="name">Max absolute state difference</div><div class="value" id="difference">—</div><div class="unit">simulator state units</div></div>
+    </div>
+
+    <div class="table-wrap" style="margin-top:20px">
+      <table>
+        <thead>
+          <tr><th>Engine</th><th>JS (ms)</th><th>Wasm (ms)</th><th>Ratio</th><th>Max abs. Δ</th><th>Max rel. Δ</th></tr>
+        </thead>
+        <tbody id="results">
+          <tr><td class="empty" colspan="6">Run a test to populate the results.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <details>
+      <summary>Detailed run log and numerical notes</summary>
+      <pre id="log">The test compares identical algorithms and identical initial states. A small JS/Wasm difference indicates implementation agreement, not accuracy against an external ephemeris.</pre>
+    </details>
+  </section>
+
+  <section class="panel">
+    <h2>What this test measures</h2>
+    <p><strong>Runtime:</strong> JavaScript and WebAssembly execute the same number of outer steps and KDK substeps; warm-up is excluded from the measured time. The speed ratio is JavaScript time divided by WebAssembly time, so a value above 1× means Wasm was faster in this run.</p>
+    <p><strong>Numerics:</strong> the page compares final positions, velocities and cached accelerations between the two implementations. It does not compare the trajectory against JPL checkpoints and cannot establish five-year accuracy or convergence.</p>
+    <p><strong>Model scope:</strong> EIH 1PN point-mass gravity plus Newtonian-order planetary J2/J4/J6 is a hybrid approximation. It does not include PN multipole couplings, spin evolution, pole precession, non-axisymmetric gravity, ring self-gravity or tides.</p>
+    <p><strong>Hardware:</strong> this is a browser CPU test. It does not use the GPU or run the force calculation across multiple CPU threads. Results depend on your processor, browser, power mode and background load.</p>
+  </section>
+
+  <footer>
+    Prototype only. This page does not change the live simulator, engine selector, rendering, collision handling or production defaults. Close the local test-server window to stop serving the page.
+  </footer>
+</main>
+
+<script src="../physics/newtonian.js"></script>
+<script src="../physics/eih-1pn.js"></script>
+<script src="../integrators/leapfrog-kdk.js"></script>
+<script src="../presets/solar-system-ephemeris.js"></script>
+<script>
+  window.GravitySimulatorPresets = Object.create(null);
+  window.createPhysicalPresetDisplay = function () {
+    return {
+      formatTimeLabel:function(){},
+      formatSelectedHud:function(){},
+      formatSelectionStatus:function(){},
+      formatSpeedLabel:function(){},
+      isPrimaryLabelBody:function(){return false;}
+    };
+  };
+  window.registerGravityPreset = function (definition) {
+    window.GravitySimulatorPresets[definition.name] = definition;
+  };
+</script>
+<script src="../presets/solar-system.js"></script>
+<script src="./bridge.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  const $ = function (id) { return document.getElementById(id); };
+  const state = {running:false,cancelRequested:false,factories:Object.create(null),factoryPromises:Object.create(null)};
+  const OUTER_TIME_STEP = 0.01;
+  const FIELDS = ["x","y","z","vx","vy","vz","ax","ay","az"];
+  const payload = window.SOLAR_SYSTEM_EPHEMERIS;
+  let units = null;
+  let speedOfLight = null;
+  let zonalByName = Object.create(null);
+
+  function setStatus(message) { $("status").textContent = message; }
+  function setProgress(value, maximum, message) {
+    $("progress").max = maximum;
+    $("progress").value = value;
+    $("progressText").textContent = message;
+  }
+  function appendLog(message) {
+    const log = $("log");
+    log.textContent += (log.textContent ? "\n" : "") + message;
+    log.scrollTop = log.scrollHeight;
+  }
+  function finiteState(bodies, label) {
+    for (let i=0;i<bodies.length;i++) {
+      for (let k=0;k<FIELDS.length;k++) {
+        const field = FIELDS[k];
+        if (!Number.isFinite(bodies[i][field])) {
+          throw new Error(label + " produced non-finite " + field + " for " +
+            bodies[i].name + " (body " + i + ").");
+        }
+      }
+    }
+  }
+  function cloneBodies() {
+    return payload.bodies.map(function (src) {
+      const body = {
+        name:src.name,kind:src.kind,m:src.massUnits,
+        x:src.x,y:src.y,z:src.z,
+        vx:src.vx,vy:src.vy,vz:src.vz,
+        ax:0,ay:0,az:0
+      };
+      if (zonalByName[src.name]) body.zonalGravity = zonalByName[src.name];
+      return body;
+    });
+  }
+  function computeNewtonian(bodies, cache) {
+    window.GravityPhysicsModels.newtonian.computeAccelerations({
+      bodies:bodies,G:1,softening:0,
+      settings:{zonalHarmonics:true},units:units
+    });
+    cache.valid = true;
+  }
+  function makeJsNewtonianStepper(bodies, substeps) {
+    const cache = {valid:false};
+    return {
+      bodies:bodies,
+      step:function () {
+        window.GravityIntegrators.leapfrogKDK.advance({
+          bodies:bodies,timeStep:OUTER_TIME_STEP,substeps:substeps,
+          computeAccelerations:function () { computeNewtonian(bodies,cache); },
+          accelerationIsValid:function () { return cache.valid; },
+          collide:function () {}
+        });
+      }
+    };
+  }
+  function makeJsEihStepper(bodies, substeps, iterations) {
+    const cache = {valid:false};
+    const halfVelocities = new Float64Array(bodies.length * 3);
+    const dt = OUTER_TIME_STEP / substeps;
+    const half = dt * 0.5;
+    const model = window.GravityPhysicsModels.eih1pn;
+    function compute() {
+      model.computeAccelerations({
+        bodies:bodies,G:1,softening:0,
+        settings:{speedOfLight:speedOfLight,zonalHarmonics:true},
+        units:units
+      });
+      cache.valid = true;
+    }
+    return {
+      bodies:bodies,
+      step:function () {
+        for (let substep=0;substep<substeps;substep++) {
+          if (!cache.valid) compute();
+          for (let i=0;i<bodies.length;i++) {
+            const body=bodies[i],k=3*i;
+            const vx=body.vx+half*body.ax;
+            const vy=body.vy+half*body.ay;
+            const vz=body.vz+half*body.az;
+            halfVelocities[k]=vx;
+            halfVelocities[k+1]=vy;
+            halfVelocities[k+2]=vz;
+            body.vx=vx;body.vy=vy;body.vz=vz;
+            body.x+=dt*vx;body.y+=dt*vy;body.z+=dt*vz;
+          }
+          for (let iteration=0;iteration<iterations;iteration++) {
+            compute();
+            for (let i=0;i<bodies.length;i++) {
+              const body=bodies[i],k=3*i;
+              body.vx=halfVelocities[k]+half*body.ax;
+              body.vy=halfVelocities[k+1]+half*body.ay;
+              body.vz=halfVelocities[k+2]+half*body.az;
+            }
+          }
+          compute();
+        }
+      }
+    };
+  }
+  function makeJsStepper(modelKey, substeps) {
+    const bodies = cloneBodies();
+    if (modelKey === "newtonian") return makeJsNewtonianStepper(bodies,substeps);
+    return makeJsEihStepper(bodies,substeps,modelKey === "eih3" ? 3 : 2);
+  }
+  function makeWasmStepper(bridge, modelKey, substeps) {
+    const bodies = cloneBodies();
+    const cache = {valid:false};
+    const dt = OUTER_TIME_STEP / substeps;
+    return {
+      bodies:bodies,
+      step:function () {
+        for (let substep=0;substep<substeps;substep++) {
+          const options = {
+            bodies:bodies,timeStep:dt,G:1,softening:0,
+            zonalHarmonics:true,accelerationIsValid:cache.valid
+          };
+          if (modelKey === "newtonian") {
+            bridge.advanceNewtonianSubstep(options);
+          } else {
+            options.speedOfLight = speedOfLight;
+            options.fixedPointIterations = modelKey === "eih3" ? 3 : 2;
+            bridge.advanceEihKdkSubstep(options);
+          }
+          cache.valid = true;
+        }
+      }
+    };
+  }
+  function compareState(a,b) {
+    let maxAbsolute=0,maxRelative=0;
+    for (let i=0;i<a.length;i++) {
+      for (let k=0;k<FIELDS.length;k++) {
+        const field=FIELDS[k];
+        const delta=Math.abs(a[i][field]-b[i][field]);
+        maxAbsolute=Math.max(maxAbsolute,delta);
+        maxRelative=Math.max(maxRelative,delta/Math.max(1,Math.abs(a[i][field])));
+      }
+    }
+    return {maxAbsolute:maxAbsolute,maxRelative:maxRelative};
+  }
+  function modelLabel(key) {
+    if (key === "newtonian") return "Newtonian KDK";
+    if (key === "eih3") return "EIH 1PN KDK · 3 iterations";
+    return "EIH 1PN KDK · 2 iterations";
+  }
+  async function loadFactory(variant) {
+    if (state.factories[variant]) return state.factories[variant];
+    if (state.factoryPromises[variant]) return state.factoryPromises[variant];
+    state.factoryPromises[variant] = new Promise(function (resolve,reject) {
+      const script = document.createElement("script");
+      script.src = variant === "simd" ? "dist-simd/gravity-core.js" : "dist/gravity-core.js";
+      script.onload = function () {
+        const factory = window.createGravityWasm;
+        if (typeof factory !== "function") {
+          reject(new Error("Emscripten loader did not expose createGravityWasm."));
+          return;
+        }
+        state.factories[variant] = factory;
+        resolve(factory);
+      };
+      script.onerror = function () {
+        reject(new Error("Could not load the " + variant + " WebAssembly build. " +
+          "The compiled dist files must be present in the wasm folder."));
+      };
+      document.head.appendChild(script);
+    }).catch(function (error) {
+      delete state.factoryPromises[variant];
+      throw error;
+    });
+    return state.factoryPromises[variant];
+  }
+  async function runPhase(stepper, count, phase, label, overallOffset, overallMaximum) {
+    let completed=0,measuredMs=0;
+    if (count === 0) {
+      setProgress(overallOffset+1,overallMaximum,label+" skipped (0 steps)");
+      return 0;
+    }
+    const batchSize=Math.max(1,Math.min(10,Math.ceil(count/50)));
+    while (completed<count) {
+      if (state.cancelRequested) throw new Error("Run cancelled.");
+      const batchEnd=Math.min(count,completed+batchSize);
+      const start=performance.now();
+      while (completed<batchEnd) {
+        stepper.step();
+        completed++;
+      }
+      measuredMs+=performance.now()-start;
+      finiteState(stepper.bodies,label);
+      const fraction=completed/count;
+      setProgress(overallOffset+fraction,overallMaximum,
+        label+" · "+completed.toLocaleString()+" / "+count.toLocaleString());
+      await new Promise(function (resolve) { requestAnimationFrame(resolve); });
+    }
+    return measuredMs;
+  }
+  async function runOne(modelKey, bridge, config, modelIndex, modelCount) {
+    const overallOffset=modelIndex*4;
+    const jsWarm=makeJsStepper(modelKey,config.substeps);
+    const wasmWarm=makeWasmStepper(bridge,modelKey,config.substeps);
+    const js=makeJsStepper(modelKey,config.substeps);
+    const wasm=makeWasmStepper(bridge,modelKey,config.substeps);
+
+    await runPhase(jsWarm,config.warmup,0,"JavaScript warm-up",overallOffset,modelCount*4);
+    await runPhase(wasmWarm,config.warmup,1,"WebAssembly warm-up",overallOffset+1,modelCount*4);
+    const javascriptMs=await runPhase(js,config.steps,2,"JavaScript reference",overallOffset+2,modelCount*4);
+    const wasmMs=await runPhase(wasm,config.steps,3,"WebAssembly engine",overallOffset+3,modelCount*4);
+    const difference=compareState(wasm.bodies,js.bodies);
+    return {
+      key:modelKey,label:modelLabel(modelKey),
+      javascriptMs:javascriptMs,wasmMs:wasmMs,
+      speedRatio:wasmMs>0?javascriptMs/wasmMs:0,
+      javascriptStepsPerSecond:javascriptMs>0?config.steps/(javascriptMs/1000):0,
+      wasmStepsPerSecond:wasmMs>0?config.steps/(wasmMs/1000):0,
+      difference:difference
+    };
+  }
+  function formatMs(value) {
+    return value<1000?value.toFixed(1)+" ms":(value/1000).toFixed(2)+" s";
+  }
+  function formatExp(value) { return Number(value).toExponential(3); }
+  function renderResults(rows, config, variant, moduleLoadMs) {
+    const body=$("results");
+    body.textContent="";
+    rows.forEach(function (row) {
+      const tr=document.createElement("tr");
+      const values=[
+        row.label,formatMs(row.javascriptMs),formatMs(row.wasmMs),
+        row.speedRatio.toFixed(2)+"×",
+        formatExp(row.difference.maxAbsolute),
+        formatExp(row.difference.maxRelative)
+      ];
+      values.forEach(function (value,index) {
+        const td=document.createElement("td");
+        td.textContent=value;
+        if(index===3) td.className=row.speedRatio>=1?"good":"warn";
+        tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    });
+    if(rows.length===1) {
+      const row=rows[0];
+      $("jsTime").textContent=formatMs(row.javascriptMs);
+      $("wasmTime").textContent=formatMs(row.wasmMs);
+      $("speed").textContent=row.speedRatio.toFixed(2)+"×";
+      $("speed").className="value "+(row.speedRatio>=1?"good":"warn");
+      $("speedHint").textContent=row.speedRatio>=1?"Wasm faster in this run":"JavaScript faster in this run";
+      $("difference").textContent=formatExp(row.difference.maxAbsolute);
+    } else {
+      $("jsTime").textContent=rows.length+" models";
+      $("wasmTime").textContent="complete";
+      $("speed").textContent="see table";
+      $("speed").className="value";
+      $("speedHint").textContent="individual ratios shown below";
+      $("difference").textContent="see table";
+    }
+    const lines=[
+      "Gravity Simulator — C++ / WebAssembly test drive",
+      "Initial epoch: "+payload.epochUTC,
+      "Browser: "+navigator.userAgent,
+      "Bodies: "+payload.bodies.length+" total; 8 planets; 55 moons",
+      "Planetary J2/J4/J6 sources: "+Object.keys(zonalByName).join(", "),
+      "Wasm build: "+variant,
+      "KDK substeps: "+config.substeps,
+      "Outer timestep: "+OUTER_TIME_STEP,
+      "Measured outer steps: "+config.steps,
+      "Warm-up outer steps: "+config.warmup,
+      "WebAssembly module initialization: "+formatMs(moduleLoadMs),
+      "Numerical comparison: final x/y/z, vx/vy/vz and ax/ay/az for all bodies.",
+      ""
+    ];
+    rows.forEach(function(row){
+      lines.push(row.label);
+      lines.push("  JavaScript: "+formatMs(row.javascriptMs)+" ("+row.javascriptStepsPerSecond.toFixed(2)+" outer steps/s)");
+      lines.push("  WebAssembly: "+formatMs(row.wasmMs)+" ("+row.wasmStepsPerSecond.toFixed(2)+" outer steps/s)");
+      lines.push("  Speed ratio (JS/Wasm): "+row.speedRatio.toFixed(3)+"x");
+      lines.push("  Maximum absolute state difference: "+formatExp(row.difference.maxAbsolute));
+      lines.push("  Maximum relative state difference: "+formatExp(row.difference.maxRelative));
+      lines.push("");
+    });
+    lines.push("Interpretation: this is a same-scheme JS-versus-Wasm implementation comparison. It is not a JPL accuracy or long-term convergence result.");
+    $("log").textContent=lines.join("\n");
+  }
+  function setBusy(busy) {
+    state.running=busy;
+    $("run").disabled=busy;
+    $("runAll").disabled=busy;
+    $("cancel").disabled=!busy;
+    $("engine").disabled=busy;
+    $("variant").disabled=busy;
+    $("substeps").disabled=busy;
+    $("steps").disabled=busy;
+    $("warmup").disabled=busy;
+  }
+  async function runTests(modelKeys) {
+    if(state.running) return;
+    state.cancelRequested=false;
+    setBusy(true);
+    $("progress").value=0;
+    $("progress").max=modelKeys.length*4;
+    $("jsTime").textContent="Running…";
+    $("wasmTime").textContent="Running…";
+    $("speed").textContent="—";
+    $("difference").textContent="—";
+    $("log").textContent="";
+    const config={
+      variant:$("variant").value,
+      substeps:Number($("substeps").value),
+      steps:Number($("steps").value),
+      warmup:Number($("warmup").value)
+    };
+    let bridge=null;
+    try {
+      if(!Number.isInteger(config.steps)||config.steps<1||config.steps>5000) {
+        throw new Error("Measured outer steps must be an integer from 1 to 5,000.");
+      }
+      if(!Number.isInteger(config.warmup)||config.warmup<0||config.warmup>500) {
+        throw new Error("Warm-up steps must be an integer from 0 to 500.");
+      }
+      if(!Number.isInteger(config.substeps)||[8,16,32,64].indexOf(config.substeps)<0) {
+        throw new Error("Choose 8, 16, 32 or 64 KDK substeps.");
+      }
+      setStatus("Loading "+config.variant.toUpperCase()+" WebAssembly module…");
+      const factory=await loadFactory(config.variant);
+      const moduleStart=performance.now();
+      const Module=await factory();
+      const moduleLoadMs=performance.now()-moduleStart;
+      if(state.cancelRequested) throw new Error("Run cancelled.");
+      bridge=window.createGravityWasmBridge(Module);
+      appendLog("WebAssembly module initialised in "+formatMs(moduleLoadMs)+".");
+      const rows=[];
+      for(let i=0;i<modelKeys.length;i++) {
+        if(state.cancelRequested) throw new Error("Run cancelled.");
+        setStatus("Running "+modelLabel(modelKeys[i])+" on "+config.variant.toUpperCase()+"…");
+        const row=await runOne(modelKeys[i],bridge,config,i,modelKeys.length);
+        rows.push(row);
+        renderResults(rows,config,config.variant,moduleLoadMs);
+      }
+      setProgress(modelKeys.length*4,modelKeys.length*4,"Completed");
+      setStatus("Test complete — "+payload.bodies.length+" bodies, all 55 moons retained.");
+      renderResults(rows,config,config.variant,moduleLoadMs);
+    } catch(error) {
+      const message=error&&error.message?error.message:String(error);
+      setStatus(message==="Run cancelled."?"Run cancelled.":"Test stopped: "+message);
+      appendLog("ERROR: "+(error&&error.stack?error.stack:message));
+    } finally {
+      if(bridge) bridge.dispose();
+      setBusy(false);
+    }
+  }
+
+  function initialise() {
+    if(!payload||!Array.isArray(payload.bodies)) throw new Error("Solar System JPL ephemeris data did not load.");
+    if(payload.bodies.length!==64) throw new Error("Expected 64 production Solar System bodies; found "+payload.bodies.length+".");
+    const moonCount=payload.bodies.filter(function(b){return b.kind==="moon";}).length;
+    const planetCount=payload.bodies.filter(function(b){return b.kind==="planet";}).length;
+    if(moonCount!==55||planetCount!==8) throw new Error("Expected all 8 planets and all 55 moons.");
+    const preset=window.GravitySimulatorPresets["Solar System (24 Dec 2026)"];
+    if(!preset) throw new Error("Production Solar System preset did not register.");
+    const presetBodies=preset.createBodies({
+      mk:function(name,m,x,y,vx,vy,hue,z,vz,visualRadius) {
+        return {name:name,m:m,x:x,y:y,z:z,vx:vx,vy:vy,vz:vz,visualRadius:visualRadius};
+      }
+    });
+    presetBodies.forEach(function(body){
+      if(body.zonalGravity) zonalByName[body.name]=body.zonalGravity;
+    });
+    if(Object.keys(zonalByName).length!==8) {
+      throw new Error("Expected J2/J4/J6 data for all eight planetary gravity sources.");
+    }
+    const AU_KM=149597870.7,SECONDS_PER_DAY=86400,unitsPerAU=payload.simulatorUnitsPerAU||5000;
+    const solarGM=1.32712440041279419e20;
+    const metersPerLengthUnit=AU_KM*1000/unitsPerAU;
+    const secondsPerTimeUnit=Math.sqrt(Math.pow(metersPerLengthUnit,3)/(solarGM/8000000));
+    units={
+      metersPerLengthUnit:metersPerLengthUnit,
+      kilometresPerLengthUnit:metersPerLengthUnit/1000,
+      kilogramsPerMassUnit:(solarGM/6.67430e-11)/8000000,
+      secondsPerTimeUnit:secondsPerTimeUnit,
+      simulatorUnitsPerAU:unitsPerAU,
+      secondsPerDay:SECONDS_PER_DAY
+    };
+    speedOfLight=window.GravityPhysicsModels.eih1pn.speedOfLightFor({settings:{},units:units});
+    if(!Number.isFinite(speedOfLight)||speedOfLight<=0) throw new Error("Could not calibrate the EIH speed of light.");
+    $("machine").textContent="Browser: "+navigator.userAgent+" · Initial conditions: "+payload.epochUTC+
+      " · "+payload.bodies.length+" bodies / "+moonCount+" moons · "+Object.keys(zonalByName).length+" harmonic sources";
+    setStatus("Ready — select an engine and press Run.");
+    $("progressText").textContent="Idle";
+    $("run").disabled=false;
+    $("runAll").disabled=false;
+  }
+  $("run").addEventListener("click",function(){runTests([$("engine").value]);});
+  $("runAll").addEventListener("click",function(){runTests(["newtonian","eih2","eih3"]);});
+  $("cancel").addEventListener("click",function(){state.cancelRequested=true;setStatus("Cancellation requested…");});
+  document.querySelectorAll("[data-steps]").forEach(function(button){
+    button.addEventListener("click",function(){
+      $("steps").value=button.getAttribute("data-steps");
+      $("warmup").value=button.getAttribute("data-warmup");
+    });
+  });
+  try {
+    initialise();
+  } catch(error) {
+    setStatus("Initialisation error: "+(error&&error.message?error.message:String(error)));
+    $("run").disabled=true;
+    $("runAll").disabled=true;
+    appendLog(error&&error.stack?error.stack:String(error));
+  }
+})();
+</script>
+</body>
+</html>
