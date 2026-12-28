@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 namespace {
@@ -38,12 +39,23 @@ inline bool finite3(const double* values, std::size_t offset) {
          std::isfinite(values[offset + 2]);
 }
 
+inline std::size_t pair_index(std::size_t i, std::size_t j, std::size_t n) {
+  const std::size_t low = std::min(i, j);
+  const std::size_t high = std::max(i, j);
+  std::size_t a = low;
+  std::size_t b = 2 * n - low - 1;
+  if ((a & 1U) == 0U) a /= 2;
+  else b /= 2;
+  return a * b + (high - low - 1);
+}
+
 /* The browser calls the C ABI synchronously on one Wasm instance. Reuse
  * per-instance scratch vectors between calls to avoid allocator churn. */
 struct ForceWorkspace {
   std::vector<double> ax, ay, az, cx, cy, cz;
   std::vector<double> nx, ny, nz, potential;
   std::vector<double> zx, zy, zz, zcx, zcy, zcz;
+  std::vector<double> pair_dx, pair_dy, pair_dz, pair_r;
 
   void reset(std::size_t n) {
     ax.assign(n, 0.0); ay.assign(n, 0.0); az.assign(n, 0.0);
@@ -52,6 +64,14 @@ struct ForceWorkspace {
     potential.assign(n, 0.0);
     zx.assign(n, 0.0); zy.assign(n, 0.0); zz.assign(n, 0.0);
     zcx.assign(n, 0.0); zcy.assign(n, 0.0); zcz.assign(n, 0.0);
+  }
+
+  void preparePairs(std::size_t n) {
+    const std::size_t pair_count = n * (n - 1) / 2;
+    pair_dx.assign(pair_count, 0.0);
+    pair_dy.assign(pair_count, 0.0);
+    pair_dz.assign(pair_count, 0.0);
+    pair_r.assign(pair_count, 0.0);
   }
 };
 
@@ -119,9 +139,13 @@ extern "C" int32_t gravity_eih1pn_zonal(
 
   try {
     const std::size_t n = static_cast<std::size_t>(body_count);
+    if (n > 1 && n - 1 > std::numeric_limits<std::size_t>::max() / n) {
+      return kInvalidArgument;
+    }
     const double inv_c2 = 1.0 / (speed_of_light * speed_of_light);
     static ForceWorkspace workspace;
     workspace.reset(n);
+    workspace.preparePairs(n);
     auto& ax = workspace.ax; auto& ay = workspace.ay; auto& az = workspace.az;
     auto& cx = workspace.cx; auto& cy = workspace.cy; auto& cz = workspace.cz;
     auto& nx = workspace.nx; auto& ny = workspace.ny; auto& nz = workspace.nz;
@@ -142,32 +166,35 @@ extern "C" int32_t gravity_eih1pn_zonal(
         const double dy = positions_xyz[oj + 1] - positions_xyz[oi + 1];
         const double dz = positions_xyz[oj + 2] - positions_xyz[oi + 2];
         const double r2 = dx * dx + dy * dy + dz * dz;
-        if (r2 == 0.0) continue;
-        const double factor = gravitational_constant / (r2 * std::sqrt(r2));
+        const std::size_t pair = pair_index(i, j, n);
+        if (r2 == 0.0) {
+          workspace.pair_dx[pair] = 0.0;
+          workspace.pair_dy[pair] = 0.0;
+          workspace.pair_dz[pair] = 0.0;
+          workspace.pair_r[pair] = 0.0;
+          continue;
+        }
+        const double r = std::sqrt(r2);
+        workspace.pair_dx[pair] = dx;
+        workspace.pair_dy[pair] = dy;
+        workspace.pair_dz[pair] = dz;
+        workspace.pair_r[pair] = r;
+        const double factor = gravitational_constant / (r2 * r);
         kahan_add(ax[i], cx[i], masses[j] * factor * dx);
         kahan_add(ay[i], cy[i], masses[j] * factor * dy);
         kahan_add(az[i], cz[i], masses[j] * factor * dz);
         kahan_add(ax[j], cx[j], -masses[i] * factor * dx);
         kahan_add(ay[j], cy[j], -masses[i] * factor * dy);
         kahan_add(az[j], cz[j], -masses[i] * factor * dz);
+        if (masses[j] != 0.0) {
+          potential[i] += gravitational_constant * masses[j] / r;
+        }
+        if (masses[i] != 0.0) {
+          potential[j] += gravitational_constant * masses[i] / r;
+        }
       }
     }
     nx = ax; ny = ay; nz = az;
-
-    /* Newtonian potential U_A = sum(C != A) G m_C / r_AC. */
-    for (std::size_t i = 0; i < n; ++i) {
-      const std::size_t oi = 3 * i;
-      for (std::size_t k = 0; k < n; ++k) {
-        if (k == i || masses[k] == 0.0) continue;
-        const std::size_t ok = 3 * k;
-        const double dx = positions_xyz[ok] - positions_xyz[oi];
-        const double dy = positions_xyz[ok + 1] - positions_xyz[oi + 1];
-        const double dz = positions_xyz[ok + 2] - positions_xyz[oi + 2];
-        const double r2 = dx * dx + dy * dy + dz * dz;
-        if (r2 == 0.0) continue;
-        potential[i] += gravitational_constant * masses[k] / std::sqrt(r2);
-      }
-    }
 
     /*
      * Ordered EIH pairs are intentional: 1PN terms depend on each body's
@@ -185,12 +212,14 @@ extern "C" int32_t gravity_eih1pn_zonal(
         const double vBx = velocities_xyz[oj];
         const double vBy = velocities_xyz[oj + 1];
         const double vBz = velocities_xyz[oj + 2];
-        const double dx = positions_xyz[oj] - positions_xyz[oi];
-        const double dy = positions_xyz[oj + 1] - positions_xyz[oi + 1];
-        const double dz = positions_xyz[oj + 2] - positions_xyz[oi + 2];
+        const std::size_t pair = pair_index(i, j, n);
+        const double sign = i < j ? 1.0 : -1.0;
+        const double dx = sign * workspace.pair_dx[pair];
+        const double dy = sign * workspace.pair_dy[pair];
+        const double dz = sign * workspace.pair_dz[pair];
+        const double r = workspace.pair_r[pair];
+        if (r == 0.0) continue;
         const double r2 = dx * dx + dy * dy + dz * dz;
-        if (r2 == 0.0) continue;
-        const double r = std::sqrt(r2);
         const double nBAx = dx / r, nBAy = dy / r, nBAz = dz / r;
         const double nABx = -nBAx, nABy = -nBAy, nABz = -nBAz;
         const double vB2 = vBx * vBx + vBy * vBy + vBz * vBz;
