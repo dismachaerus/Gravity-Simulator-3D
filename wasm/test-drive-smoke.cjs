@@ -61,6 +61,19 @@ const TEST_URL = new URL("wasm/test-drive.html", BASE_URL).toString();
     return output.textContent();
   }
 
+  function assertBenchmarkResult(output, expectedModel) {
+    assert.match(output, new RegExp(expectedModel));
+    const javascriptMs = Number((output.match(/JavaScript KDK: ([0-9.]+) ms/) || [])[1]);
+    const wasmMs = Number((output.match(/(?:SIMD|SCALAR) Wasm KDK: ([0-9.]+) ms/) || [])[1]);
+    const maxDifference = Number((output.match(/Maximum final-state difference: ([0-9.eE+-]+) absolute/) || [])[1]);
+    assert(Number.isFinite(javascriptMs) && javascriptMs > 0,
+      "JavaScript kernel timing must be a positive finite number.");
+    assert(Number.isFinite(wasmMs) && wasmMs > 0,
+      "WebAssembly kernel timing must be a positive finite number.");
+    assert(Number.isFinite(maxDifference) && maxDifference < 1e-4,
+      "The equal-scheme final-state difference exceeded the browser smoke-test tolerance: " + maxDifference);
+  }
+
   try {
     const response = await page.goto(TEST_URL, { waitUntil:"networkidle", timeout:60000 });
     assert(response && response.ok(),
@@ -114,6 +127,7 @@ const TEST_URL = new URL("wasm/test-drive.html", BASE_URL).toString();
     assert.match(compareEihThree, /EIH 1PN KDK \(3 Picard iterations\)/);
     assert.match(compareEihThree, /64 KDK substeps/);
     assert.match(compareEihThree, /identical cloned states/);
+    assertBenchmarkResult(compareEihThree, "EIH 1PN KDK \\(3 Picard iterations\\)");
 
     await page.locator("#wasmIterations").selectOption("2");
     const compareEihTwo = await compareAndRead();
@@ -123,6 +137,7 @@ const TEST_URL = new URL("wasm/test-drive.html", BASE_URL).toString();
     const compareNewtonian = await compareAndRead();
     assert.match(compareNewtonian, /Newtonian KDK/);
     assert.match(compareNewtonian, /64 KDK substeps/);
+    assertBenchmarkResult(compareNewtonian, "Newtonian KDK");
 
     await page.locator("#numericalBackend").selectOption("wasm");
     await page.waitForFunction(() =>
