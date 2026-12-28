@@ -7,6 +7,7 @@ on:
       - main
     paths:
       - "index.html"
+      - "physics-test.html"
       - "bootstrap.js"
       - "engine/**"
       - "presets/**"
@@ -26,6 +27,7 @@ on:
       - main
     paths:
       - "index.html"
+      - "physics-test.html"
       - "bootstrap.js"
       - "engine/**"
       - "presets/**"
@@ -34,6 +36,8 @@ on:
       - "physics/**"
       - "integrators/**"
       - "tests/**"
+      - "physics-test.html"
+      - "scripts/physics-test-page-smoke.cjs"
       - "scripts/user-presets-browser-test.cjs"
       - "scripts/browser_smoke_test.cjs"
       - "scripts/build_standalone.py"
@@ -69,6 +73,7 @@ jobs:
           done
           node --check scripts/user-presets-browser-test.cjs
           node --check scripts/browser_smoke_test.cjs
+          node --check scripts/physics-test-page-smoke.cjs
           node --check tests/preset-store.test.cjs
           node --check tests/eih1pn.test.cjs
 
@@ -91,6 +96,7 @@ jobs:
           done
           NODE_PATH=/tmp/gravity-user-presets-smoke/node_modules node scripts/user-presets-browser-test.cjs
           NODE_PATH=/tmp/gravity-user-presets-smoke/node_modules node scripts/browser_smoke_test.cjs
+          NODE_PATH=/tmp/gravity-user-presets-smoke/node_modules node scripts/physics-test-page-smoke.cjs
 
       - name: Upload browser failure screenshot
         if: failure()

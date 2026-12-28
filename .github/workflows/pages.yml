@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "index.html"
+      - "physics-test.html"
       - "bootstrap.js"
       - "ui/**"
       - "assets/**"
@@ -15,6 +16,7 @@ on:
       - "integrators/**"
       - "scripts/build_standalone.py"
       - "scripts/browser_smoke_test.cjs"
+      - "scripts/physics-test-page-smoke.cjs"
       - "tests/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
@@ -45,6 +47,7 @@ jobs:
         run: |
           mkdir -p site
           cp index.html site/index.html
+          cp physics-test.html site/physics-test.html
           cp bootstrap.js site/bootstrap.js
           cp -R ui site/ui
           cp -R presets site/presets
@@ -78,6 +81,7 @@ jobs:
             sleep 1
           done
           NODE_PATH=/tmp/gravity-smoke/node_modules node scripts/browser_smoke_test.cjs
+          NODE_PATH=/tmp/gravity-smoke/node_modules node scripts/physics-test-page-smoke.cjs
 
       - name: Save Chromium failure screenshot
         if: failure()
@@ -100,7 +104,9 @@ jobs:
         env:
           SMOKE_URL: ${{ steps.deployment.outputs.page_url }}
           NODE_PATH: /tmp/gravity-smoke/node_modules
-        run: node scripts/browser_smoke_test.cjs
+        run: |
+          node scripts/browser_smoke_test.cjs
+          node scripts/physics-test-page-smoke.cjs
 
       - name: Save deployed-site failure screenshots
         if: failure()
