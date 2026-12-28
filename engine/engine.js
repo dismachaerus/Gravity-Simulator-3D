@@ -20,9 +20,10 @@ function syncPhysicsModelUI(){
  var zonalControl=$("zonalHarmonicsControl"),zonalInput=$("zonalHarmonics"),zonalHint=$("zonalHarmonicsHint");
  var zonalAvailable=physics.zonalHarmonicsAvailable===true&&!isEmptySpace;
  if(select&&select.value!==model)select.value=model;
- if(zonalControl)zonalControl.hidden=!(zonalAvailable&&model==="newtonian");
+ var showZonalControl=zonalAvailable&&model==="newtonian";
+ if(zonalControl){zonalControl.hidden=!showZonalControl;zonalControl.style.display=showZonalControl?"":"none"}
  if(zonalInput)zonalInput.checked=selectedZonalHarmonics;
- if(zonalHint)zonalHint.hidden=!(zonalAvailable&&model==="newtonian");
+ if(zonalHint){zonalHint.hidden=!showZonalControl;zonalHint.style.display=showZonalControl?"":"none"}
  if(hint)hint.textContent=model==="eih1pn"
   ?"Full N-body EIH 1PN point-mass gravity. Uses unsoftened forces and RK4; the 1PN approximation is not exact General Relativity."
   :(zonalAvailable&&selectedZonalHarmonics
