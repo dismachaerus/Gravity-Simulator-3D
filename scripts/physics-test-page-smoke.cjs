@@ -167,6 +167,9 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
       const snapshot = window.GravitySimulator.snapshot();
       return {
         physicsModel: snapshot.physicsModel,
+        integrationMethod: snapshot.integrationMethod,
+        integrationSubsteps: snapshot.integrationSubsteps,
+        fixedPointIterations: snapshot.fixedPointIterations,
         zonalHarmonics: snapshot.zonalHarmonics,
         elapsedSimulationTime: snapshot.elapsedSimulationTime,
         presetName: snapshot.presetName,
