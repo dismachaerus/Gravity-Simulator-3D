@@ -28,7 +28,7 @@ All values use the units defined by the chosen base preset. The simulator does n
 Open **Universe Studio** in the lower-left corner. Save the current body arrangement with a name of up to 40 characters. Open a saved preset from the selector or use the **Open** button beside its name; use **Delete** to remove it.
 - Saving an existing name replaces it after confirmation.
 - Built-in presets cannot be overwritten or deleted.
-- Saved presets retain body values and use the physical settings inherited from their base preset.
+- Saved presets retain body values, the selected Newtonian or EIH 1PN physics model, and the units and other physical settings inherited from their base preset. Older version-1 preset files without a model field continue to load using their base preset's default model.
 - Trails, simulation time and camera view are not stored.
 
 ## Where they are kept

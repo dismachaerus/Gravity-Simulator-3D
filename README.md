@@ -1,6 +1,6 @@
 # Gravity Simulator 3D
 
-**An open-source, browser-based Newtonian N-body simulator with genuine three-dimensional motion.**
+**An open-source, browser-based three-dimensional N-body simulator with selectable Newtonian and relativistic EIH 1PN gravity.**
 
 Gravity Simulator 3D models the mutual gravitational interaction of bodies moving in three-dimensional space. Every body has a position and velocity in all three axes, and gravity can change all three velocity components. The application runs as a self-contained HTML page in a modern browser.
 
@@ -20,7 +20,7 @@ Each body has a three-dimensional position and velocity:
 \mathbf{v}_i = (v_{x,i}, v_{y,i}, v_{z,i}).
 ```
 
-The simulator calculates pairwise Newtonian gravitational acceleration using the full three-dimensional separation. With gravitational softening length $\varepsilon$, the softened distance between bodies $i$ and $j$ is:
+In **Newtonian mode**, the simulator calculates pairwise Newtonian gravitational acceleration using the full three-dimensional separation. With gravitational softening length $\varepsilon$, the softened distance between bodies $i$ and $j$ is:
 
 ```math
 d_{ij}
@@ -62,7 +62,7 @@ Here, $m_j$ is the mass of body $j$, and $\mathbf{r}_j-\mathbf{r}_i$ is the vect
 
 ### 2. Numerical integration
 
-The current engine uses a kick-drift-kick leapfrog (velocity-Verlet-style) update. For a timestep $\Delta t$, the update is:
+The Newtonian model uses the existing kick-drift-kick leapfrog (velocity-Verlet-style) update. For a timestep $\Delta t$, the update is:
 
 **Half-step velocity kick**
 
@@ -105,7 +105,7 @@ The current model constants are:
 | Squared softening length, $\varepsilon^2$ | $0.04$ simulation distance units squared |
 | Softening length, $\varepsilon=\sqrt{0.04}$ | $0.2$ simulation distance units |
 
-These are the simulator's original dimensionless model units. The application does not currently claim that they are SI, AU, Earth-mass, or day units.
+The original toy presets use dimensionless model units. The application does not silently reinterpret arbitrary dimensionless presets as SI, AU, Earth-mass, or day units; the Solar System preset supplies its own physical unit conversions.
 
 ### 3. Planar examples remain planar
 
@@ -174,11 +174,18 @@ The centre of mass is calculated in x, y, and z. The **Set total momentum to zer
 
 The camera can follow the centre of mass, but this is a viewing choice and does not alter the simulated motion.
 
-## Numerical model and limitations
+## Selectable physics models and limitations
 
-The current application is a Newtonian point-mass N-body model with softened pairwise gravity. It is not a relativistic simulator or a high-precision planetary ephemeris.
+The Simulation panel offers two force models:
 
-The timestep is fixed. Close encounters, chaotic systems, and fast-moving bodies can require smaller timesteps for reliable resolution. Collision checks are discrete and use the simplified radius rule described above; they are not a continuous collision-detection or physical-material model. The current version does not yet include adaptive timesteps, a choice of integration algorithms, or a full suite of automated scientific diagnostics.
+- **Newtonian gravity (default):** the existing pairwise point-mass Newtonian model. Its preset-specific gravitational softening and KDK leapfrog integration are unchanged.
+- **Relativistic gravity — EIH 1PN:** the full N-body Einstein–Infeld–Hoffmann point-mass equations through first post-Newtonian order in harmonic barycentric coordinates. This includes leading weak-field, slow-motion relativistic corrections and velocity-dependent terms. It is an approximation to General Relativity, not an exact relativistic spacetime solver.
+
+EIH 1PN uses a fourth-order Runge–Kutta integrator because its acceleration depends on velocity as well as position. Unlike the Newtonian KDK method, classical RK4 is not symplectic; long integrations should be checked for timestep convergence and conservation drift. The EIH force is also more computationally expensive than Newtonian gravity. Performance depends on body count and hardware and should be benchmarked for the intended system.
+
+EIH uses unsoftened point-mass forces. The Newtonian softening parameter is not applied in EIH mode, and close approaches or overlapping point masses can make the approximation inaccurate or singular. The 1PN model is intended for weak gravitational fields and speeds small compared with the speed of light; it does not include strong-field effects, gravitational radiation, spin, or extended-body structure. Collision merging remains the simulator's separate simplified collision option, not a relativistic collision model.
+
+For presets with physical length and time conversions, the speed of light is converted into the preset's simulation units. Dimensionless example presets use an explicit fallback of 1,000 simulation velocity units; this is a numerical teaching convention, not a physical calibration. The timestep is fixed. Close encounters, chaotic systems and fast-moving bodies can require smaller timesteps for reliable resolution. Collision checks are discrete and use the simplified radius rule described above; they are not continuous collision detection or a physical-material model.
 
 A planar initial condition remains a valid special case of the three-dimensional engine. If all z coordinates and z velocities are zero, the z acceleration is also zero and the original x-y motion is retained. A development regression check compared a sample planar system for 1,000 integration steps in the old and extended engines: its x-y positions and velocities matched exactly. A separate out-of-plane two-body acceleration check matched the analytic softened-force expression. These checks are not yet packaged as an automated test suite in the repository.
 
@@ -207,7 +214,7 @@ The main preset selector under **Simulation** also lists built-in and saved user
 
 Use the body editor to enter mass, three-dimensional position `x, y, z`, and velocity `vx, vy, vz`. Bodies can also be placed by dragging on the canvas. To reposition an existing body, leave **Place by dragging on the canvas** unchecked and enable **Move selected body by dragging** beneath it. Select and drag that body to set its new x-y position; its z coordinate comes from the z box, while its mass and velocity remain unchanged. Select a body to edit it, or delete it when it is no longer needed.
 
-Save the current arrangement with a name in Universe Studio. Saving an existing user-preset name replaces that saved version after confirmation. Opening a saved universe restores its saved bodies and initial conditions. Trails, elapsed simulation time, and camera view are not included in a preset.
+Save the current arrangement with a name in Universe Studio. Saving an existing user-preset name replaces that saved version after confirmation. Opening a saved universe restores its saved bodies, initial conditions, and selected physics model. Trails, elapsed simulation time, and camera view are not included in a preset.
 
 A new empty system is paused. After adding bodies and setting their initial values, press **Play** in the **Simulation** section to start the motion.
 
@@ -241,9 +248,10 @@ See the full [Universe Studio guide](docs/user-presets.md), or open the [browser
 - [x] Extend trajectories, camera projection, and body editing to z.
 - [x] Extend collision checks, merging, and centre-of-mass calculations to three dimensions.
 - [x] Preserve the existing planar presets as planar special cases.
-- [ ] Add a committed automated numerical regression-test suite.
+- [x] Add automated analytic-force and browser regression tests for the selectable physics models.
 - [ ] Add energy, angular-momentum, and momentum diagnostics to the interface.
-- [ ] Add selectable integration methods and timestep refinement tools.
+- [x] Add selectable Newtonian and EIH 1PN force models with model-appropriate integrators.
+- [ ] Add adaptive timesteps and timestep-refinement tools.
 - [x] Add save/load for user-created universe presets, including JSON backup and import.
 - [ ] Add numerical data export for body states and trajectory samples.
 - [ ] Profile performance and evaluate scalable methods for larger N-body systems.

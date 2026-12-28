@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gravity Simulator 3D</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Gravity Simulator 3D">
+<meta property="og:title" content="Gravity Simulator 3D">
+<meta property="og:description" content="Explore three-dimensional gravitational N-body motion in an interactive simulation.">
+<!-- For T. — the quiet inspiration behind this universe. -->
+<meta property="og:url" content="https://ifaac.github.io/Gravity-Simulator-3D/">
+<meta property="og:image" content="https://ifaac.github.io/Gravity-Simulator-3D/assets/image.png?v=20261226-2">
+<meta property="og:image:secure_url" content="https://ifaac.github.io/Gravity-Simulator-3D/assets/image.png?v=20261226-2">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1026">
+<meta property="og:image:height" content="645">
+<meta property="og:image:alt" content="Gravity Simulator 3D showing a central star and orbital paths in a three-dimensional space view.">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root{--page:#eef1f7;--panel:#fff;--line:#cfd7e6;--ink:#141b2d;--mute:#5a6784;--accent:#2f5bd8;--sky:#070515;--star:#b86e00;--lit:42%;--hl:rgba(47,91,216,.12);--body-hue-shift:0;--body-saturation:90%;--body-lightness:66%;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--page:#070b15;--panel:#0e1527;--line:#223052;--ink:#dce5f7;--mute:#8d9bbd;--accent:#7ea4ff;--sky:#03040d;--star:#ffcf7a;--lit:64%;--hl:rgba(126,164,255,.14);--body-hue-shift:150;--body-saturation:96%;--body-lightness:72%}}
+:root[data-theme="dark"]{--page:#070b15;--panel:#0e1527;--line:#223052;--ink:#dce5f7;--mute:#8d9bbd;--accent:#7ea4ff;--sky:#03040d;--star:#ffcf7a;--lit:64%;--hl:rgba(126,164,255,.14);--body-hue-shift:150;--body-saturation:96%;--body-lightness:72%}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;height:100%;background:var(--page);color:var(--ink);font:14px/1.45 "Avenir Next","Segoe UI",system-ui,sans-serif}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--page);z-index:10}
+#app{display:flex;height:100%}
+#stage{position:relative;flex:1;min-width:0;background:var(--sky)}
+canvas{position:relative;z-index:1;display:block;width:100%;height:100%;touch-action:none;cursor:none}
+canvas.grabbing,canvas.place{cursor:none}
+#handCursor{position:absolute;left:0;top:0;width:15px;height:17px;z-index:5;pointer-events:none;opacity:0;transform:translate(0,0) scale(.92);transform-origin:top left;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7));transition:opacity .12s ease,transform .08s ease}
+#handCursor.visible{opacity:1;transform:translate(0,0) scale(1)}
+#handCursor svg{display:block;width:100%;height:100%;overflow:visible}
+#handCursor .hand-closed{display:none}
+#handCursor.closed .hand-open{display:none}
+#handCursor.closed .hand-closed{display:block}
+#hud{position:absolute;left:12px;top:12px;z-index:4;padding:6px 10px;border:1px solid var(--line);background:var(--panel);border-radius:6px;font-variant-numeric:tabular-nums;color:var(--mute);pointer-events:none;max-width:calc(100% - 24px)}
+#presetUiHost{position:absolute;inset:0;z-index:6;pointer-events:none}
+#hud b{color:var(--ink);font-weight:600}
+aside{width:320px;flex:none;overflow-y:auto;background:var(--panel);border-left:1px solid var(--line);padding:14px}
+h1{font-size:17px;margin:0 0 2px;letter-spacing:.01em}
+.sub{color:var(--mute);margin:0 0 12px;font-size:13px}
+section{border-top:1px solid var(--line);padding:12px 0}
+h2{font-size:13px;margin:0 0 8px;font-weight:650}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+button,select,input{font:inherit;color:var(--ink)}
+button{border:1px solid var(--line);background:var(--panel);padding:6px 11px;border-radius:6px;cursor:pointer;min-height:34px}
+button:hover{border-color:var(--accent)}
+button.main{background:var(--accent);border-color:var(--accent);color:var(--page);font-weight:600}
+button.danger:hover{border-color:#d9534f;color:#d9534f}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+select,input[type=number]{border:1px solid var(--line);background:var(--panel);padding:5px 7px;border-radius:6px;min-height:34px;width:100%}
+input[type=range]{width:100%;accent-color:var(--accent)}
+label{display:flex;align-items:center;gap:6px;color:var(--mute)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid label{display:block;font-size:12px}
+.body-color-row{margin-top:10px;gap:10px;flex-wrap:nowrap}
+.body-color-row input[type="color"]{flex:0 0 46px;width:46px;height:34px;padding:3px;border:1px solid rgba(153,132,220,.72);border-radius:6px;background:rgba(12,10,37,.78);cursor:pointer}
+.body-color-copy{flex:1;min-width:0}
+.body-color-row label{display:block;color:var(--ink);font-size:12px;line-height:1.3;font-weight:650}
+.body-color-row .hint{margin:2px 0 0}
+.hint{color:var(--mute);font-size:12px;margin:6px 0 0}
+#sel{color:var(--accent);font-weight:600;margin:0 0 8px}
+
+/* Psychedelic control-panel treatment: visual styling only. */
+aside{
+  color:#f4eaff;
+  background:
+    radial-gradient(ellipse at 92% 5%,rgba(255,45,190,.25),transparent 34%),
+    radial-gradient(ellipse at 5% 48%,rgba(39,225,255,.16),transparent 38%),
+    radial-gradient(ellipse at 85% 92%,rgba(128,70,255,.26),transparent 36%),
+    linear-gradient(155deg,#100b2c 0%,#17103b 48%,#091d35 100%);
+  border-left:1px solid rgba(147,112,255,.72);
+  box-shadow:inset 1px 0 0 rgba(255,255,255,.045),-12px 0 36px rgba(8,5,28,.16);
+}
+aside h1{
+  color:#fff2ff;
+  text-shadow:0 0 18px rgba(255,76,210,.48),0 0 30px rgba(89,210,255,.18);
+}
+aside .sub{color:#c8bce9}
+#presetPicker{margin:0 0 12px;padding-bottom:12px;border-bottom:1px solid transparent;border-image:linear-gradient(90deg,rgba(49,226,255,.7),rgba(176,82,255,.7),rgba(255,69,190,.55)) 1}
+aside section{
+  border-top:1px solid transparent;
+  border-image:linear-gradient(90deg,rgba(49,226,255,.7),rgba(176,82,255,.7),rgba(255,69,190,.55)) 1;
+}
+aside h2{color:#f5dcff;text-shadow:0 0 12px rgba(173,98,255,.28)}
+aside label{color:#d8d1f6}
+aside .hint{color:#a99bcf}
+aside #sel{color:#73edff;text-shadow:0 0 12px rgba(70,224,255,.36)}
+aside button{
+  color:#fff4ff;
+  border:1px solid rgba(183,153,255,.62);
+  background:linear-gradient(118deg,rgba(79,45,150,.96),rgba(126,44,151,.94) 52%,rgba(32,94,145,.96));
+  box-shadow:0 3px 12px rgba(5,3,24,.25),inset 0 1px 0 rgba(255,255,255,.12);
+  transition:filter .16s ease,border-color .16s ease,box-shadow .16s ease;
+}
+aside button:hover{
+  color:#fff;
+  border-color:#83f2ff;
+  filter:brightness(1.16) saturate(1.18);
+  box-shadow:0 0 0 1px rgba(90,227,255,.18),0 0 18px rgba(115,86,255,.32),inset 0 1px 0 rgba(255,255,255,.2);
+}
+aside button.main{
+  color:#180b36;
+  border-color:#ff9de9;
+  background:linear-gradient(112deg,#ff62c8 0%,#c16cff 48%,#5deaff 100%);
+  box-shadow:0 4px 18px rgba(209,75,255,.25),0 0 22px rgba(71,219,255,.12),inset 0 1px 0 rgba(255,255,255,.5);
+  text-shadow:0 1px 0 rgba(255,255,255,.25);
+}
+aside button.main:hover{
+  color:#100824;
+  border-color:#fff;
+  filter:brightness(1.08) saturate(1.2);
+  box-shadow:0 0 24px rgba(255,83,210,.42),0 0 30px rgba(66,221,255,.25);
+}
+aside button.danger{
+  border-color:rgba(255,125,155,.7);
+  background:linear-gradient(115deg,rgba(133,35,102,.96),rgba(111,39,92,.94));
+}
+aside button.danger:hover{border-color:#ff9aaa;color:#fff0f3}
+aside select,
+aside input[type="number"],
+aside input[type="text"]{
+  color:#f4edff;
+  border-color:rgba(153,132,220,.72);
+  background:rgba(12,10,37,.78);
+  box-shadow:inset 0 1px 5px rgba(0,0,0,.2);
+}
+aside select:focus,
+aside input:focus{
+  border-color:#75eaff;
+  outline-color:#75eaff;
+  box-shadow:0 0 0 2px rgba(96,226,255,.14),0 0 16px rgba(138,84,255,.16);
+}
+aside select option{background:#171039;color:#f4edff}
+aside input[type="range"]{accent-color:#e66aff}
+aside input[type="checkbox"]{accent-color:#e66aff}
+aside::-webkit-scrollbar{width:9px}
+aside::-webkit-scrollbar-track{background:rgba(6,7,30,.55)}
+aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7ee);border:2px solid #100d2e;border-radius:8px}
+@media (max-width:760px){#app{flex-direction:column}aside{width:100%;height:46%;border-left:0;border-top:1px solid var(--line)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+<div id="stage"><!-- Camera-aware procedural starfield. -->
+<canvas id="c" aria-label="Gravity simulation"></canvas><div id="handCursor" aria-hidden="true">
+<svg class="hand-open" viewBox="0 0 48 48"><path d="M15 26V10a3 3 0 0 1 6 0v12V7a3 3 0 0 1 6 0v15V9a3 3 0 0 1 6 0v17l2-5a3 3 0 0 1 5 2l-4 14c-1.2 4.2-4.1 7-9 7h-5c-3.1 0-5.8-1.5-7.5-4.1L8 30a3 3 0 0 1 5-3l2 2z" fill="#f3f7ff" stroke="#1b2b4a" stroke-width="1.8" stroke-linejoin="round"/></svg>
+<svg class="hand-closed" viewBox="0 0 48 48"><path d="M10 23a3 3 0 0 1 4-2l3 2v-8a3 3 0 0 1 6 0v6-9a3 3 0 0 1 6 0v9-7a3 3 0 0 1 6 0v11l1-3a3 3 0 0 1 6 2l-3 10c-1.2 4.1-4.4 6.5-8.8 6.5h-7.5c-3.2 0-5.9-1.4-7.8-4l-6-8a3 3 0 0 1 2.1-5z" fill="#f3f7ff" stroke="#1b2b4a" stroke-width="1.8" stroke-linejoin="round"/></svg>
+</div><div id="hud"></div><div id="presetUiHost" aria-live="off"></div></div>
+<aside>
+<h1>Gravity Simulator 3D</h1>
+<p class="sub">A real-time, three-dimensional gravitational N-body simulation. Every body influences every other body along all three spatial axes.</p>
+<div id="physicsModelsNote" style="margin:10px 0 14px;padding:11px 12px;border:1px solid rgba(115,234,255,.55);border-radius:8px;background:rgba(8,12,39,.72);box-shadow:0 4px 16px rgba(0,0,0,.2)">
+  <div style="font-size:11px;font-weight:750;letter-spacing:.08em;color:#83efff">SELECTABLE PHYSICS MODELS</div>
+  <p style="margin:6px 0;color:#f4edff;font-size:12px">Gravity Simulator 3D offers two gravitational models.</p>
+  <p style="margin:0 0 7px;color:#f4edff;font-size:12px"><b>Newtonian gravity</b> is the default. It preserves each preset's original softening settings and KDK leapfrog integration.</p>
+  <p style="margin:0 0 7px;color:#f4edff;font-size:12px"><b>Relativistic gravity — EIH 1PN</b> incorporates the leading relativistic corrections described by the Einstein–Infeld–Hoffmann equations. It uses unsoftened point-mass gravity and a fourth-order Runge–Kutta integrator. This is a first post-Newtonian approximation for weak-field, slow-motion systems, not a complete General Relativity solver.</p>
+  <p style="margin:0 0 7px;color:#f4edff;font-size:12px">Choose the physics model in the <b>Simulation</b> panel. Switching models preserves the current bodies, positions, velocities, simulation time and trails; it does not reload the system.</p>
+  <p style="margin:0;color:#b8c5e8;font-size:11px">All built-in presets retain their original initial conditions and Newtonian defaults. Reset restores the selected preset's original initial conditions while retaining the selected physics model.</p>
+</div>
+
+<div class="row"><button id="readme">Read me: physics &amp; orbital drift</button></div>
+<div id="myPresetsHost"></div>
+<div id="presetPicker">
+<label for="preset"><strong>Preset</strong></label>
+<div class="row" style="margin-top:8px"><select id="preset" aria-label="Preset"></select></div>
+</div>
+
+<section><h2>Simulation</h2>
+<div class="row"><button class="main" id="play">Pause</button><button id="step">Step</button><button id="reset">Reset</button><button id="theme">Theme</button></div>
+<label for="physicsModel" style="margin-bottom:12px">Physics model</label>
+<div class="row"><select id="physicsModel" aria-label="Physics model"><option value="newtonian">Newtonian gravity (default)</option><option value="eih1pn">Relativistic gravity — EIH 1PN</option></select></div>
+<p class="hint" id="physicsModelHint">Newtonian point-mass gravity with the preset’s existing softening and KDK integration.</p>
+<div class="row"><button id="zeroMomentum">Set total momentum to zero</button></div>
+<p class="hint" style="margin-bottom:12px">Subtracts the centre-of-mass velocity from every body, removing common drift while preserving relative velocities. Trail history is restarted in the new reference frame.</p>
+<label for="speed">Speed <span id="speedVal">8.0×</span></label><input type="range" id="speed" min="1" max="60" value="8">
+</section>
+
+<section><h2>3D Camera</h2>
+<label for="camYaw">Yaw <span id="yawVal">−25°</span></label><input type="range" id="camYaw" min="-180" max="180" value="-25">
+<label for="camPitch">Pitch <span id="pitchVal">60°</span></label><input type="range" id="camPitch" min="-90" max="90" value="60">
+<label for="camRoll">Roll <span id="rollVal">0°</span></label><input type="range" id="camRoll" min="-180" max="180" value="0">
+<div class="row" style="margin-top:8px"><button id="topView">Top-down</button><button id="resetCamera">Reset 3D view</button></div>
+<p class="hint">Left-drag to orbit; right-drag to pan. Ctrl + left-drag to roll. Click a body to select it; with Place mode enabled, left-drag to add a body on the entered z plane. Wheel or pinch to zoom. Pitch can look from either side of the orbital plane.</p>
+</section>
+
+<section><h2>View & Trails</h2>
+<div class="row"><button id="zout" aria-label="Zoom out">−</button><button id="zin" aria-label="Zoom in">+</button><button id="fit">Fit all</button></div>
+<div class="row"><select id="follow" aria-label="Follow"><option value="none">Camera: free</option><option value="sel">Camera: follow selected</option><option value="com">Camera: centre of mass</option></select></div>
+<div class="row"><label><input type="checkbox" id="trails" checked>Show trails</label><label><input type="checkbox" id="vecs">Velocity arrows + speed labels</label></div>
+<p class="hint">Velocity arrows include all three components; speed is the full 3D velocity magnitude.</p>
+<div class="row" style="margin-top:8px"><label><input type="checkbox" id="merge" checked>Merge on collision</label></div>
+<div class="row"><button id="clearTrails">Clear trail history</button></div>
+<p class="hint">Trails record every integration step and remain until cleared or the simulation is reset. Long runs use more memory.</p>
+</section>
+
+<section><h2>Bodies</h2>
+<p id="sel">No body selected</p>
+<div class="grid">
+<label>Name<input type="text" id="name" placeholder="optional" style="width:100%;border:1px solid var(--line);background:var(--panel);padding:5px 7px;border-radius:6px;min-height:34px;color:var(--ink)"></label>
+<label>Mass<input type="number" id="m" value="1" min="0.01" step="any"></label>
+<label>x<input type="number" id="x" value="0" step="any"></label>
+<label>Velocity x<input type="number" id="vx" value="0" step="any"></label>
+<label>y<input type="number" id="y" value="0" step="any"></label>
+<label>Velocity y<input type="number" id="vy" value="0" step="any"></label>
+<label>z<input type="number" id="z" value="0" step="any"></label>
+<label>Velocity z<input type="number" id="vz" value="0" step="any"></label>
+</div>
+<div class="row body-color-row"><input type="color" id="bodyColor" value="#ff5db1" aria-label="Next body color"><div class="body-color-copy"><label for="bodyColor">Next body color</label><span class="hint">Full spectrum; advances with each body.</span></div></div>
+<div class="row" style="margin-top:10px"><button class="main" id="add">Add body</button><button id="upd">Update selected</button><button class="danger" id="del">Delete</button></div>
+<label for="bodyScale">Drawn body size <span id="bodyScaleVal">1.0×</span></label><input type="range" id="bodyScale" min="0.5" max="3" step="0.1" value="1">
+<p class="hint">Displayed radius scales as the cube root of mass, as for equal-density spheres. This visual setting does not alter collision radii or gravity.</p>
+<label style="margin-top:4px"><input type="checkbox" id="place">Place by dragging on the canvas</label>
+<p class="hint">With placing on, press and drag to set x-y position and velocity on the z plane entered above. The z position and z velocity come from their fields.</p>
+<label style="margin-top:4px"><input type="checkbox" id="moveSelected">Move selected body by dragging</label>
+<p class="hint">With Place by dragging off, drag the selected body to change its x-y position. Its z coordinate comes from the z box; mass and velocity remain unchanged.</p>
+</section>
+</div>
+</aside>
+</div>
+<script src="bootstrap.js?v=20261228-eih-1pn-1"></script>
+<script>
+(function () {
+  "use strict";
+  var attempts = 0;
+  function initialize() {
+    if (!window.GravitySimulator || typeof window.GravitySimulator.snapshot !== "function") {
+      if (++attempts < 600) window.setTimeout(initialize, 50);
+      else {
+        var hud = document.getElementById("hud");
+        if (hud && !hud.textContent.trim()) hud.textContent = "The simulator could not initialize. Please reload the page.";
+        console.error("Gravity Simulator modules did not initialize.");
+      }
+      return;
+    }
+    try {
+      window.GravitySimulator.loadPreset("Solar System (24 Dec 2026)");
+      var model = document.getElementById("physicsModel");
+      if (model) {
+        model.value = "newtonian";
+        model.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    } catch (error) {
+      var hud = document.getElementById("hud");
+      if (hud) hud.textContent = "The simulator could not initialize: " + error.message;
+      console.error("Gravity Simulator initialization failed:", error);
+    }
+  }
+  initialize();
+})();
+</script>
+</body>
+</html>

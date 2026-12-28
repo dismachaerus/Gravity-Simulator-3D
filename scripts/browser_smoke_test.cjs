@@ -170,6 +170,102 @@ const EXPECTED_PRESETS = [
       assert.deepEqual(pageErrors, [], "Browser JavaScript errors after selecting " + name);
     }
 
+    // Switching force models must preserve the live system, time and trail state.
+    currentPresetUnderTest = "selectable gravity models";
+    await page.locator("#preset").selectOption({ value: "Binary star and a planet" });
+    await page.locator("#play").click(); // pause before comparing exact state
+    const beforeModelSwitch = await page.evaluate(() => {
+      const snapshot = window.GravitySimulator.snapshot();
+      return {
+        physicsModel: snapshot.physicsModel,
+        elapsedSimulationTime: snapshot.elapsedSimulationTime,
+        trails: snapshot.bodies.map(b => b.tr.length),
+        bodies: snapshot.bodies.map(b => ({ name:b.name,m:b.m,x:b.x,y:b.y,z:b.z,vx:b.vx,vy:b.vy,vz:b.vz }))
+      };
+    });
+    assert.equal(beforeModelSwitch.physicsModel, "newtonian", "Built-in presets must retain Newtonian as their default.");
+    await page.locator("#physicsModel").selectOption("eih1pn");
+    const afterModelSwitch = await page.evaluate(() => {
+      const snapshot = window.GravitySimulator.snapshot();
+      return {
+        physicsModel: snapshot.physicsModel,
+        elapsedSimulationTime: snapshot.elapsedSimulationTime,
+        trails: snapshot.bodies.map(b => b.tr.length),
+        bodies: snapshot.bodies.map(b => ({ name:b.name,m:b.m,x:b.x,y:b.y,z:b.z,vx:b.vx,vy:b.vy,vz:b.vz }))
+      };
+    });
+    assert.equal(afterModelSwitch.physicsModel, "eih1pn", "The EIH 1PN option did not become active.");
+    assert.equal(afterModelSwitch.elapsedSimulationTime, beforeModelSwitch.elapsedSimulationTime,
+      "Changing the physics model must not reset or advance simulation time.");
+    assert.deepEqual(afterModelSwitch.bodies, beforeModelSwitch.bodies,
+      "Changing the physics model must not reload or move any body.");
+    assert.deepEqual(afterModelSwitch.trails, beforeModelSwitch.trails,
+      "Changing the physics model must not clear or rewrite trajectory trails.");
+    await page.locator("#step").click();
+    const afterEihStep = await page.evaluate(() => {
+      const snapshot = window.GravitySimulator.snapshot();
+      return {
+        physicsModel: snapshot.physicsModel,
+        elapsedSimulationTime: snapshot.elapsedSimulationTime,
+        count: snapshot.bodies.length,
+        finite: snapshot.bodies.every(b => ["x","y","z","vx","vy","vz","ax","ay","az"].every(k => Number.isFinite(b[k])))
+      };
+    });
+    assert.equal(afterEihStep.physicsModel, "eih1pn");
+    assert.equal(afterEihStep.count, 3, "EIH integration changed the body count without a collision.");
+    assert(afterEihStep.finite, "EIH integration produced a non-finite body state.");
+    assert(afterEihStep.elapsedSimulationTime > beforeModelSwitch.elapsedSimulationTime,
+      "EIH Step did not advance simulation time.");
+
+    // Reset remains an explicit reset operation, but preserves the selected engine.
+    const resetEihState = await page.evaluate(() => {
+      document.querySelector("#reset").click();
+      const snapshot = window.GravitySimulator.snapshot();
+      return { physicsModel:snapshot.physicsModel, elapsedSimulationTime:snapshot.elapsedSimulationTime,
+        bodyCount:snapshot.bodies.length };
+    });
+    assert.equal(resetEihState.physicsModel,"eih1pn","Reset unexpectedly reverted to Newtonian.");
+    assert.equal(resetEihState.elapsedSimulationTime,0,"Reset did not restart simulation time.");
+    assert.equal(resetEihState.bodyCount,3,"Reset changed the selected built-in preset's body count.");
+    await page.locator("#play").click(); // pause reset playback before saving the test preset
+
+    // A user preset must retain EIH when saved, reloaded and exported.
+    const EIH_TEST_PRESET = "__eih_physics_smoke_test__";
+    await page.evaluate(name => {
+      window.GravityUserPresets.save(name, window.GravitySimulator.snapshot());
+      window.GravitySimulator.refreshPresets(name);
+      window.GravitySimulator.loadPreset(name);
+    }, EIH_TEST_PRESET);
+    const reloadedEihPreset = await page.evaluate(() => ({
+      physicsModel: window.GravitySimulator.snapshot().physicsModel,
+      bodyCount: window.GravitySimulator.snapshot().bodies.length,
+      storedModel: JSON.parse(window.GravityUserPresets.exportFile()).presets.__eih_physics_smoke_test__.physicsModel
+    }));
+    assert.equal(reloadedEihPreset.physicsModel, "eih1pn", "Saved user preset did not restore its EIH model.");
+    assert.equal(reloadedEihPreset.storedModel, "eih1pn", "Exported user preset did not include its physics model.");
+    assert.equal(reloadedEihPreset.bodyCount, 3, "Saved EIH user preset did not restore its bodies.");
+    await page.evaluate(name => {
+      window.GravityUserPresets.remove(name);
+      window.GravitySimulator.refreshPresets();
+      window.GravitySimulator.loadPreset("Binary star and a planet");
+    }, EIH_TEST_PRESET);
+
+    // Switching back to Newtonian changes only the force model; the bodies and time stay put.
+    await page.locator("#play").click(); // pause after the restored preset load
+    const beforeNewtonianSwitch = await page.evaluate(() => {
+      const snapshot = window.GravitySimulator.snapshot();
+      return { t:snapshot.elapsedSimulationTime, bodies:snapshot.bodies.map(b => [b.x,b.y,b.z,b.vx,b.vy,b.vz]) };
+    });
+    await page.locator("#physicsModel").selectOption("newtonian");
+    const afterNewtonianSwitch = await page.evaluate(() => {
+      const snapshot = window.GravitySimulator.snapshot();
+      return { model:snapshot.physicsModel, t:snapshot.elapsedSimulationTime, bodies:snapshot.bodies.map(b => [b.x,b.y,b.z,b.vx,b.vy,b.vz]) };
+    });
+    assert.equal(afterNewtonianSwitch.model,"newtonian");
+    assert.equal(afterNewtonianSwitch.t,beforeNewtonianSwitch.t);
+    assert.deepEqual(afterNewtonianSwitch.bodies,beforeNewtonianSwitch.bodies);
+    await page.locator("#preset").selectOption({ value: "Solar System (24 Dec 2026)" });
+
     // Verify mass-box values reach the Newtonian force model unchanged, and
     // verify an Earth-mass added body has Earth's physical radius/collision size.
     currentPresetUnderTest = "Solar System added-body mass and radius";
