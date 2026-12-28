@@ -38,6 +38,10 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
     assert.equal(startup.presetName, "Solar System (24 Dec 2026)");
     assert.equal(startup.physicsModel, "newtonian");
     assert.equal(startup.bodyCount, 64);
+    const physicsModelGap = await page.locator('label[for="physicsModel"]').evaluate(label =>
+      getComputedStyle(label).marginBottom);
+    assert.equal(physicsModelGap, "10px",
+      "The Physics model label should have exactly 10px of space before its dropdown.");
     assert.equal(startup.playLabel, "Pause",
       "The original default preset should retain the simulator's auto-play behaviour.");
 
