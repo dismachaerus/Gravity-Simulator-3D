@@ -29,6 +29,19 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
         snapshot.bodies.length === 64 && document.querySelector("#physicsModel")?.value === "newtonian";
     }, null, { timeout: 20000 });
 
+    const startup = await page.evaluate(() => ({
+      presetName: window.GravitySimulator.snapshot().presetName,
+      physicsModel: window.GravitySimulator.snapshot().physicsModel,
+      bodyCount: window.GravitySimulator.snapshot().bodies.length,
+      playLabel: document.querySelector("#play").textContent.trim()
+    }));
+    assert.equal(startup.presetName, "Solar System (24 Dec 2026)");
+    assert.equal(startup.physicsModel, "newtonian");
+    assert.equal(startup.bodyCount, 64);
+    assert.equal(startup.playLabel, "Pause",
+      "The original default preset should retain the simulator's auto-play behaviour.");
+
+    await page.locator("#play").click();
     const initial = await page.evaluate(() => {
       const snapshot = window.GravitySimulator.snapshot();
       return {
@@ -41,11 +54,9 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
         playLabel: document.querySelector("#play").textContent.trim()
       };
     });
-    assert.equal(initial.presetName, "Solar System (24 Dec 2026)");
-    assert.equal(initial.physicsModel, "newtonian");
-    assert.equal(initial.bodyCount, 64);
-    assert.equal(initial.elapsedSimulationTime, 0);
-    assert.equal(initial.playLabel, "Play", "The preview should start paused.");
+    assert(Number.isFinite(initial.elapsedSimulationTime) && initial.elapsedSimulationTime >= 0,
+      "The original preset should have a valid simulation time.");
+    assert.equal(initial.playLabel, "Play", "The test pauses the simulation before comparing model switches.");
 
     await page.locator("#physicsModel").selectOption("eih1pn");
     const switched = await page.evaluate(() => {
