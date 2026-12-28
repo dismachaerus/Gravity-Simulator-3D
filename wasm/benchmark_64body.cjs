@@ -261,10 +261,14 @@ function timedRun(backend,engineName,bridge,settings,iterations) {
       {name:"eih",iterations:3,label:"EIH KDK (3 Picard iterations)"}
     ];
 
+    const eihResults=Object.create(null);
     for(const test of cases) {
       const js=timedRun("javascript",test.name,bridge,settings,test.iterations);
       const wasm=timedRun("wasm",test.name,bridge,settings,test.iterations);
       const difference=stateDifference(wasm.bodies,js.bodies);
+      if(test.name==="eih") {
+        eihResults[test.iterations]={javascript:js.bodies,wasm:wasm.bodies};
+      }
       console.log(
         test.label+": JS "+js.elapsedMs.toFixed(2)+" ms; Wasm "+
         wasm.elapsedMs.toFixed(2)+" ms; "+
@@ -276,6 +280,22 @@ function timedRun(backend,engineName,bridge,settings,iterations) {
         "; max relative "+difference.maxRelative.toExponential(3)+"."
       );
     }
+    const jsIterationSensitivity=stateDifference(
+      eihResults[2].javascript,eihResults[3].javascript
+    );
+    const wasmIterationSensitivity=stateDifference(
+      eihResults[2].wasm,eihResults[3].wasm
+    );
+    console.log(
+      "EIH 2-vs-3 iteration final-state change (JavaScript): max absolute "+
+      jsIterationSensitivity.maxAbsolute.toExponential(3)+
+      "; max relative "+jsIterationSensitivity.maxRelative.toExponential(3)+"."
+    );
+    console.log(
+      "EIH 2-vs-3 iteration final-state change (WebAssembly): max absolute "+
+      wasmIterationSensitivity.maxAbsolute.toExponential(3)+
+      "; max relative "+wasmIterationSensitivity.maxRelative.toExponential(3)+"."
+    );
     console.log("64-body 64-substep KDK benchmark completed.");
   } finally {
     bridge.dispose();
