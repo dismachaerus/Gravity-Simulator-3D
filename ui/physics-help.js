@@ -10,7 +10,11 @@
 
     <p>This is a <b>real-time, three-dimensional N-body simulation</b>, not a pre-rendered animation with fixed orbital paths. At every integration step, the active force model evaluates the interaction between bodies using their current positions and, where required, their velocities. Each body influences all the others, so trajectories evolve in response to their mutual gravitational interactions.</p>
 
-    <p>Each preset selects its own force model, integration method, collision model, units and numerical parameters. The current presets use Newtonian gravity and a kick-drift-kick leapfrog integrator. A preset may use gravitational softening or unsoftened gravity, according to its own settings. Collision handling can merge overlapping bodies when enabled. The engine coordinates these components; it does not impose one preset's constants or initial conditions on every system. This is Newtonian simulation, not a relativistic ephemeris.</p>
+    <p>Choose <b>Newtonian gravity</b> or <b>Relativistic gravity — EIH 1PN</b> in the Simulation section. Newtonian is the default and keeps each preset's original force law, softening and kick-drift-kick (KDK) leapfrog integration. Switching the model does not reload the bodies, reset simulation time or clear their trails. A new built-in preset loads with its own default model; a saved user preset remembers the model selected when it was saved.</p>
+
+    <p><b>EIH 1PN</b> implements the full N-body Einstein–Infeld–Hoffmann point-mass equations through first post-Newtonian order in harmonic barycentric coordinates. It includes velocity-dependent terms and uses a fourth-order Runge–Kutta integrator. This is a weak-field, slow-motion approximation to General Relativity, not exact General Relativity: it does not model strong-field effects, gravitational radiation, spin or extended-body structure. EIH uses unsoftened point-mass forces; the Newtonian softening setting is not applied in this mode. The EIH calculation is more expensive.</p>
+
+    <p>For presets with physical unit conversions, the speed of light is converted into the preset's simulation units. Dimensionless example presets use an explicit fallback of 1,000 simulation velocity units; this is a teaching convention, not a physical calibration. The collision-merging option remains a separate simplified collision model.</p>
 
     <p><b>Numerical precision:</b> JavaScript uses 64-bit floating-point numbers, providing about 15–16 significant decimal digits. The simulator uses compensated summation when accumulating gravitational accelerations, total momentum and centre-of-mass quantities. This reduces rounding loss in long sums, but it does not make the arithmetic arbitrary-precision, remove integration error, or eliminate the sensitivity of chaotic systems to small numerical differences.</p>
 
@@ -20,7 +24,7 @@
 
     <h3>1. Every initial velocity contributes momentum</h3>
     <p>The momentum of body i is <b>𝐩ᵢ = mᵢ𝐯ᵢ</b>. The total momentum is <b>𝐏ₜₒₜₐₗ = Σ(mᵢ𝐯ᵢ)</b>, including all three spatial components.</p>
-    <p>If the individual momenta do not balance, the total momentum is nonzero. For an isolated Newtonian system, internal gravitational forces cannot change total momentum, so the centre of mass continues moving at constant velocity.</p>
+    <p>If the individual momenta do not balance, the total momentum is nonzero. For an isolated Newtonian system, internal gravitational forces cannot change total momentum, so the centre of mass continues moving at constant velocity. In EIH mode, the displayed centre and bulk-velocity operation retain the simulator's Newtonian mass-weighted coordinate convention; they are not a full first-post-Newtonian barycentre or relativistic momentum calculation.</p>
 
     <h3>2. The centre of mass can move</h3>
     <p>Total mass: <b>Mₜₒₜₐₗ = Σmᵢ</b>.</p>
@@ -33,7 +37,7 @@
     <p><b>𝐯ᵢ′ = 𝐯ᵢ − 𝐕꜀ₘ</b></p>
     <p>Component by component: <b>vₓᵢ′ = vₓᵢ − V꜀ₘ,ₓ</b>, <b>vᵧᵢ′ = vᵧᵢ − V꜀ₘ,ᵧ</b>, and <b>v𝓏ᵢ′ = v𝓏ᵢ − V꜀ₘ,𝓏</b>.</p>
     <p>Then <b>𝐏ₜₒₜₐₗ′ = 0</b>. Positions, masses and relative velocities are unchanged; only the common translational motion is removed.</p>
-    <p><b>Do not set every velocity to zero.</b> That would destroy the initial orbital conditions. Use <b>Set total momentum to zero</b> when the active model supports this Newtonian frame operation. The trail history is restarted because its old points belong to the previous reference frame.</p>
+    <p><b>Do not set every velocity to zero.</b> That would destroy the initial orbital conditions. In Newtonian mode, the control removes the mass-weighted centre-of-mass velocity. In EIH mode it applies the same low-velocity coordinate boost as an approximation; it does not transform the system using the exact 1PN conserved momentum. The trail history is restarted because its old points belong to the previous reference frame.</p>
 
     <h3>4. What about the Solar System?</h3>
     <p>The Sun is not an absolutely stationary centre. It moves in response to the gravitational influence of the planets and the other bodies in the Solar System. Astronomers often describe this motion in a <b>barycentric reference frame</b>, in which the centre of mass of the system is at rest. The Sun and planets all move around that common centre of mass.</p>

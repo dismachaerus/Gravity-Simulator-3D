@@ -60,9 +60,9 @@ jobs:
         run: |
           for file in bootstrap.js data/*.js presets/*.js engine/*.js physics/*.js integrators/*.js ui/*.js; do
             node --check "$file"
+          done
           node --check tests/eih1pn.test.cjs
           node --check tests/preset-store.test.cjs
-          done
 
       - name: Run physics and preset regression tests
         run: node tests/preset-store.test.cjs && node tests/eih1pn.test.cjs
