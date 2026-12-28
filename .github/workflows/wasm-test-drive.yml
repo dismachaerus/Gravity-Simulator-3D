@@ -1,0 +1,87 @@
+name: Build downloadable WebAssembly test drive
+
+on:
+  push:
+    branches:
+      - "wasm/emscripten-physics-core"
+    paths:
+      - "wasm/test-drive.html"
+      - "wasm/bridge.js"
+      - "wasm/gravity_core.cpp"
+      - "wasm/build-and-test.sh"
+      - "wasm/Dockerfile"
+      - "wasm/serve-test-drive.ps1"
+      - "wasm/Open-Test-Drive.cmd"
+      - "physics/newtonian.js"
+      - "physics/eih-1pn.js"
+      - "integrators/leapfrog-kdk.js"
+      - "presets/solar-system.js"
+      - "presets/solar-system-ephemeris.js"
+      - ".github/workflows/wasm-test-drive.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out the isolated prototype branch
+        uses: actions/checkout@v4
+
+      - name: Build the pinned Emscripten Docker image
+        run: docker build -t gravity-simulator-wasm ./wasm
+
+      - name: Compile scalar and SIMD modules and run regression tests
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace/wasm \
+            gravity-simulator-wasm bash ./build-and-test.sh
+
+      - name: Assemble the self-contained test-drive folder
+        run: |
+          mkdir -p test-drive-package/wasm/dist test-drive-package/wasm/dist-simd
+          mkdir -p test-drive-package/physics test-drive-package/integrators test-drive-package/presets
+          cp wasm/test-drive.html wasm/bridge.js \
+             wasm/serve-test-drive.ps1 wasm/Open-Test-Drive.cmd \
+             test-drive-package/wasm/
+          cp wasm/dist/gravity-core.js wasm/dist/gravity-core.wasm \
+             test-drive-package/wasm/dist/
+          cp wasm/dist-simd/gravity-core.js wasm/dist-simd/gravity-core.wasm \
+             test-drive-package/wasm/dist-simd/
+          cp physics/newtonian.js physics/eih-1pn.js test-drive-package/physics/
+          cp integrators/leapfrog-kdk.js test-drive-package/integrators/
+          cp presets/solar-system.js presets/solar-system-ephemeris.js test-drive-package/presets/
+          cat > test-drive-package/README.txt <<'EOF'
+          GRAVITY SIMULATOR - C++ / WEBASSEMBLY TEST DRIVE
+
+          1. Extract this complete folder to a normal folder on your Windows PC.
+          2. Open the extracted folder and double-click wasm\Open-Test-Drive.cmd.
+          3. Your browser opens http://127.0.0.1:8765/wasm/test-drive.html.
+          4. Choose Newtonian KDK or EIH KDK (2 or 3 iterations), then Run.
+          5. Close the PowerShell server window when finished.
+
+          This package contains both scalar and SIMD WebAssembly builds. It uses
+          64 bodies (Sun, 8 planets and all 55 moons) and planetary J2/J4/J6.
+          It does not modify or replace the production simulator.
+
+          The page compares each WebAssembly implementation with the matching
+          JavaScript implementation. This measures speed and same-scheme numerical
+          agreement; it is not a JPL accuracy or five-year convergence result.
+          The EIH + J2/J4/J6 implementation is a hybrid 1PN approximation.
+
+          The local server binds only to 127.0.0.1 on port 8765. No server or
+          account is required for the simulator itself; this server only lets the
+          browser load the local WebAssembly test files securely.
+          EOF
+
+      - name: Upload the complete browser test drive
+        uses: actions/upload-artifact@v4
+        with:
+          name: gravity-simulator-wasm-test-drive
+          path: test-drive-package/
+          if-no-files-found: error
+          retention-days: 7
