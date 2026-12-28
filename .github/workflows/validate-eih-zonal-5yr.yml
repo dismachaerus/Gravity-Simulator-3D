@@ -27,18 +27,21 @@ jobs:
 
       - name: Download immutable JPL reference checkpoints
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           curl --fail --location \
             --header "Accept: application/vnd.github+json" \
-            --header "Authorization: Bearer \${GH_TOKEN}" \
+            --header "Authorization: Bearer ${GH_TOKEN}" \
             --header "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/repos/\${GITHUB_REPOSITORY}/actions/artifacts/17931295662/zip" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/17931295662/zip" \
             --output /tmp/solar-system-reference.zip
           mkdir -p previous-validation
           unzip -q /tmp/solar-system-reference.zip -d previous-validation
           test -s previous-validation/validation-output-eih/reference_vectors.json
           test -s previous-validation/validation-output-eih/checkpoints.txt
+
+      - name: Run EIH and shared zonal-force regression tests
+        run: node --check physics/newtonian.js && node --check physics/eih-1pn.js && node --check scripts/validate_eih_zonal_5yr.cjs && node tests/eih1pn.test.cjs && node tests/newtonian-zonal.test.cjs
 
       - name: Smoke-test full 64-body EIH + zonal force model
         env:
