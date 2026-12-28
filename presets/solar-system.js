@@ -27,8 +27,9 @@
       moonTiers: {
         default: "Heavy",
         options: {
-          "Light": ["Moon","Phobos","Deimos","Io","Europa","Ganymede","Callisto","Mimas","Enceladus","Tethys","Dione","Rhea","Titan","Iapetus","Miranda","Ariel","Umbriel","Titania","Oberon","Triton"],
-          "Medium": ["Moon","Phobos","Deimos","Io","Europa","Ganymede","Callisto","Mimas","Enceladus","Tethys","Dione","Rhea","Titan","Iapetus","Miranda","Ariel","Umbriel","Titania","Oberon","Triton","Amalthea","Thebe","Himalia","Elara","Hyperion","Phoebe","Janus","Epimetheus","Atlas","Prometheus","Pandora","Pan","Helene","Portia","Puck","Nereid","Larissa","Proteus","Despina","Galatea"],
+          /* Each tier is a cumulative mass-ranked selection from the JPL ephemeris. */
+          "Light": ["Ganymede","Titan","Callisto","Io","Moon","Europa","Triton","Titania","Oberon","Rhea","Iapetus","Umbriel","Ariel","Dione","Tethys","Enceladus","Miranda","Proteus","Mimas","Nereid"],
+          "Medium": ["Ganymede","Titan","Callisto","Io","Moon","Europa","Triton","Titania","Oberon","Rhea","Iapetus","Umbriel","Ariel","Dione","Tethys","Enceladus","Miranda","Proteus","Mimas","Nereid","Phoebe","Hyperion","Larissa","Galatea","Amalthea","Himalia","Puck","Janus","Sycorax","Despina","Portia","Epimetheus","Thebe","Juliet","Thalassa","Elara","Belinda","Caliban","Cressida","Rosalind","Prometheus","Pandora","Naiad","Desdemona","Bianca"],
           "Heavy": null
         }
       },
@@ -61,9 +62,9 @@
       var title=document.createElement("span");title.textContent="PLANETARY MOONS";controls.appendChild(title);
       var wrap=document.createElement("div");wrap.className="solar-system-moon-tier-buttons";controls.appendChild(wrap);
       [
-        {tier:"Light",text:"20",title:"20 moons · about 80% fewer pair interactions than Heavy"},
-        {tier:"Medium",text:"40",title:"40 moons · about 42% fewer pair interactions than Heavy"},
-        {tier:"Heavy",text:"55",title:"All 55 moons"}
+        {tier:"Light",text:"20",title:"20 most massive moons · about 80% fewer pair interactions than Heavy"},
+        {tier:"Medium",text:"45",title:"45 most massive moons · about 29% fewer pair interactions than Heavy"},
+        {tier:"Heavy",text:"55",title:"All 55 moons, ordered by mass"}
       ].forEach(function(item){
         var button=document.createElement("button");button.type="button";button.textContent=item.text;button.title=item.title;
         button.setAttribute("aria-pressed","false");
