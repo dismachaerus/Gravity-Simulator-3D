@@ -190,6 +190,7 @@ const EXPECTED_PRESETS = [
       return {
         physicsModel: snapshot.physicsModel,
         elapsedSimulationTime: snapshot.elapsedSimulationTime,
+        trails: snapshot.bodies.map(b => b.tr.length),
         bodies: snapshot.bodies.map(b => ({ name:b.name,m:b.m,x:b.x,y:b.y,z:b.z,vx:b.vx,vy:b.vy,vz:b.vz }))
       };
     });
