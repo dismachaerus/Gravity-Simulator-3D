@@ -193,7 +193,7 @@ The spin-axis directions use the IAU/IAG pole model evaluated at the Solar Syste
 
 Reference sources:
 - Planetary pole directions: [IAU Working Group on Cartographic Coordinates and Rotational Elements, 2015](https://doi.org/10.1007/s10569-017-9805-5). The recommended pole expressions are in ICRF equatorial coordinates; this preset transforms them into its J2000 ecliptic frame. The report states approximately 0.1° general accuracy and directs precise Earth orientation to IERS.
-- Jupiter, Saturn, Uranus and Neptune even zonal coefficients and their reference radii: [Miguel & Vazan, *Interior and Evolution of the Giant Planets* (2023)](https://doi.org/10.3390/rs15030681).
+- Jupiter, Saturn, Uranus and Neptune even zonal coefficients and their 1-bar equatorial reference radii: [Bethkenhagen, Preising & Redmer, *Ab initio description of warm dense matter applied to the physics of giant planets* (2026), Table 1](https://doi.org/10.1007/s41115-026-00030-w). The table reports J2/J4/J6 and the normalising radii used in this experiment.
 - Earth J2/J4/J6: [EGM2008, Pavlis et al. (2012)](https://doi.org/10.1029/2011JB008916).
 - Mercury, Venus and Mars J2 values: [MathWorks planetary zonal-parameter table](https://www.mathworks.com/help/aerotbx/ug/gravityzonal.html).
 - Planetary equatorial radii and sidereal rotation periods: [JPL Solar System Dynamics physical parameters](https://ssd.jpl.nasa.gov/planets/phys_par.html).
