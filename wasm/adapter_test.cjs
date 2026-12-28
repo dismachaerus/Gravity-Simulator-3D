@@ -7,6 +7,7 @@ global.window = global;
 require("../physics/newtonian.js");
 require("../physics/eih-1pn.js");
 require("../integrators/runge-kutta-4.js");
+require("../integrators/leapfrog-kdk.js");
 
 const createGravityWasm = require("./dist/gravity-core.js");
 const createGravityWasmBridge = require("./bridge.js");
@@ -78,6 +79,7 @@ function advanceJavaScript(bodies, configuration) {
 
 function advanceWebAssembly(bridge, bodies, configuration) {
   const substep = configuration.timeStep / configuration.substeps;
+  let accelerationIsValid = false;
   for (let i = 0; i < configuration.substeps; i++) {
     bridge.advanceEihSubstep({
       bodies,
@@ -85,8 +87,50 @@ function advanceWebAssembly(bridge, bodies, configuration) {
       G:configuration.G,
       speedOfLight:configuration.speedOfLight,
       softening:configuration.softening,
-      zonalHarmonics:configuration.zonalHarmonics
+      zonalHarmonics:configuration.zonalHarmonics,
+      accelerationIsValid
     });
+    accelerationIsValid = true;
+  }
+}
+
+function advanceNewtonianJavaScript(bodies, configuration) {
+  const model = global.GravityPhysicsModels.newtonian;
+  const integrator = global.GravityIntegrators.leapfrogKDK;
+  let accelerationValid = false;
+  function computeAccelerations() {
+    model.computeAccelerations({
+      bodies,
+      G:configuration.G,
+      softening:configuration.softening,
+      settings:{zonalHarmonics:configuration.zonalHarmonics},
+      units:{}
+    });
+    accelerationValid = true;
+  }
+  integrator.advance({
+    bodies,
+    timeStep:configuration.timeStep,
+    substeps:configuration.substeps,
+    computeAccelerations,
+    accelerationIsValid:() => accelerationValid,
+    collide:() => {}
+  });
+}
+
+function advanceNewtonianWebAssembly(bridge, bodies, configuration) {
+  const substep = configuration.timeStep / configuration.substeps;
+  let accelerationIsValid = false;
+  for (let i = 0; i < configuration.substeps; i++) {
+    bridge.advanceNewtonianSubstep({
+      bodies,
+      timeStep:substep,
+      G:configuration.G,
+      softening:configuration.softening,
+      zonalHarmonics:configuration.zonalHarmonics,
+      accelerationIsValid
+    });
+    accelerationIsValid = true;
   }
 }
 
@@ -145,6 +189,29 @@ function compareBodies(actual, expected, label) {
         "bridge should retain reusable WebAssembly buffers");
     }
 
+    const newtonianConfiguration = {
+      G:1,
+      softening:0,
+      timeStep:0.0004,
+      substeps:4
+    };
+    for (const zonalHarmonics of [false,true]) {
+      const configuration = {...newtonianConfiguration,zonalHarmonics};
+      const javascriptBodies = makeBodies();
+      const wasmBodies = cloneBodies(javascriptBodies);
+      advanceNewtonianJavaScript(javascriptBodies, configuration);
+      advanceNewtonianWebAssembly(bridge, wasmBodies, configuration);
+      const comparison = compareBodies(
+        wasmBodies, javascriptBodies,
+        zonalHarmonics ? "Newtonian + J2/J4/J6" : "Newtonian point-mass"
+      );
+      console.log(
+        (zonalHarmonics ? "Newtonian + J2/J4/J6" : "Newtonian point-mass") +
+        " bridge agrees with production JavaScript KDK; max absolute delta " +
+        comparison.maxAbsolute.toExponential(3)
+      );
+    }
+
     assert.throws(() => bridge.advanceEihSubstep({
       bodies:makeBodies(),timeStep:0.001,G:1,speedOfLight:1000,
       softening:0.1,zonalHarmonics:true
@@ -154,6 +221,8 @@ function compareBodies(actual, expected, label) {
     console.log("  - reference is the existing production JavaScript EIH engine");
     console.log("  - 4 complete RK4 substeps, same state and coefficients");
     console.log("  - EIH point-mass and EIH + J2/J4/J6 paths");
+    console.log("  - Newtonian point-mass and Newtonian + J2/J4/J6 paths");
+    console.log("  - production JavaScript leapfrog KDK reference");
     console.log("  - reusable linear-memory buffers");
     console.log("  - zero-softening validation");
   } finally {
