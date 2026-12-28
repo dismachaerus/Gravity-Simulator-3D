@@ -4,9 +4,11 @@
 /*
  * Five-year JPL validation for the C++/WebAssembly KDK prototype.
  * One workflow job runs one configuration:
- *   Newtonian KDK + J2/J4/J6, 64 substeps
- *   EIH 1PN KDK + J2/J4/J6, 64 substeps, 2 Picard iterations
- *   EIH 1PN KDK + J2/J4/J6, 64 substeps, 3 Picard iterations
+ *   EIH 1PN KDK + J2/J4/J6, 8 substeps, 2 Picard iterations
+ *   EIH 1PN KDK + J2/J4/J6, 8 substeps, 3 Picard iterations
+ *
+ * The legacy Newtonian mode remains available for isolated tooling, but is
+ * intentionally excluded from the current five-year validation workflow.
  *
  * Full production Solar System: Sun, 8 planets, and all 55 moons.
  * Reference vectors/checkpoints are the immutable JPL Horizons / NAIF set.
@@ -71,8 +73,11 @@ assert.equal(payload.bodies.filter(b => b.kind === "moon").length, 55,
 
 assert(["newtonian","eih"].includes(ENGINE),
   "VALIDATION_ENGINE must be newtonian or eih.");
-assert(Number.isInteger(SUBSTEPS) && SUBSTEPS === 64,
-  "This validation is specifically configured for 64 KDK substeps.");
+assert(Number.isInteger(SUBSTEPS) &&
+  (ENGINE === "eih" ? SUBSTEPS === 8 : SUBSTEPS === 64),
+  ENGINE === "eih"
+    ? "Five-year EIH validation is configured for 8 KDK substeps."
+    : "Legacy Newtonian validation is configured for 64 KDK substeps.");
 if (ENGINE === "eih") {
   assert([2,3].includes(ITERATIONS), "EIH fixed-point iterations must be 2 or 3.");
 } else {
