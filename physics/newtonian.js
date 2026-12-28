@@ -144,6 +144,57 @@
     add(sums.z, corrections.z, sourceIndex, reaction * correctionZ);
   }
 
+  /*
+   * Add only the planetary zonal acceleration increment to the current
+   * acceleration vectors. Shared by Newtonian and EIH so J2/J4/J6 use exactly
+   * the same exterior-field implementation in both engines.
+   */
+  function addZonalAccelerations(q) {
+    var bodies = q.bodies, n = bodies.length, G = q.G;
+    var settings = q.settings || {};
+    var soft = q.softening == null ? 0 : q.softening;
+    var fields = new Array(n), hasSources = false;
+    var i, j;
+
+    if (settings.zonalHarmonics !== true) return false;
+    if (!Number.isFinite(G) || G < 0 || !Number.isFinite(soft) || soft < 0) {
+      throw new Error("Planetary zonal gravity needs finite G and non-negative softening.");
+    }
+
+    for (i = 0; i < n; i++) {
+      fields[i] = readZonalField(bodies[i]);
+      if (fields[i]) {
+        if (!(bodies[i].m > 0) || !Number.isFinite(bodies[i].m)) {
+          throw new Error("A planetary zonal-gravity source must have positive finite mass.");
+        }
+        hasSources = true;
+      }
+    }
+    if (!hasSources) return false;
+    if (soft !== 0) {
+      throw new Error("Planetary zonal gravity requires zero gravitational softening.");
+    }
+
+    ensureCapacity(n);
+    for (i = 0; i < n; i++) {
+      if (!fields[i]) continue;
+      for (j = 0; j < n; j++) {
+        if (i === j) continue;
+        addZonalPair(
+          bodies[j], bodies[i], fields[i], G,
+          {x:sx,y:sy,z:sz}, {x:cx,y:cy,z:cz}, j, i
+        );
+      }
+    }
+
+    for (i = 0; i < n; i++) {
+      bodies[i].ax += sx[i];
+      bodies[i].ay += sy[i];
+      bodies[i].az += sz[i];
+    }
+    return true;
+  }
+
   models.newtonian = {
     centerOfMass:function (bodies) {
       var q = totalMoments(bodies), M = q.mass;
