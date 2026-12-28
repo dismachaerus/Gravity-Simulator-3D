@@ -510,6 +510,91 @@ const EXPECTED_PRESETS = [
     assert.equal(await page.locator("#readmeDialog").evaluate(el => el.open), false,
       "Read-me dialog did not close.");
 
+    // Dragging a selected body must use the same position-only update path as the coordinate boxes.
+    currentPresetUnderTest = "selected-body drag";
+    await page.evaluate(() => {
+      window.GravitySimulator.startEmpty("Binary star and a planet");
+      document.querySelector("#follow").value = "none";
+    });
+    await page.locator("#name").fill("Selected drag probe");
+    await page.locator("#m").fill("3.5");
+    await page.locator("#x").fill("0");
+    await page.locator("#y").fill("0");
+    await page.locator("#z").fill("0");
+    await page.locator("#vx").fill("0.125");
+    await page.locator("#vy").fill("-0.25");
+    await page.locator("#vz").fill("0.375");
+    await page.locator("#add").click();
+    const dragControls = await page.evaluate(() => ({
+      placeChecked: document.querySelector("#place").checked,
+      moveControlExists: !!document.querySelector("#moveSelected"),
+      selectedLabel: document.querySelector("#sel").textContent,
+      moveLabel: document.querySelector('label[for="moveSelected"]')?.textContent || "",
+      moveInstructions: Array.from(document.querySelectorAll(".hint")).map(el => el.textContent)
+        .find(text => text.includes("z coordinate comes from the z box")) || ""
+    }));
+    assert.equal(dragControls.placeChecked, false,
+      "Place by dragging must be off for selected-body movement.");
+    assert.equal(dragControls.moveControlExists, true,
+      "A separate selected-body drag checkbox must be available.");
+    assert(dragControls.selectedLabel.includes("Selected drag probe"),
+      "The drag probe must be selected before dragging.");
+    assert(dragControls.moveInstructions.includes("mass and velocity remain unchanged"),
+      "The selected-body drag instructions must explain that mass and velocity are preserved.");
+    const beforeSelectedDrag = await page.evaluate(() => {
+      const body = window.GravitySimulator.snapshot().bodies[0];
+      return { id: body.id, name: body.name, m: body.m, x: body.x, y: body.y, z: body.z,
+        vx: body.vx, vy: body.vy, vz: body.vz, hue: body.hue, fixedHue: body.fixedHue };
+    });
+    await page.locator("#z").fill("7");
+    await page.locator("#moveSelected").check();
+    const canvasBox = await page.locator("#c").boundingBox();
+    assert(canvasBox && canvasBox.width > 0 && canvasBox.height > 0,
+      "The canvas must have a usable size for the selected-body drag test.");
+    const startX = canvasBox.x + canvasBox.width / 2;
+    const startY = canvasBox.y + canvasBox.height / 2;
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX + 96, startY + 42, { steps: 5 });
+    await page.mouse.up();
+    const afterSelectedDrag = await page.evaluate(() => {
+      const bodies = window.GravitySimulator.snapshot().bodies;
+      const body = bodies.find(item => item.name === "Selected drag probe");
+      return { count: bodies.length, body: body && {
+        id: body.id, name: body.name, m: body.m, x: body.x, y: body.y, z: body.z,
+        vx: body.vx, vy: body.vy, vz: body.vz, hue: body.hue, fixedHue: body.fixedHue
+      }, form: {
+        x: document.querySelector("#x").value,
+        y: document.querySelector("#y").value,
+        z: document.querySelector("#z").value
+      }};
+    });
+    assert.equal(afterSelectedDrag.count, 1,
+      "Dragging a selected body must move it, not create another body.");
+    assert(afterSelectedDrag.body, "The selected body must still exist after dragging.");
+    assert.equal(afterSelectedDrag.body.id, beforeSelectedDrag.id,
+      "Dragging must preserve the selected body's identity.");
+    assert.equal(afterSelectedDrag.body.name, beforeSelectedDrag.name,
+      "Dragging must preserve the selected body's name.");
+    assert.equal(afterSelectedDrag.body.m, beforeSelectedDrag.m,
+      "Dragging must preserve the selected body's mass.");
+    assert(Math.hypot(afterSelectedDrag.body.x - beforeSelectedDrag.x,
+      afterSelectedDrag.body.y - beforeSelectedDrag.y) > 0.001,
+      "Dragging must change the selected body's x-y position.");
+    assert.equal(afterSelectedDrag.body.z, 7,
+      "Dragging must set the selected body's z coordinate from the z box.");
+    assert.deepEqual(
+      { vx: afterSelectedDrag.body.vx, vy: afterSelectedDrag.body.vy, vz: afterSelectedDrag.body.vz },
+      { vx: beforeSelectedDrag.vx, vy: beforeSelectedDrag.vy, vz: beforeSelectedDrag.vz },
+      "Dragging must preserve all three velocity components."
+    );
+    assert.equal(afterSelectedDrag.body.hue, beforeSelectedDrag.hue,
+      "Dragging must preserve the selected body's colour.");
+    assert.equal(afterSelectedDrag.body.fixedHue, beforeSelectedDrag.fixedHue,
+      "Dragging must preserve the selected body's fixed-colour state.");
+    assert.equal(Number(afterSelectedDrag.form.z), 7,
+      "The z box must display the new z coordinate after the drag.");
+
     assert.deepEqual(pageErrors, [], "Browser JavaScript errors.");
     assert.deepEqual(failedRequests, [], "Failed browser requests.");
     assert.deepEqual(badScriptResponses, [], "A JavaScript module returned an HTTP error.");
