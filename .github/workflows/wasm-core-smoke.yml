@@ -19,6 +19,7 @@ permissions:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -26,19 +27,35 @@ jobs:
       - name: Build Emscripten Docker image
         run: docker build -t gravity-simulator-wasm ./wasm
 
-      - name: Compile WebAssembly and run smoke tests
+      - name: Compile scalar and SIMD WebAssembly and run Node.js tests
         run: |
           docker run --rm \
             -v "$GITHUB_WORKSPACE:/workspace" \
             -w /workspace/wasm \
             gravity-simulator-wasm bash ./build-and-test.sh
 
-      - name: Upload compiled prototype
+      - name: Set up Node.js for Chromium benchmark
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/wasm-playwright" playwright@1.66.1
+          "$RUNNER_TEMP/wasm-playwright/node_modules/.bin/playwright" install --with-deps chromium
+
+      - name: Run real-Chromium browser benchmark
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/wasm-playwright/node_modules"
+          node wasm/browser_benchmark.cjs
+
+      - name: Upload compiled prototype and benchmark results
         uses: actions/upload-artifact@v4
         with:
           name: gravity-simulator-wasm-prototype
           path: |
             wasm/dist/
             wasm/dist-simd/
+            wasm/browser-results.json
           if-no-files-found: error
           retention-days: 7
