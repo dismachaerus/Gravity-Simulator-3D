@@ -101,6 +101,16 @@ function pair(source,target,settings){
  assert.strictEqual(definition.settings.physics.zonalHarmonicsAvailable,true,"Solar System exposes the zonal-gravity control");
  const created=definition.createBodies({mk:(name,m,x,y,vx,vy,hue,z,vz,visualRadius)=>({name,m,x,y,z,vx,vy,vz,visualRadius})});
  const byName=Object.fromEntries(created.map(b=>[b.name,b]));
+ assert.strictEqual(byName.Earth.zonalGravity.J4,-1.6198975999169731e-6);
+ assert.strictEqual(byName.Earth.zonalGravity.J6,0.5406665762838132e-6);
+ assert.strictEqual(byName.Jupiter.zonalGravity.J2,14.6965735e-3);
+ assert.strictEqual(byName.Jupiter.zonalGravity.J4,-586.6085e-6);
+ assert.strictEqual(byName.Jupiter.zonalGravity.J6,34.2007e-6);
+ assert.strictEqual(byName.Saturn.zonalGravity.J4,-935.314e-6);
+ assert.strictEqual(byName.Uranus.zonalGravity.referenceRadius,
+  25559 / definition.settings.units.kilometresPerLengthUnit);
+ assert.strictEqual(byName.Neptune.zonalGravity.referenceRadius,
+  25225 / definition.settings.units.kilometresPerLengthUnit);
  for(const name of names.slice(1)){
   const field=byName[name].zonalGravity;
   assert(field,name+" is missing rotational gravity metadata");
