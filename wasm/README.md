@@ -1,8 +1,8 @@
 # C++ / WebAssembly physics-core prototype
 
-This directory contains an isolated C++17 physics core compiled to WebAssembly. It is a development prototype for accelerating the simulator's numerical integration paths. It does **not** modify the production simulator interface, the production JavaScript physics engines, or the engine dispatcher.
+This directory contains a C++17 physics core compiled to WebAssembly. It is a development prototype for accelerating the simulator's numerical integration paths; the production application continues to use JavaScript for its live engine.
 
-The live browser application continues to use its existing JavaScript engines: Newtonian KDK and EIH 1PN RK4. The C++/WebAssembly paths below are implemented and tested through a standalone JavaScript bridge, but have not yet been connected to the application's engine selector.
+The live browser application uses JavaScript Newtonian KDK (64 substeps) and JavaScript EIH 1PN implicit KDK (8 substeps, with two or three final-kick Picard iterations). The C++/WebAssembly paths below are implemented and tested through a standalone JavaScript bridge, but have not yet been connected to the application's engine selector.
 
 ## Implemented force and integration paths
 
@@ -25,7 +25,7 @@ v_next = v_half + (h/2) a(q_next, v_next)
 
 The last equation is implicit because the acceleration depends on the unknown final velocity. The prototype solves it with either **two or three fixed-point (Picard) iterations**, then refreshes acceleration at the accepted end state so the cache is consistent for the next substep.
 
-The previous classical EIH RK4 path remains available inside the core as a reference and comparison implementation. It has not replaced the production JavaScript EIH RK4 engine.
+The earlier classical EIH RK4 path remains available inside the C++ core as a reference and comparison implementation. The live JavaScript EIH engine now uses the implicit KDK method described above.
 
 ### Planetary harmonics and model scope
 
@@ -70,7 +70,7 @@ The Emscripten Docker image is a development/build dependency. Simulator users w
 
 The isolated page at [`wasm/test-drive.html`](test-drive.html) is a playable copy of the actual Gravity Simulator 3D interface: the 3D canvas, presets, camera, trails, body editing, collision controls and the existing user-facing tools are retained. Its test-only numerical-backend selector switches between the JavaScript reference engines and the C++/WebAssembly KDK engines.
 
-In WebAssembly mode, Newtonian gravity uses 64 KDK substeps by default. EIH 1PN uses the same KDK structure with two or three fixed-point iterations in the final kick. The SIMD and scalar builds are selectable. The Solar System preset starts with all 55 moons; its available planetary J2/J4/J6 corrections remain enabled according to the preset. The page runs the simulation itself; it is no longer a benchmark dashboard.
+In WebAssembly mode, Newtonian gravity uses 64 KDK substeps by default. EIH 1PN uses 8 KDK substeps, with two or three fixed-point iterations in the final kick; the EIH substep count is fixed at 8 on the test-drive page. The SIMD and scalar builds are selectable. The Solar System preset starts with all 55 moons; its available planetary J2/J4/J6 corrections remain enabled according to the preset. The page runs the simulation itself; it is no longer a benchmark dashboard.
 
 The [downloadable simulator-test workflow](../.github/workflows/wasm-test-drive.yml) builds both Wasm variants in the pinned Docker image, runs numerical tests and opens the actual simulator in Chromium before packaging the complete page and its required assets. After that workflow succeeds:
 
@@ -95,9 +95,9 @@ Coverage includes:
 
 For the EIH KDK configurations, the adapter regression tests match the JavaScript orchestration of the same implicit final-kick scheme to the tested floating-point tolerance. These tests demonstrate agreement between two implementations of the same numerical scheme; they do not establish long-term accuracy against JPL or prove convergence.
 
-## 64-substep benchmark
+## Historical 64-substep high-resolution benchmark
 
-A real-Chromium benchmark was completed on a GitHub-hosted Linux runner using headless Chromium 161. It used the full 64-body production Solar System configuration (Sun, 8 planets and all 55 moons), all eight planetary harmonic sources, 1,000 outer steps, 100 warm-up outer steps, an outer timestep of 0.01 and **64 KDK substeps**.
+A real-Chromium high-resolution benchmark was completed on a GitHub-hosted Linux runner using headless Chromium 161. It used the full 64-body production Solar System configuration (Sun, 8 planets and all 55 moons), all eight planetary harmonic sources, 1,000 outer steps, 100 warm-up outer steps, an outer timestep of 0.01 and **64 KDK substeps for both Newtonian and EIH**. This is a historical high-resolution workload, not the intended live EIH setting of 8 substeps.
 
 Measured WebAssembly speed ratios relative to the JavaScript implementation of the same scheme:
 
@@ -119,13 +119,13 @@ Differences are in simulator state units, not kilometres. The comparison checks 
 
 These are single-run CI measurements, not guaranteed speedups on a user's computer. The runner's CPU, browser build, operating system, thermal state and background load affect timings. Representative desktop hardware still needs to be benchmarked before choosing a default WebAssembly variant. SIMD performance should also be checked on more than one device.
 
-The 8-versus-64 comparison is included as a timestep-resolution sensitivity measurement. It should not be mistaken for an error against an external ephemeris or a proof that either resolution has converged.
+The benchmark's 8-versus-64 EIH comparison is included as a timestep-resolution sensitivity measurement. It should not be mistaken for an error against an external ephemeris or a proof that either resolution has converged.
 
 [View the completed 64-substep Chromium benchmark and CI logs](https://github.com/ifaac/Gravity-Simulator-3D/actions/runs/52361578635).
 
 ## Five-year JPL validation
 
-A separate five-year validation workflow has now been added for the C++/WebAssembly KDK engine. It uses the immutable JPL Horizons / NAIF reference checkpoints from the existing five-year validation dataset and runs three independent full-system configurations:
+A separate five-year high-resolution validation workflow has been added for the C++/WebAssembly KDK engine. It uses the immutable JPL Horizons / NAIF reference checkpoints from the existing five-year validation dataset and runs three independent full-system configurations. Its 64-substep EIH cases are diagnostic high-resolution runs; the intended live EIH configuration remains 8 substeps:
 
 1. Newtonian KDK, 64 substeps, with J2/J4/J6.
 2. EIH 1PN KDK, 64 substeps, with two Picard iterations and J2/J4/J6.
@@ -143,6 +143,6 @@ Every case retains all 64 bodies: the Sun, all 8 planets and all 55 moons. The w
 - Scalar and SIMD builds and the adapter regression tests have passed in CI.
 - The 64-substep Chromium benchmark has completed for the full 64-body, 55-moon system.
 - The five-year JPL workflow is configured for Newtonian KDK and EIH KDK with both supported iteration counts; final results are still pending.
-- The production app continues to use JavaScript. No production engine selector, rendering, collision or user-interface behavior has been changed by this prototype.
+- The production app continues to use JavaScript. Newtonian uses 64-substep KDK; EIH uses 8-substep implicit KDK with two or three Picard iterations. The C++/WebAssembly backend remains separate from the production engine selector.
 - The EIH + J2/J4/J6 path remains a hybrid approximation without PN multipole coupling or spin evolution.
 - The 10× speed target remains an aspiration, not a measured result.
