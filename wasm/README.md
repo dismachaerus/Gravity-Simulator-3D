@@ -4,30 +4,27 @@ This directory is an isolated prototype for moving numerical calculations into
 C++ compiled to WebAssembly. It does not modify the simulator interface, the
 JavaScript physics engines, or the engine dispatcher.
 
-## First implementation slice
+## Implemented calculation paths
 
-- C++17 calculation core using double precision (float64 / WebAssembly f64).
-- EIH 1PN point-mass acceleration.
-- The same Newtonian-order exterior J2/J4/J6 acceleration increments used by
-  the current JavaScript hybrid validation model.
-- A complete single-substep classical RK4 integrator inside C++ so JavaScript
-  can make one Wasm call per substep, leaving room for JavaScript collision
-  handling between substeps.
-- Structure-of-arrays scalar inputs and interleaved XYZ vectors through a
-  compact C ABI. A later JavaScript adapter can transfer typed arrays in bulk.
-- Docker-based pinned Emscripten build and Node.js smoke tests.
+- Newtonian pairwise point-mass gravity, including the production softening
+  convention when zonal gravity is disabled.
+- Newtonian-order exterior planetary J2/J4/J6 multipole acceleration with the
+  same reference radii, coefficients, inertial spin axes, and source reaction
+  used by the current JavaScript implementation.
+- EIH 1PN point-mass acceleration plus the same Newtonian-order J2/J4/J6
+  increments. This is the current **hybrid approximation**, not a complete
+  post-Newtonian treatment of extended multipole sources.
+- A complete velocity-Verlet / leapfrog KDK substep inside C++.
+- A complete classical RK4 substep inside C++ for velocity-dependent EIH.
+- Reusable WebAssembly linear-memory buffers in the JavaScript bridge. The
+  bridge transfers whole body arrays and makes one Wasm call per integration
+  substep; JavaScript retains body objects and collision orchestration.
 
-This implements the existing **hybrid approximation**: EIH through 1PN for
-point-mass gravity plus Newtonian-order planetary zonal multipoles. It does not
-include post-Newtonian multipole coupling terms, spin torque exchange, spin
-precession, non-axisymmetric fields, ring self-gravity, or tides.
+The implementation uses C++17 and double precision (float64 / WebAssembly
+f64). The current build disables unsafe fast-math and floating-point
+contraction to make numerical comparison with JavaScript clearer.
 
-The application interface and existing JavaScript engines remain untouched.
-This first slice includes the RK4 substep, but not the production JavaScript
-adapter or collision orchestration. No application engine has been switched
-to WebAssembly.
-
-## Build with Docker
+## Docker build
 
 Run from the repository root:
 
@@ -44,46 +41,44 @@ The build produces:
 - wasm/dist/gravity-core.js
 - wasm/dist/gravity-core.wasm
 
-The smoke test checks the Newtonian limit of EIH at a very large speed of
-light, non-zero exterior zonal corrections, the zonal translational reaction,
-the disabled-harmonics path, the zero-softening restriction, zero-force RK4
-drift, and agreement between the in-Wasm RK4 substep and JavaScript-stage
-orchestration.
+The Emscripten Docker image is a development/build dependency only. Simulator
+users do not need C++, Docker, Emscripten, or any separate installation.
 
-## C ABI
+## JavaScript bridge
 
-The exported acceleration function gravity_eih1pn_zonal accepts:
+wasm/bridge.js exposes two UI-independent calls:
 
-- body count, G, c, and softening;
-- masses as an N-element float64 array;
-- positions and velocities as interleaved XYZ float64 arrays;
-- zonal reference radii and J2/J4/J6 arrays;
-- spin axes as interleaved XYZ float64 values;
-- an interleaved XYZ output acceleration array;
-- a flag enabling or disabling zonal gravity.
+- advanceNewtonianSubstep: one complete Newtonian/KDK substep.
+- advanceEihSubstep: one complete EIH/RK4 substep.
 
-The exported integration function gravity_eih1pn_zonal_rk4_step accepts the
-same state and model arrays plus one positive substep duration, and returns
-the accepted positions, velocities, and final acceleration cache. This lets
-the eventual JavaScript adapter call once per RK4 substep, so the four RK4
-stages and final acceleration refresh remain inside WebAssembly.
+Both methods reuse allocated WebAssembly buffers, preserve valid acceleration
+caches between substeps, update the existing JavaScript body objects in place,
+and leave collision handling and rendering to JavaScript.
 
-Both functions return zero on success and a non-zero status on invalid input,
-unsupported softening, or internal failure. All pointers refer to WebAssembly
-linear memory and are intended to be populated through typed-array views by
-the future JavaScript adapter.
+## Regression tests
 
-## Accuracy and performance policy
+The Docker workflow runs two Node.js test suites:
 
-- Keep physical state and force calculations in 64-bit floating point.
-- Do not use -ffast-math; the build explicitly disables it.
-- Disable floating-point contraction in this initial comparison build so
-  compiler-generated fused operations do not obscure JS/Wasm equivalence tests.
-- Do not switch production code to WebAssembly in this prototype.
-- Keep the production JavaScript engine as reference and fallback until a
-  full-model benchmark demonstrates acceptable numerical agreement and a
-  meaningful end-to-end speed improvement.
+1. Direct C++/WebAssembly checks: the EIH Newtonian limit, exterior J2/J4/J6
+   contributions, linear-momentum reaction, disabled-harmonics behavior,
+   softening validation, and RK4 substep consistency.
+2. Adapter comparisons against the actual, unchanged production JavaScript
+   engines: Newtonian KDK and EIH RK4, each with point-mass gravity and with
+   planetary J2/J4/J6 enabled. Four substeps are compared on the same initial
+   body states and coefficients.
 
-The 10x speed goal is an aspiration, not a measured result. The first proper
-benchmark must separate compute time from JavaScript/Wasm bridge and memory-copy
-costs.
+The most recent successful comparison reported a maximum absolute difference
+of zero for both EIH paths and for Newtonian point-mass gravity; the Newtonian
+harmonics path differed by approximately 1.1e-16 in one compared value.
+
+## Scope and next validation
+
+- No production code is switched to WebAssembly in this prototype.
+- The application interface and existing JavaScript engines remain untouched.
+- The production JavaScript implementation remains the reference and fallback.
+- The full 64-body, 55-moon, five-year validation and a realistic end-to-end
+  performance benchmark have not yet been completed on this WebAssembly core.
+- The 10x performance goal is an aspiration, not a measured result.
+- The combined EIH + J2/J4/J6 model includes no post-Newtonian multipole
+  coupling terms, spin torque exchange, spin precession, non-axisymmetric
+  fields, ring self-gravity, or tides.
