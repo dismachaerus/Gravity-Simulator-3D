@@ -651,10 +651,15 @@ extern "C" int32_t gravity_newtonian_zonal_kdk_step(
   try {
     const std::size_t n = static_cast<std::size_t>(body_count);
     const std::size_t dof = 3 * n;
-    std::vector<double> p0(positions_xyz, positions_xyz + dof);
-    std::vector<double> v0(velocities_xyz, velocities_xyz + dof);
-    std::vector<double> a0(dof, 0.0), a1(dof, 0.0);
-    std::vector<double> vhalf(dof, 0.0), pnext(dof, 0.0);
+    static KdkWorkspace workspace;
+    workspace.resize(dof);
+    auto& p0 = workspace.p0; auto& v0 = workspace.v0;
+    auto& a0 = workspace.a0; auto& a1 = workspace.a1;
+    auto& vhalf = workspace.vhalf; auto& pnext = workspace.pnext;
+    p0.assign(positions_xyz, positions_xyz + dof);
+    v0.assign(velocities_xyz, velocities_xyz + dof);
+    std::fill(a0.begin(), a0.end(), 0.0);
+    std::fill(a1.begin(), a1.end(), 0.0);
 
     int32_t status = kOk;
     if (acceleration_is_valid != 0) {
