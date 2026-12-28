@@ -20,3 +20,4 @@ em++ gravity_core.cpp \
   -o dist/gravity-core.js
 
 node smoke_test.cjs
+node adapter_test.cjs
