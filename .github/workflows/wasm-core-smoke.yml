@@ -29,8 +29,7 @@ jobs:
       - name: Compile WebAssembly and run smoke tests
         run: |
           docker run --rm \
-            -v "$GITHUB_WORKSPACE:/workspace:ro" \
-            -v "$GITHUB_WORKSPACE/wasm/dist:/workspace/wasm/dist" \
+            -v "$GITHUB_WORKSPACE:/workspace" \
             -w /workspace/wasm \
             gravity-simulator-wasm bash ./build-and-test.sh
 
