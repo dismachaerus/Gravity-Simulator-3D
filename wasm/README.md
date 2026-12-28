@@ -14,8 +14,14 @@ production JavaScript physics engines, or the engine dispatcher.
 - EIH 1PN point-mass acceleration plus the same Newtonian-order J2/J4/J6
   increments. This is the current hybrid approximation, not a complete
   post-Newtonian treatment of extended multipole sources.
-- A complete velocity-Verlet / leapfrog KDK substep inside C++.
-- A complete classical RK4 substep inside C++ for velocity-dependent EIH.
+- Newtonian velocity-Verlet / leapfrog KDK with the 64-substep configuration
+  used by the current prototype benchmark.
+- A velocity-dependent EIH 1PN KDK step with an implicit final half-kick:
+  v_next = v_half + (h/2) a(q_next, v_next). The final kick is solved with
+  either two or three fixed-point iterations, followed by an acceleration
+  refresh at the accepted state.
+- The previous classical EIH RK4 path remains available as a reference and
+  comparison implementation; it has not been replaced in the simulator.
 - Reusable WebAssembly linear-memory buffers in the JavaScript bridge. The
   bridge transfers whole body arrays and makes one Wasm call per integration
   substep; JavaScript retains body objects and collision orchestration.
@@ -52,7 +58,9 @@ users do not need C++, Docker, Emscripten, or any separate installation.
 wasm/bridge.js exposes two UI-independent calls:
 
 - advanceNewtonianSubstep: one complete Newtonian/KDK substep.
-- advanceEihSubstep: one complete EIH/RK4 substep.
+- advanceEihKdkSubstep: one complete implicit EIH/KDK substep, accepting two
+  or three Picard iterations for its velocity-dependent final kick.
+- advanceEihSubstep: the earlier EIH/RK4 comparison path.
 
 Both methods reuse allocated WebAssembly buffers, preserve valid acceleration
 caches between substeps, update existing JavaScript body objects in place, and
@@ -65,7 +73,9 @@ the actual, unchanged production JavaScript engines:
 
 - Newtonian point-mass and Newtonian + J2/J4/J6 using production leapfrog KDK.
 - EIH point-mass and EIH + J2/J4/J6 using production RK4.
-- Four integration substeps, same initial body states and coefficients.
+- The Newtonian KDK comparison uses 64 substeps.
+- The EIH KDK comparison checks both two- and three-iteration final kicks.
+- All comparisons use the same initial body states and coefficients.
 - A separate 64-body Solar System timing run with 8 planets, all 55 moons, and
   all eight zonal-gravity sources.
 
