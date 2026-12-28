@@ -56,12 +56,14 @@ struct ForceWorkspace {
   std::vector<double> nx, ny, nz, potential;
   std::vector<double> zx, zy, zz, zcx, zcy, zcz;
   std::vector<double> pair_dx, pair_dy, pair_dz, pair_r;
+  std::vector<double> speed2;
 
   void reset(std::size_t n) {
     ax.assign(n, 0.0); ay.assign(n, 0.0); az.assign(n, 0.0);
     cx.assign(n, 0.0); cy.assign(n, 0.0); cz.assign(n, 0.0);
     nx.assign(n, 0.0); ny.assign(n, 0.0); nz.assign(n, 0.0);
     potential.assign(n, 0.0);
+    speed2.assign(n, 0.0);
     zx.assign(n, 0.0); zy.assign(n, 0.0); zz.assign(n, 0.0);
     zcx.assign(n, 0.0); zcy.assign(n, 0.0); zcz.assign(n, 0.0);
   }
@@ -197,57 +199,103 @@ extern "C" int32_t gravity_eih1pn_zonal(
     nx = ax; ny = ay; nz = az;
 
     /*
-     * Ordered EIH pairs are intentional: 1PN terms depend on each body's
-     * velocity and potential. Accumulation follows the JS reference ordering.
+     * Cache each body's squared speed once, then evaluate both directed EIH
+     * accelerations from each unordered pair. For every individual body this
+     * retains the same ascending-neighbour accumulation order as the ordered
+     * JavaScript loop, while reusing pair geometry and velocity dot products.
      */
     for (std::size_t i = 0; i < n; ++i) {
       const std::size_t oi = 3 * i;
-      const double vAx = velocities_xyz[oi];
-      const double vAy = velocities_xyz[oi + 1];
-      const double vAz = velocities_xyz[oi + 2];
-      const double vA2 = vAx * vAx + vAy * vAy + vAz * vAz;
-      for (std::size_t j = 0; j < n; ++j) {
-        if (j == i || masses[j] == 0.0) continue;
+      const double vx = velocities_xyz[oi];
+      const double vy = velocities_xyz[oi + 1];
+      const double vz = velocities_xyz[oi + 2];
+      workspace.speed2[i] = vx * vx + vy * vy + vz * vz;
+    }
+
+    for (std::size_t i = 0; i < n; ++i) {
+      const std::size_t oi = 3 * i;
+      const double vix = velocities_xyz[oi];
+      const double viy = velocities_xyz[oi + 1];
+      const double viz = velocities_xyz[oi + 2];
+      const double vi2 = workspace.speed2[i];
+
+      for (std::size_t j = i + 1; j < n; ++j) {
+        if (masses[i] == 0.0 && masses[j] == 0.0) continue;
         const std::size_t oj = 3 * j;
-        const double vBx = velocities_xyz[oj];
-        const double vBy = velocities_xyz[oj + 1];
-        const double vBz = velocities_xyz[oj + 2];
         const std::size_t pair = pair_index(i, j, n);
-        const double sign = i < j ? 1.0 : -1.0;
-        const double dx = sign * workspace.pair_dx[pair];
-        const double dy = sign * workspace.pair_dy[pair];
-        const double dz = sign * workspace.pair_dz[pair];
+        const double dx = workspace.pair_dx[pair];
+        const double dy = workspace.pair_dy[pair];
+        const double dz = workspace.pair_dz[pair];
         const double r = workspace.pair_r[pair];
         if (r == 0.0) continue;
         const double r2 = dx * dx + dy * dy + dz * dz;
-        const double nBAx = dx / r, nBAy = dy / r, nBAz = dz / r;
-        const double nABx = -nBAx, nABy = -nBAy, nABz = -nBAz;
-        const double vB2 = vBx * vBx + vBy * vBy + vBz * vBz;
-        const double vAvB = vAx * vBx + vAy * vBy + vAz * vBz;
-        const double nABvB = nABx * vBx + nABy * vBy + nABz * vBz;
-        const double aBdotR = dx * nx[j] + dy * ny[j] + dz * nz[j];
-        const double scalar =
-            vA2 + 2.0 * vB2 - 4.0 * vAvB - 1.5 * nABvB * nABvB -
-            4.0 * potential[i] - potential[j] + 0.5 * aBdotR;
-        const double velocity_projection =
-            nABx * (4.0 * vAx - 3.0 * vBx) +
-            nABy * (4.0 * vAy - 3.0 * vBy) +
-            nABz * (4.0 * vAz - 3.0 * vBz);
-        const double factor = gravitational_constant * masses[j] * inv_c2 / r2;
-        const double acceleration_factor =
-            3.5 * gravitational_constant * masses[j] * inv_c2 / r;
-        kahan_add(ax[i], cx[i],
-            factor * scalar * nBAx +
-            factor * velocity_projection * (vAx - vBx) +
-            acceleration_factor * nx[j]);
-        kahan_add(ay[i], cy[i],
-            factor * scalar * nBAy +
-            factor * velocity_projection * (vAy - vBy) +
-            acceleration_factor * ny[j]);
-        kahan_add(az[i], cz[i],
-            factor * scalar * nBAz +
-            factor * velocity_projection * (vAz - vBz) +
-            acceleration_factor * nz[j]);
+        const double nxBA = dx / r;
+        const double nyBA = dy / r;
+        const double nzBA = dz / r;
+
+        const double vjx = velocities_xyz[oj];
+        const double vjy = velocities_xyz[oj + 1];
+        const double vjz = velocities_xyz[oj + 2];
+        const double vj2 = workspace.speed2[j];
+        const double vi_vj = vix * vjx + viy * vjy + viz * vjz;
+
+        if (masses[j] != 0.0) {
+          const double nABvB = -(dx * vjx + dy * vjy + dz * vjz) / r;
+          const double velocity_projection =
+              -(dx * (4.0 * vix - 3.0 * vjx) +
+                dy * (4.0 * viy - 3.0 * vjy) +
+                dz * (4.0 * viz - 3.0 * vjz)) / r;
+          const double aBdotR = dx * nx[j] + dy * ny[j] + dz * nz[j];
+          const double scalar =
+              vi2 + 2.0 * vj2 - 4.0 * vi_vj -
+              1.5 * nABvB * nABvB -
+              4.0 * potential[i] - potential[j] + 0.5 * aBdotR;
+          const double factor =
+              gravitational_constant * masses[j] * inv_c2 / r2;
+          const double acceleration_factor =
+              3.5 * gravitational_constant * masses[j] * inv_c2 / r;
+          kahan_add(ax[i], cx[i],
+              factor * scalar * nxBA +
+              factor * velocity_projection * (vix - vjx) +
+              acceleration_factor * nx[j]);
+          kahan_add(ay[i], cy[i],
+              factor * scalar * nyBA +
+              factor * velocity_projection * (viy - vjy) +
+              acceleration_factor * ny[j]);
+          kahan_add(az[i], cz[i],
+              factor * scalar * nzBA +
+              factor * velocity_projection * (viz - vjz) +
+              acceleration_factor * nz[j]);
+        }
+
+        if (masses[i] != 0.0) {
+          const double nABvB = (dx * vix + dy * viy + dz * viz) / r;
+          const double velocity_projection =
+              (dx * (4.0 * vjx - 3.0 * vix) +
+               dy * (4.0 * vjy - 3.0 * viy) +
+               dz * (4.0 * vjz - 3.0 * viz)) / r;
+          const double aBdotR = -(dx * nx[i] + dy * ny[i] + dz * nz[i]);
+          const double scalar =
+              vj2 + 2.0 * vi2 - 4.0 * vi_vj -
+              1.5 * nABvB * nABvB -
+              4.0 * potential[j] - potential[i] + 0.5 * aBdotR;
+          const double factor =
+              gravitational_constant * masses[i] * inv_c2 / r2;
+          const double acceleration_factor =
+              3.5 * gravitational_constant * masses[i] * inv_c2 / r;
+          kahan_add(ax[j], cx[j],
+              -factor * scalar * nxBA +
+              factor * velocity_projection * (vjx - vix) +
+              acceleration_factor * nx[i]);
+          kahan_add(ay[j], cy[j],
+              -factor * scalar * nyBA +
+              factor * velocity_projection * (vjy - viy) +
+              acceleration_factor * ny[i]);
+          kahan_add(az[j], cz[j],
+              -factor * scalar * nzBA +
+              factor * velocity_projection * (vjz - viz) +
+              acceleration_factor * nz[i]);
+        }
       }
     }
 
