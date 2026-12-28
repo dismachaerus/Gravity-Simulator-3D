@@ -55,7 +55,7 @@ assert(Number.isInteger(smokeSteps) && smokeSteps >= 0, "SMOKE_STEPS must be a n
 const checkpoints = smokeSteps > 0 ? [0] : allCheckpoints;
 for (const body of payload.bodies) {
   assert(Array.isArray(references[body.name]), "Missing JPL reference vectors for " + body.name);
-  assert.equal(references[body.name].length, checkpoints.length,
+  assert.equal(references[body.name].length, allCheckpoints.length,
     "Checkpoint count mismatch for " + body.name);
 }
 
