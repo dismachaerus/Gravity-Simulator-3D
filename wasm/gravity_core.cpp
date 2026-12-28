@@ -37,6 +37,45 @@ inline bool finite3(const double* values, std::size_t offset) {
          std::isfinite(values[offset + 1]) &&
          std::isfinite(values[offset + 2]);
 }
+
+/* The browser calls the C ABI synchronously on one Wasm instance. Reuse
+ * per-instance scratch vectors between calls to avoid allocator churn. */
+struct ForceWorkspace {
+  std::vector<double> ax, ay, az, cx, cy, cz;
+  std::vector<double> nx, ny, nz, potential;
+  std::vector<double> zx, zy, zz, zcx, zcy, zcz;
+
+  void reset(std::size_t n) {
+    ax.assign(n, 0.0); ay.assign(n, 0.0); az.assign(n, 0.0);
+    cx.assign(n, 0.0); cy.assign(n, 0.0); cz.assign(n, 0.0);
+    nx.assign(n, 0.0); ny.assign(n, 0.0); nz.assign(n, 0.0);
+    potential.assign(n, 0.0);
+    zx.assign(n, 0.0); zy.assign(n, 0.0); zz.assign(n, 0.0);
+    zcx.assign(n, 0.0); zcy.assign(n, 0.0); zcz.assign(n, 0.0);
+  }
+};
+
+struct Rk4Workspace {
+  std::vector<double> p0, v0, stage_p, stage_v, stage_a;
+  std::vector<double> k1p, k1v, k2p, k2v, k3p, k3v, k4p, k4v;
+  std::vector<double> accepted_p, accepted_v;
+
+  void resize(std::size_t n) {
+    p0.resize(n); v0.resize(n); stage_p.resize(n); stage_v.resize(n); stage_a.resize(n);
+    k1p.resize(n); k1v.resize(n); k2p.resize(n); k2v.resize(n);
+    k3p.resize(n); k3v.resize(n); k4p.resize(n); k4v.resize(n);
+    accepted_p.resize(n); accepted_v.resize(n);
+  }
+};
+
+struct KdkWorkspace {
+  std::vector<double> p0, v0, a0, a1, vhalf, pnext;
+
+  void resize(std::size_t n) {
+    p0.resize(n); v0.resize(n); a0.resize(n); a1.resize(n);
+    vhalf.resize(n); pnext.resize(n);
+  }
+};
 }  // namespace
 
 /*
