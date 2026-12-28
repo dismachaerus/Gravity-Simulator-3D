@@ -55,6 +55,7 @@
     settings.physics = Object.assign({}, base.settings.physics || {});
     var savedModel = record.physicsModel || settings.physics.model;
     if (root.GravityPhysicsModels && root.GravityPhysicsModels[savedModel]) settings.physics.model = savedModel;
+    if (record.zonalHarmonics != null) settings.physics.zonalHarmonics = record.zonalHarmonics === true;
     delete settings.moonTiers; /* the moon selector would reload the built-in bodies */
     root.unregisterGravityPreset(name);
     root.registerGravityPreset({
@@ -85,6 +86,8 @@
       if (record.physicsModel != null &&
           (!root.GravityPhysicsModels || !root.GravityPhysicsModels[record.physicsModel]))
         throw new Error("Preset " + name + " names an unavailable physics model: " + record.physicsModel);
+      if (record.zonalHarmonics != null && typeof record.zonalHarmonics !== "boolean")
+        throw new Error("Preset " + name + " has an invalid planetary zonal-gravity setting.");
       record.bodies.forEach(function (body, index) {
         var invalid = [];
         if (!body || typeof body !== "object") invalid.push("body");
@@ -122,6 +125,7 @@
       all[name] = {
         baseId: snapshot.baseId,
         physicsModel: snapshot.physicsModel || (byId(snapshot.baseId).settings.physics || {}).model || "newtonian",
+        zonalHarmonics: snapshot.zonalHarmonics === true,
         bodies: snapshot.bodies.map(function (b) {
           var out = {};
           Object.keys(b).forEach(function (k) { if (SKIP.indexOf(k) < 0) out[k] = b[k]; });
