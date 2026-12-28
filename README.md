@@ -195,7 +195,7 @@ The development branch contains a separate C++17 physics core compiled to WebAss
 - **EIH 1PN KDK:** the same first half-kick and position drift, followed by an implicit, velocity-dependent second half-kick. The final velocity is solved using either two or three fixed-point (Picard) iterations, followed by an acceleration refresh at the accepted state.
 - Both paths can use the prototype's J2/J4/J6 multipole increments. The EIH-plus-harmonics combination is a hybrid approximation: EIH 1PN point-mass equations plus Newtonian-order planetary multipoles. It does not include post-Newtonian multipole coupling terms.
 
-The historical C++/WebAssembly Chromium benchmark and the current five-year JPL validation workflow use **64 KDK substeps per outer timestep** for both methods as a high-resolution comparison/validation configuration. This does not change the live engine settings: Newtonian uses 64 substeps, while EIH uses 8. The workflows retain the complete Solar System system: the Sun, eight planets and all 55 moons.
+The completed historical C++/WebAssembly Chromium benchmark used **64 KDK substeps** as a high-resolution performance/parity test. It is not the live setting. The live engine uses 64 substeps for Newtonian and 8 for EIH. The optional five-year JPL workflow is now manual-only and configured for EIH KDK at 8 substeps with two or three final-kick iterations; it no longer includes a Newtonian comparison.
 
 The WebAssembly bridge transfers body-state arrays to the C++ core once per integration substep. JavaScript continues to own the body objects, user interface, collision orchestration and rendering. The C++/WebAssembly backend has not yet been wired into the production engine selector; the JavaScript Newtonian and EIH KDK engines remain the live application paths and fallback.
 
@@ -285,7 +285,7 @@ See the full [Universe Studio guide](docs/user-presets.md), or open the [browser
 - [ ] Add energy, angular-momentum, and momentum diagnostics to the interface.
 - [x] Add selectable Newtonian and EIH 1PN force models with model-appropriate JavaScript integrators.
 - [x] Build an isolated C++/WebAssembly prototype with Newtonian KDK and implicit EIH KDK (two- or three-iteration final kick).
-- [ ] Complete five-year JPL validation of the 64-substep WebAssembly KDK configurations and assess numerical convergence.
+- [ ] Optional five-year JPL validation of EIH KDK at 8 substeps (two/three Picard iterations); deferred and manual-only.
 - [ ] Integrate a validated WebAssembly backend into the browser engine dispatcher while retaining the JavaScript fallback.
 - [ ] Add adaptive timesteps and timestep-refinement tools.
 - [x] Add save/load for user-created universe presets, including JSON backup and import.

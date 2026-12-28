@@ -123,19 +123,13 @@ The benchmark's 8-versus-64 EIH comparison is included as a timestep-resolution 
 
 [View the completed 64-substep Chromium benchmark and CI logs](https://github.com/ifaac/Gravity-Simulator-3D/actions/runs/52361578635).
 
-## Five-year JPL validation
+## Optional five-year JPL validation (manual only)
 
-A separate five-year high-resolution validation workflow has been added for the C++/WebAssembly KDK engine. It uses the immutable JPL Horizons / NAIF reference checkpoints from the existing five-year validation dataset and runs three independent full-system configurations. Its 64-substep EIH cases are diagnostic high-resolution runs; the intended live EIH configuration remains 8 substeps:
+A five-year JPL validation was started as a high-resolution diagnostic, but it is not required for the current 8-substep EIH engine change. To avoid repeatedly launching expensive jobs, this workflow is now **manual-only**. Its optional configuration contains only EIH 1PN KDK at **8 substeps**, with either two or three Picard iterations; it no longer includes a Newtonian comparison.
 
-1. Newtonian KDK, 64 substeps, with J2/J4/J6.
-2. EIH 1PN KDK, 64 substeps, with two Picard iterations and J2/J4/J6.
-3. EIH 1PN KDK, 64 substeps, with three Picard iterations and J2/J4/J6.
+The run already in progress when this configuration was changed (run [#52375912845](https://github.com/ifaac/Gravity-Simulator-3D/actions/runs/52375912845)) was created from the previous 64-substep, three-configuration workflow definition. The connected GitHub tools available here do not expose an action to cancel a running workflow, so that already-started run may still need to be cancelled manually from its Actions page. No further push-triggered five-year runs will be created.
 
-Every case retains all 64 bodies: the Sun, all 8 planets and all 55 moons. The workflow builds the Wasm modules first, then runs the three five-year configurations as separate matrix jobs. It saves checkpoint-by-checkpoint progress, per-body position and velocity errors, and final summaries as workflow artifacts, including partial results if a long-running job is interrupted.
-
-**No completed five-year JPL result is available yet.** The first C++/WebAssembly workflow successfully built and tested the scalar and SIMD modules, but the three validation jobs stopped before simulation because the shell-variable interpolation in the JPL reference-artifact URL was escaped, producing an invalid download URL. That workflow definition has now been corrected and the new run must complete before we can report any five-year errors. Until then, this backend remains experimental and must not replace the production JavaScript integrators.
-
-[Open the five-year WebAssembly KDK validation workflow](https://github.com/ifaac/Gravity-Simulator-3D/actions/runs/52363265365).
+When a long-horizon validation is deliberately needed, start it manually from GitHub Actions. Its future matrix is EIH-only at the same 8-substep setting as the live JavaScript engine.
 
 ## Current status and next steps
 

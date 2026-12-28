@@ -1,16 +1,6 @@
-name: Five-year JPL validation - C++ WebAssembly KDK
+name: Optional five-year JPL validation - EIH KDK (8 substeps)
 
 on:
-  push:
-    branches:
-      - "wasm/emscripten-physics-core"
-    paths:
-      - "wasm/validate_5yr_jpl.cjs"
-      - "wasm/gravity_core.cpp"
-      - "wasm/bridge.js"
-      - "wasm/build-and-test.sh"
-      - "wasm/Dockerfile"
-      - ".github/workflows/wasm-kdk-five-year-jpl.yml"
   workflow_dispatch:
 
 permissions:
@@ -53,13 +43,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: newtonian-kdk-64
-            engine: newtonian
-            iterations: 0
-          - name: eih-kdk-64-two-iterations
+          - name: eih-kdk-8-two-iterations
             engine: eih
             iterations: 2
-          - name: eih-kdk-64-three-iterations
+          - name: eih-kdk-8-three-iterations
             engine: eih
             iterations: 3
 
@@ -100,7 +87,7 @@ jobs:
           OUTPUT_DIR: validation-results/${{ matrix.name }}
           VALIDATION_ENGINE: ${{ matrix.engine }}
           VALIDATION_ITERATIONS: ${{ matrix.iterations }}
-          VALIDATION_SUBSTEPS: "64"
+          VALIDATION_SUBSTEPS: "8"
         run: node wasm/validate_5yr_jpl.cjs
 
       - name: Preserve full or partial validation results
