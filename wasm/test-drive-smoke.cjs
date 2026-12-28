@@ -132,6 +132,7 @@ const TEST_URL = new URL("wasm/test-drive.html", BASE_URL).toString();
     await page.locator("#wasmIterations").selectOption("2");
     const compareEihTwo = await compareAndRead();
     assert.match(compareEihTwo, /EIH 1PN KDK \(2 Picard iterations\)/);
+    assertBenchmarkResult(compareEihTwo, "EIH 1PN KDK \\(2 Picard iterations\\)");
 
     await page.locator("#physicsModel").selectOption("newtonian");
     const compareNewtonian = await compareAndRead();
