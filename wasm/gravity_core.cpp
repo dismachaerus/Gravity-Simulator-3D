@@ -91,11 +91,11 @@ struct Rk4Workspace {
 };
 
 struct KdkWorkspace {
-  std::vector<double> p0, v0, a0, a1, vhalf, pnext;
+  std::vector<double> p0, v0, a0, a1, vhalf, pnext, vguess;
 
   void resize(std::size_t n) {
     p0.resize(n); v0.resize(n); a0.resize(n); a1.resize(n);
-    vhalf.resize(n); pnext.resize(n);
+    vhalf.resize(n); pnext.resize(n); vguess.resize(n);
   }
 };
 }  // namespace
@@ -767,6 +767,130 @@ extern "C" int32_t gravity_newtonian_zonal_kdk_step(
     for (std::size_t i = 0; i < dof; ++i) {
       next_positions_xyz[i] = pnext[i];
       next_velocities_xyz[i] = vhalf[i] + half_step * a1[i];
+      next_accelerations_xyz[i] = a1[i];
+    }
+    return kOk;
+  } catch (...) {
+    return kInternalError;
+  }
+}
+
+
+/*
+ * Velocity-dependent EIH 1PN KDK step.
+ *
+ * The first kick and drift are explicit:
+ *   v_half = v_n + h/2 a(q_n, v_n)
+ *   q_next = q_n + h v_half
+ *
+ * The final kick is the implicit equation:
+ *   v_next = v_half + h/2 a(q_next, v_next)
+ *
+ * Solve the final-kick equation by a fixed number (2 or 3) of Picard
+ * iterations. The final acceleration cache is then refreshed at the accepted
+ * (q_next, v_next) state for the next substep.
+ */
+extern "C" int32_t gravity_eih1pn_zonal_kdk_step(
+    int32_t body_count,
+    double time_step,
+    double gravitational_constant,
+    double speed_of_light,
+    double softening,
+    const double* masses,
+    const double* positions_xyz,
+    const double* velocities_xyz,
+    const double* zonal_reference_radii,
+    const double* zonal_j2,
+    const double* zonal_j4,
+    const double* zonal_j6,
+    const double* spin_axes_xyz,
+    const double* initial_accelerations_xyz,
+    int32_t acceleration_is_valid,
+    int32_t fixed_point_iterations,
+    double* next_positions_xyz,
+    double* next_velocities_xyz,
+    double* next_accelerations_xyz,
+    int32_t include_zonal) {
+  if (!std::isfinite(time_step) || time_step <= 0.0 ||
+      body_count < 0 ||
+      !std::isfinite(gravitational_constant) || gravitational_constant < 0.0 ||
+      !std::isfinite(speed_of_light) || speed_of_light <= 0.0 ||
+      !std::isfinite(softening) || softening < 0.0 ||
+      !next_positions_xyz || !next_velocities_xyz ||
+      !next_accelerations_xyz || !initial_accelerations_xyz ||
+      (acceleration_is_valid != 0 && acceleration_is_valid != 1) ||
+      (include_zonal != 0 && include_zonal != 1) ||
+      (fixed_point_iterations != 2 && fixed_point_iterations != 3)) {
+    return kInvalidArgument;
+  }
+  if (body_count == 0) return kOk;
+  if (!masses || !positions_xyz || !velocities_xyz ||
+      (include_zonal != 0 &&
+       (!zonal_reference_radii || !zonal_j2 || !zonal_j4 ||
+        !zonal_j6 || !spin_axes_xyz))) return kInvalidArgument;
+  if (include_zonal != 0 && softening != 0.0) return kUnsupportedSoftening;
+
+  try {
+    const std::size_t n = static_cast<std::size_t>(body_count);
+    const std::size_t dof = 3 * n;
+    static KdkWorkspace workspace;
+    workspace.resize(dof);
+    auto& p0 = workspace.p0;
+    auto& v0 = workspace.v0;
+    auto& a0 = workspace.a0;
+    auto& a1 = workspace.a1;
+    auto& vhalf = workspace.vhalf;
+    auto& pnext = workspace.pnext;
+    auto& vguess = workspace.vguess;
+
+    p0.assign(positions_xyz, positions_xyz + dof);
+    v0.assign(velocities_xyz, velocities_xyz + dof);
+    std::fill(a0.begin(), a0.end(), 0.0);
+    std::fill(a1.begin(), a1.end(), 0.0);
+
+    auto evaluate = [&](const double* p, const double* v,
+                        double* a) -> int32_t {
+      return gravity_eih1pn_zonal(
+          body_count, gravitational_constant, speed_of_light, softening,
+          masses, p, v, zonal_reference_radii,
+          zonal_j2, zonal_j4, zonal_j6, spin_axes_xyz,
+          a, include_zonal);
+    };
+
+    int32_t status = kOk;
+    if (acceleration_is_valid != 0) {
+      for (std::size_t i = 0; i < dof; ++i) {
+        if (!std::isfinite(initial_accelerations_xyz[i])) return kInvalidBody;
+        a0[i] = initial_accelerations_xyz[i];
+      }
+    } else {
+      status = evaluate(p0.data(), v0.data(), a0.data());
+      if (status != kOk) return status;
+    }
+
+    const double half_step = time_step * 0.5;
+    for (std::size_t i = 0; i < dof; ++i) {
+      vhalf[i] = v0[i] + half_step * a0[i];
+      pnext[i] = p0[i] + time_step * vhalf[i];
+      vguess[i] = vhalf[i];
+    }
+
+    for (int32_t iteration = 0;
+         iteration < fixed_point_iterations; ++iteration) {
+      status = evaluate(pnext.data(), vguess.data(), a1.data());
+      if (status != kOk) return status;
+      for (std::size_t i = 0; i < dof; ++i) {
+        vguess[i] = vhalf[i] + half_step * a1[i];
+      }
+    }
+
+    /* Cache acceleration evaluated at the accepted end-of-step velocity. */
+    status = evaluate(pnext.data(), vguess.data(), a1.data());
+    if (status != kOk) return status;
+
+    for (std::size_t i = 0; i < dof; ++i) {
+      next_positions_xyz[i] = pnext[i];
+      next_velocities_xyz[i] = vguess[i];
       next_accelerations_xyz[i] = a1[i];
     }
     return kOk;
