@@ -67,4 +67,63 @@ for(const b of orbit)for(const key of ["x","y","z","vx","vy","vz","ax","ay","az"
  assert(Number.isFinite(b[key]),"RK4 generated non-finite "+key);
 assert(valid,"RK4 did not leave the acceleration cache valid");
 
+// EIH can add the same planetary zonal acceleration increment as Newtonian.
+// This is an explicitly hybrid 1PN point-mass + Newtonian J2/J4/J6 model.
+{
+ const source=body(1,0,0,0,0,0,0);
+ source.zonalGravity={
+  referenceRadius:1,
+  J2:0.12,J4:-0.015,J6:0.002,
+  spinAxis:[0,0,1]
+ };
+ const target=body(1e-8,2,0.3,0.2,0.01,0.2,-0.03);
+ const base=[source,target].map(b=>Object.assign({},b));
+ const withField=[source,target].map(b=>Object.assign({},b));
+ const nBase=[source,target].map(b=>Object.assign({},b));
+ const nField=[source,target].map(b=>Object.assign({},b));
+
+ E.computeAccelerations({
+  bodies:base,G:1,softening:0,
+  settings:{speedOfLight:50,zonalHarmonics:false},units:{}
+ });
+ E.computeAccelerations({
+  bodies:withField,G:1,softening:0,
+  settings:{speedOfLight:50,zonalHarmonics:true},units:{}
+ });
+ N.computeAccelerations({bodies:nBase,G:1,softening:0,settings:{zonalHarmonics:false}});
+ N.computeAccelerations({bodies:nField,G:1,softening:0,settings:{zonalHarmonics:true}});
+
+ let momentumX=0,momentumY=0,momentumZ=0;
+ for(let i=0;i<base.length;i++){
+  const dx=withField[i].ax-base[i].ax;
+  const dy=withField[i].ay-base[i].ay;
+  const dz=withField[i].az-base[i].az;
+  close(dx,nField[i].ax-nBase[i].ax,2e-15,"EIH shared zonal increment ax["+i+"]");
+  close(dy,nField[i].ay-nBase[i].ay,2e-15,"EIH shared zonal increment ay["+i+"]");
+  close(dz,nField[i].az-nBase[i].az,2e-15,"EIH shared zonal increment az["+i+"]");
+  momentumX+=withField[i].m*dx;
+  momentumY+=withField[i].m*dy;
+  momentumZ+=withField[i].m*dz;
+ }
+ close(momentumX,0,1e-20,"zonal translational reaction momentum x");
+ close(momentumY,0,1e-20,"zonal translational reaction momentum y");
+ close(momentumZ,0,1e-20,"zonal translational reaction momentum z");
+
+ // A metadata-bearing body must not change EIH when the option is disabled.
+ const disabled=[source,target].map(b=>Object.assign({},b));
+ E.computeAccelerations({
+  bodies:disabled,G:1,softening:0,
+  settings:{speedOfLight:50,zonalHarmonics:false},units:{}
+ });
+ for(let i=0;i<base.length;i++)for(const key of ["ax","ay","az"])
+  close(disabled[i][key],base[i][key],0,"disabled EIH zonal "+key);
+
+ // The exterior harmonic model must never run with gravitational softening.
+ assert.throws(()=>E.computeAccelerations({
+  bodies:[source,target].map(b=>Object.assign({},b)),
+  G:1,softening:0.01,
+  settings:{speedOfLight:50,zonalHarmonics:true},units:{}
+ }),/requires zero gravitational softening/);
+}
+
 console.log("EIH 1PN and RK4 regression tests: all checks passed");
