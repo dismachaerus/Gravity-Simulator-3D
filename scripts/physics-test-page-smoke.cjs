@@ -40,8 +40,14 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
     assert.equal(startup.bodyCount, 64);
     const physicsModelGap = await page.locator('label[for="physicsModel"]').evaluate(label =>
       getComputedStyle(label).marginBottom);
-    assert.equal(physicsModelGap, "10px",
-      "The Physics model label should have exactly 10px of space before its dropdown.");
+    assert.equal(physicsModelGap, "6px",
+      "The Physics model label should have exactly 6px of space before its dropdown.");
+    const zeroMomentumGap = await page.locator("#physicsModelHint").evaluate(hint => {
+      const buttonRow = hint.nextElementSibling;
+      return Math.round(buttonRow.getBoundingClientRect().top - hint.getBoundingClientRect().bottom);
+    });
+    assert.equal(zeroMomentumGap, 6,
+      "The Set total momentum to zero row should have exactly 6px of space after the physics hint.");
     assert.equal(startup.playLabel, "Pause",
       "The original default preset should retain the simulator's auto-play behaviour.");
 
