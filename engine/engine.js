@@ -19,18 +19,29 @@ function syncPhysicsModelUI(){
  var model=selectedPhysicsModel||physics.model||"newtonian";
  var zonalControl=$("zonalHarmonicsControl"),zonalInput=$("zonalHarmonics"),zonalHint=$("zonalHarmonicsHint");
  var zonalAvailable=physics.zonalHarmonicsAvailable===true&&!isEmptySpace;
+  var eihIterationsWrap=$("eihIterationsWrap");
+  if(eihIterationsWrap)eihIterationsWrap.style.display=model==="eih1pn"?"":"none";
  if(select&&select.value!==model)select.value=model;
  var showZonalControl=zonalAvailable&&model==="newtonian";
  if(zonalControl){zonalControl.hidden=!showZonalControl;zonalControl.style.display=showZonalControl?"":"none"}
  if(zonalInput)zonalInput.checked=selectedZonalHarmonics;
  if(zonalHint){zonalHint.hidden=!showZonalControl;zonalHint.style.display=showZonalControl?"":"none"}
  if(hint)hint.textContent=model==="eih1pn"
-  ?"Full N-body EIH 1PN point-mass gravity. Uses unsoftened forces and RK4; the 1PN approximation is not exact General Relativity."
+  ?"Full N-body EIH 1PN point-mass gravity. Uses unsoftened implicit KDK with 8 substeps and 2 or 3 final-kick iterations; this is not exact General Relativity."
   :(zonalAvailable&&selectedZonalHarmonics
     ?"Newtonian gravity with planetary oblateness and fixed spin-axis zonal harmonics (J2/J4/J6 where available), using the existing KDK integrator."
     :"Newtonian point-mass gravity with the preset’s existing softening and KDK integration.");
 }
 function activeIntegrationSettings(){return activePresetSettings().integration||{}}
+function activeIntegratorConfiguration(){
+ var physics=activePhysicsSettings(),model=window.GravityPhysicsModels[physics.model],isEih=physics.model==="eih1pn";
+ var iterationsControl=$("eihIterations");
+ return {
+  method:model&&model.integrator||activeIntegrationSettings().method,
+  substeps:isEih?8:64,
+  fixedPointIterations:isEih&&iterationsControl&&iterationsControl.value==="3"?3:(isEih?2:0)
+ };
+}
 var presetUIOwner=null,presetUIInstance=null;
 function syncPresetUI(){
  var d=isEmptySpace?null:activePresetDefinition();
@@ -179,10 +190,9 @@ function collide(){
  if(!result)return;bodies=result.bodies;sel=result.selected;followed=result.followed;if(result.changed)accOK=false;
 }
 function step(){
- var q=activeIntegrationSettings(),physics=activePhysicsSettings(),model=window.GravityPhysicsModels[physics.model];
- var method=model&&model.integrator||q.method,integrator=window.GravityIntegrators[method];
+ var q=activeIntegrationSettings(),config=activeIntegratorConfiguration(),integrator=window.GravityIntegrators[config.method];
  if(!integrator||typeof integrator.advance!=="function")throw new Error("Invalid active integrator.");
- integrator.advance({bodies:bodies,getBodies:function(){return bodies},timeStep:q.timeStep,substeps:q.substeps,computeAccelerations:accel,accelerationIsValid:function(){return accOK},collide:collide});
+ integrator.advance({bodies:bodies,getBodies:function(){return bodies},timeStep:q.timeStep,substeps:config.substeps,fixedPointIterations:config.fixedPointIterations,computeAccelerations:accel,accelerationIsValid:function(){return accOK},collide:collide});
  t+=q.timeStep;recordTrailSamples();
 }
 function com(){
@@ -659,7 +669,9 @@ $("physicsModel").onchange=function(){
  if(!window.GravityPhysicsModels[model]){syncPhysicsModelUI();return}
  selectedPhysicsModel=model;accOK=false;syncPhysicsModelUI();info();
 };
-$("zonalHarmonics").onchange=function(){
+var eihIterationsControl=$("eihIterations");
+ if(eihIterationsControl)eihIterationsControl.onchange=function(){syncPhysicsModelUI();info();};
+ $("zonalHarmonics").onchange=function(){
  selectedZonalHarmonics=!!this.checked;accOK=false;syncPhysicsModelUI();info();
 };
 $("zeroMomentum").onclick=function(){
@@ -720,7 +732,7 @@ function refreshPresets(selected){
   if(presets[keep])syncPresetSelection(keep);else pre.selectedIndex=-1;
 }
 window.GravitySimulator={
-  snapshot:function(){var d=activePresetDefinition();return{baseId:d.baseId||d.id,presetName:d.name,emptySpace:isEmptySpace,physicsModel:activePhysicsSettings().model,zonalHarmonics:activePhysicsSettings().zonalHarmonics===true,elapsedSimulationTime:t,bodies:bodies}},
+  snapshot:function(){var d=activePresetDefinition(),config=activeIntegratorConfiguration();return{baseId:d.baseId||d.id,presetName:d.name,emptySpace:isEmptySpace,physicsModel:activePhysicsSettings().model,zonalHarmonics:activePhysicsSettings().zonalHarmonics===true,integrationMethod:config.method,integrationSubsteps:config.substeps,fixedPointIterations:config.fixedPointIterations,elapsedSimulationTime:t,bodies:bodies}},
   refreshPresets:refreshPresets,
   loadPreset:function(name){load(name)},
   startEmpty:startEmpty,
