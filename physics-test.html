@@ -156,9 +156,9 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
 <p class="sub">A real-time, three-dimensional gravitational N-body simulation. Every body influences every other body along all three spatial axes.</p>
 <div id="physicsTestNote" style="margin:10px 0 14px;padding:11px 12px;border:1px solid rgba(115,234,255,.55);border-radius:8px;background:rgba(8,12,39,.72);box-shadow:0 4px 16px rgba(0,0,0,.2)">
   <div style="font-size:11px;font-weight:750;letter-spacing:.08em;color:#83efff">PHYSICS ENGINE TEST</div>
-  <p style="margin:6px 0;color:#f4edff;font-size:12px">Starts paused with <b>Binary star and a planet</b> (3 bodies). In <b>Simulation</b>, switch between Newtonian and EIH 1PN, then press <b>Step</b> to compare the motion from the same starting state. Switching engines does not reload the system or erase its trails.</p>
-  <p style="margin:0;color:#b8c5e8;font-size:11px">Use the <b>Preset</b> menu to try the 64-body Solar System and other systems. All built-in presets retain their original initial conditions. Reset returns to the selected preset's initial state while retaining the selected engine.</p>
-  <p id="physicsTestStatus" aria-live="polite" style="margin:7px 0 0;color:#83efff;font-size:11px;font-weight:650">Preparing the three-body test…</p>
+  <p style="margin:6px 0;color:#f4edff;font-size:12px">This page opens paused with the simulator's original default preset, <b>Solar System (24 Dec 2026)</b> (64 bodies). In <b>Simulation</b>, choose Newtonian gravity or EIH 1PN. Switching models preserves the current system state and its trails; it does not reload the preset.</p>
+  <p style="margin:0;color:#b8c5e8;font-size:11px">To compare both models from identical initial conditions, select a model, press <b>Reset</b>, pause, and then press <b>Step</b>. Repeat with the other model. Reset restores the selected preset's original initial conditions while retaining the selected engine. Use the <b>Preset</b> menu to explore the other built-in systems; they retain their original initial conditions and default to Newtonian gravity.</p>
+  <p id="physicsTestStatus" aria-live="polite" style="margin:7px 0 0;color:#83efff;font-size:11px;font-weight:650">Preparing the 64-body Solar System test…</p>
 </div>
 <div class="row"><button id="readme">Read me: physics &amp; orbital drift</button></div>
 <div id="myPresetsHost"></div>
@@ -232,7 +232,7 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
       return;
     }
     try {
-      window.GravitySimulator.loadPreset("Binary star and a planet");
+      window.GravitySimulator.loadPreset("Solar System (24 Dec 2026)");
       var play = document.getElementById("play");
       if (play && play.textContent.trim() === "Pause") play.click();
       var model = document.getElementById("physicsModel");
