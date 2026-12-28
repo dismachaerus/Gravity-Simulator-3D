@@ -475,8 +475,10 @@ extern "C" int32_t gravity_newtonian_zonal(
 
   try {
     const std::size_t n = static_cast<std::size_t>(body_count);
-    std::vector<double> ax(n, 0.0), ay(n, 0.0), az(n, 0.0);
-    std::vector<double> cx(n, 0.0), cy(n, 0.0), cz(n, 0.0);
+    static ForceWorkspace workspace;
+    workspace.reset(n);
+    auto& ax = workspace.ax; auto& ay = workspace.ay; auto& az = workspace.az;
+    auto& cx = workspace.cx; auto& cy = workspace.cy; auto& cz = workspace.cz;
 
     for (std::size_t i = 0; i < n; ++i) {
       if (!std::isfinite(masses[i]) || masses[i] < 0.0 ||
@@ -520,8 +522,8 @@ extern "C" int32_t gravity_newtonian_zonal(
         if (!(axis_length > 0.0) || !std::isfinite(axis_length)) return kInvalidBody;
       }
 
-      std::vector<double> zx(n, 0.0), zy(n, 0.0), zz(n, 0.0);
-      std::vector<double> zcx(n, 0.0), zcy(n, 0.0), zcz(n, 0.0);
+      auto& zx = workspace.zx; auto& zy = workspace.zy; auto& zz = workspace.zz;
+      auto& zcx = workspace.zcx; auto& zcy = workspace.zcy; auto& zcz = workspace.zcz;
       const int orders[3] = {2, 4, 6};
       for (std::size_t source = 0; source < n; ++source) {
         const double reference_radius = zonal_reference_radii[source];
