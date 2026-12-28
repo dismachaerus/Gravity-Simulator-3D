@@ -1,36 +1,76 @@
 $ErrorActionPreference = "Stop"
 $root = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot ".."))
-$listener = New-Object System.Net.HttpListener
-$listener.Prefixes.Add("http://127.0.0.1:8765/")
+$listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 8765)
+
+function Send-Response {
+    param(
+        [System.IO.Stream]$Stream,
+        [int]$StatusCode,
+        [string]$StatusText,
+        [string]$ContentType,
+        [byte[]]$Body,
+        [string]$Method
+    )
+    $crlf = [string][char]13 + [char]10
+    $header = "HTTP/1.1 $StatusCode $StatusText" + $crlf +
+        "Content-Type: $ContentType" + $crlf +
+        "Content-Length: $($Body.Length)" + $crlf +
+        "Cache-Control: no-store" + $crlf +
+        "X-Content-Type-Options: nosniff" + $crlf +
+        "Connection: close" + $crlf + $crlf
+    $headerBytes = [System.Text.Encoding]::ASCII.GetBytes($header)
+    $Stream.Write($headerBytes, 0, $headerBytes.Length)
+    if ($Method -ne "HEAD" -and $Body.Length -gt 0) {
+        $Stream.Write($Body, 0, $Body.Length)
+    }
+    $Stream.Flush()
+}
+
 try {
     $listener.Start()
     Write-Host ""
     Write-Host "Gravity Simulator test server is running."
     Write-Host "Open: http://127.0.0.1:8765/wasm/test-drive.html"
     Write-Host "Serving only from: $root"
-    Write-Host "Press Ctrl+C or close this window to stop."
+    Write-Host "Bound to loopback only. Press Ctrl+C or close this window to stop."
     Write-Host ""
-    while ($listener.IsListening) {
-        $context = $listener.GetContext()
+    while ($true) {
+        $client = $listener.AcceptTcpClient()
+        $stream = $client.GetStream()
+        $reader = [System.IO.StreamReader]::new(
+            $stream, [System.Text.Encoding]::ASCII, $false, 1024, $true
+        )
+        $method = "GET"
         try {
-            $relative = [System.Uri]::UnescapeDataString($context.Request.Url.AbsolutePath.TrimStart('/'))
-            if ([string]::IsNullOrWhiteSpace($relative)) { $relative = "index.html" }
+            $requestLine = $reader.ReadLine()
+            if ($null -eq $requestLine) { continue }
+            $parts = $requestLine.Split(' ')
+            if ($parts.Length -lt 2) {
+                $body = [System.Text.Encoding]::UTF8.GetBytes("Bad request")
+                Send-Response $stream 400 "Bad Request" "text/plain; charset=utf-8" $body $method
+                continue
+            }
+            $method = $parts[0].ToUpperInvariant()
+            $requestPath = ($parts[1] -split '\?')[0]
+            $relative = [System.Uri]::UnescapeDataString($requestPath.TrimStart('/'))
             $relative = $relative.Replace('/', [System.IO.Path]::DirectorySeparatorChar)
             $file = [System.IO.Path]::GetFullPath((Join-Path $root $relative))
-            $prefix = $root.TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar
+            $prefix = $root.TrimEnd([System.IO.Path]::DirectorySeparatorChar) +
+                [System.IO.Path]::DirectorySeparatorChar
             if (-not ($file.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) -or
                       $file.Equals($root, [System.StringComparison]::OrdinalIgnoreCase))) {
-                $context.Response.StatusCode = 403
-                $context.Response.Close()
+                $body = [System.Text.Encoding]::UTF8.GetBytes("Forbidden")
+                Send-Response $stream 403 "Forbidden" "text/plain; charset=utf-8" $body $method
+                continue
+            }
+            if ($method -notin @("GET", "HEAD")) {
+                $body = [System.Text.Encoding]::UTF8.GetBytes("Method not allowed")
+                Send-Response $stream 405 "Method Not Allowed" "text/plain; charset=utf-8" $body $method
                 continue
             }
             if (-not [System.IO.File]::Exists($file)) {
-                $context.Response.StatusCode = 404
-                $bytes = [System.Text.Encoding]::UTF8.GetBytes("Not found")
-                $context.Response.ContentType = "text/plain; charset=utf-8"
-                $context.Response.ContentLength64 = $bytes.Length
-                $context.Response.OutputStream.Write($bytes, 0, $bytes.Length)
-                $context.Response.Close()
+                $body = [System.Text.Encoding]::UTF8.GetBytes("Not found")
+                Send-Response $stream 404 "Not Found" "text/plain; charset=utf-8" $body $method
                 continue
             }
             $extension = [System.IO.Path]::GetExtension($file).ToLowerInvariant()
@@ -43,25 +83,22 @@ try {
                 ".txt"  { "text/plain; charset=utf-8" }
                 default { "application/octet-stream" }
             }
-            $bytes = [System.IO.File]::ReadAllBytes($file)
-            $context.Response.StatusCode = 200
-            $context.Response.ContentType = $contentType
-            $context.Response.Headers.Add("Cache-Control", "no-store")
-            $context.Response.ContentLength64 = $bytes.Length
-            if ($context.Request.HttpMethod -ne "HEAD") {
-                $context.Response.OutputStream.Write($bytes, 0, $bytes.Length)
-            }
-            $context.Response.Close()
+            $body = [System.IO.File]::ReadAllBytes($file)
+            Send-Response $stream 200 "OK" $contentType $body $method
         }
         catch {
             try {
-                $context.Response.StatusCode = 500
-                $context.Response.Close()
+                $body = [System.Text.Encoding]::UTF8.GetBytes("Internal server error")
+                Send-Response $stream 500 "Internal Server Error" "text/plain; charset=utf-8" $body $method
             } catch {}
+        }
+        finally {
+            $reader.Dispose()
+            $stream.Dispose()
+            $client.Close()
         }
     }
 }
 finally {
-    if ($listener.IsListening) { $listener.Stop() }
-    $listener.Close()
+    $listener.Stop()
 }
