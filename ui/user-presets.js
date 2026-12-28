@@ -60,7 +60,7 @@ panel.innerHTML=[
 '<div class="us-how-grid">',
 '<div class="us-how"><b>Enter exact values.</b> In the Bodies section, fill in <b>Mass (m)</b>, position <b>x, y, z</b>, and velocity <b>vx, vy, vz</b>. Press <b>Add body</b> to create a body with those values.</div>',
 '<div class="us-how"><b>Place by dragging.</b> Enable <b>Place by dragging on the canvas</b>. Drag start sets the x-y position; drag direction and length set x-y velocity (scaled by 0.1). The <b>z</b> and <b>vz</b> boxes set the third dimension.</div>',
-'<div class="us-how"><b>Edit an existing body.</b> Click a body to select it. Change the fields and press <b>Update selected</b>. Only fields changed since selection are applied, so untouched values stay as they were.</div>',
+'<div class="us-how"><b>Edit or move an existing body.</b> Click a body to select it. Change fields and press <b>Update selected</b>; only changed fields are applied. To reposition it by mouse, leave <b>Place by dragging on the canvas</b> unchecked and enable <b>Move selected body by dragging</b> beneath it. Drag the selected body to set its new x-y position; z comes from the z box, while mass and velocity stay unchanged.</div>',
 '<div class="us-how"><b>Remove a body.</b> Select it and press <b>Delete</b>. To begin again, start with empty space. The simulation pauses automatically when you create a blank system.</div>',
 '</div>',
 '<div class="us-play-reminder"><strong>Final step · press Play</strong><span>A new empty system starts paused. After you have added your bodies and set their values, press <b>Play</b> in the Simulation section to start the motion.</span></div>',
