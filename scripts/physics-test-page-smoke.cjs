@@ -38,6 +38,10 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
     assert.equal(startup.presetName, "Solar System (24 Dec 2026)");
     assert.equal(startup.physicsModel, "newtonian");
     assert.equal(startup.bodyCount, 64);
+    const physicsModelTopGap = await page.locator('label[for="physicsModel"]').evaluate(label =>
+      getComputedStyle(label.previousElementSibling).marginBottom);
+    assert.equal(physicsModelTopGap, "9px",
+      "There should be exactly 9px between the Pause/Step/Reset/Theme row and the Physics model label.");
     const physicsModelGap = await page.locator('label[for="physicsModel"]').evaluate(label =>
       getComputedStyle(label).marginBottom);
     assert.equal(physicsModelGap, "6px",
