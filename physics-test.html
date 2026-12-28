@@ -155,9 +155,9 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
 <h1>Gravity Simulator 3D</h1>
 <p class="sub">A real-time, three-dimensional gravitational N-body simulation. Every body influences every other body along all three spatial axes.</p>
 <div id="physicsTestNote" style="margin:10px 0 14px;padding:11px 12px;border:1px solid rgba(115,234,255,.55);border-radius:8px;background:rgba(8,12,39,.72);box-shadow:0 4px 16px rgba(0,0,0,.2)">
-  <div style="font-size:11px;font-weight:750;letter-spacing:.08em;color:#83efff">PHYSICS ENGINE TEST · DRAFT PR #8</div>
-  <p style="margin:6px 0;color:#f4edff;font-size:12px">Starts paused with <b>Binary star and a planet</b> (3 bodies). In Simulation, switch between Newtonian and EIH 1PN, then press <b>Step</b> to compare the motion from the same starting state. Switching engines does not reload the system or erase its trails.</p>
-  <p style="margin:0;color:#b8c5e8;font-size:11px">Use the Preset menu to try the 64-body Solar System and other systems. Reset returns to the selected preset's initial state while retaining the selected engine.</p>
+  <div style="font-size:11px;font-weight:750;letter-spacing:.08em;color:#83efff">PHYSICS ENGINE TEST</div>
+  <p style="margin:6px 0;color:#f4edff;font-size:12px">Starts paused with <b>Binary star and a planet</b> (3 bodies). In <b>Simulation</b>, switch between Newtonian and EIH 1PN, then press <b>Step</b> to compare the motion from the same starting state. Switching engines does not reload the system or erase its trails.</p>
+  <p style="margin:0;color:#b8c5e8;font-size:11px">Use the <b>Preset</b> menu to try the 64-body Solar System and other systems. All built-in presets retain their original initial conditions. Reset returns to the selected preset's initial state while retaining the selected engine.</p>
   <p id="physicsTestStatus" aria-live="polite" style="margin:7px 0 0;color:#83efff;font-size:11px;font-weight:650">Preparing the three-body test…</p>
 </div>
 <div class="row"><button id="readme">Read me: physics &amp; orbital drift</button></div>
@@ -171,7 +171,7 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
 <div class="row"><button class="main" id="play">Pause</button><button id="step">Step</button><button id="reset">Reset</button><button id="theme">Theme</button></div>
 <label for="physicsModel">Physics model</label>
 <div class="row"><select id="physicsModel" aria-label="Physics model"><option value="newtonian">Newtonian gravity (default)</option><option value="eih1pn">Relativistic gravity — EIH 1PN</option></select></div>
-<p class="hint" id="physicsModelHint">Newtonian point-mass gravity with the preset’s existing softening and KDK integration.</p>
+<p class="hint" id="physicsModelHint" style="margin-bottom:14px">Newtonian point-mass gravity with the preset’s existing softening and KDK integration.</p>
 <div class="row"><button id="zeroMomentum">Set total momentum to zero</button></div>
 <p class="hint" style="margin-bottom:12px">Subtracts the centre-of-mass velocity from every body, removing common drift while preserving relative velocities. Trail history is restarted in the new reference frame.</p>
 <label for="speed">Speed <span id="speedVal">8.0×</span></label><input type="range" id="speed" min="1" max="60" value="8">
