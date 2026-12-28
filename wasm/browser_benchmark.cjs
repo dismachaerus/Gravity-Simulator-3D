@@ -59,7 +59,7 @@ async function runVariant(browser, variant) {
       "/wasm/browser_benchmark.html?variant=" + variant +
       "&steps=" + (process.env.BROWSER_BENCH_STEPS || 1000) +
       "&warmup=" + (process.env.BROWSER_BENCH_WARMUP || 100) +
-      "&substeps=" + (process.env.BROWSER_BENCH_SUBSTEPS || 4);
+      "&substeps=" + (process.env.BROWSER_BENCH_SUBSTEPS || 64);
     await page.goto(url, {waitUntil:"load",timeout:60000});
     await page.waitForFunction(() => window.__BENCH_DONE === true, null,
       {timeout:600000});
