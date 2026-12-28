@@ -179,6 +179,7 @@ const EXPECTED_PRESETS = [
       return {
         physicsModel: snapshot.physicsModel,
         elapsedSimulationTime: snapshot.elapsedSimulationTime,
+        trails: snapshot.bodies.map(b => b.tr.length),
         bodies: snapshot.bodies.map(b => ({ name:b.name,m:b.m,x:b.x,y:b.y,z:b.z,vx:b.vx,vy:b.vy,vz:b.vz }))
       };
     });
@@ -197,6 +198,8 @@ const EXPECTED_PRESETS = [
       "Changing the physics model must not reset or advance simulation time.");
     assert.deepEqual(afterModelSwitch.bodies, beforeModelSwitch.bodies,
       "Changing the physics model must not reload or move any body.");
+    assert.deepEqual(afterModelSwitch.trails, beforeModelSwitch.trails,
+      "Changing the physics model must not clear or rewrite trajectory trails.");
     await page.locator("#step").click();
     const afterEihStep = await page.evaluate(() => {
       const snapshot = window.GravitySimulator.snapshot();
@@ -212,6 +215,18 @@ const EXPECTED_PRESETS = [
     assert(afterEihStep.finite, "EIH integration produced a non-finite body state.");
     assert(afterEihStep.elapsedSimulationTime > beforeModelSwitch.elapsedSimulationTime,
       "EIH Step did not advance simulation time.");
+
+    // Reset remains an explicit reset operation, but preserves the selected engine.
+    await page.locator("#reset").click();
+    const resetEihState = await page.evaluate(() => {
+      const snapshot = window.GravitySimulator.snapshot();
+      return { physicsModel:snapshot.physicsModel, elapsedSimulationTime:snapshot.elapsedSimulationTime,
+        bodyCount:snapshot.bodies.length };
+    });
+    assert.equal(resetEihState.physicsModel,"eih1pn","Reset unexpectedly reverted to Newtonian.");
+    assert.equal(resetEihState.elapsedSimulationTime,0,"Reset did not restart simulation time.");
+    assert.equal(resetEihState.bodyCount,3,"Reset changed the selected built-in preset's body count.");
+    await page.locator("#play").click(); // pause reset playback before saving the test preset
 
     // A user preset must retain EIH when saved, reloaded and exported.
     const EIH_TEST_PRESET = "__eih_physics_smoke_test__";
