@@ -5,6 +5,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
   "physics/eih-1pn.js",
   "physics/merge-overlap.js",
   "integrators/leapfrog-kdk.js",
+  "integrators/eih-kdk.js",
   "integrators/runge-kutta-4.js",
   "presets/physical-display.js",
   "presets/registry.js",
@@ -31,7 +32,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
   var files = root.GRAVITY_SIMULATOR_SCRIPT_FILES;
   var currentScript = document.currentScript;
   var baseUrl = currentScript && currentScript.src ? currentScript.src : document.baseURI;
-  var assetVersion = "20261228-newtonian-zonal-1";
+  var assetVersion = "20261228-eih-kdk-1";
 
   function showLoadError(path) {
     var hud = document.getElementById("hud");
