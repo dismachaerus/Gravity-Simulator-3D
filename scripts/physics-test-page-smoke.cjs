@@ -46,8 +46,8 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
       const buttonRow = hint.nextElementSibling;
       return Math.round(buttonRow.getBoundingClientRect().top - hint.getBoundingClientRect().bottom);
     });
-    assert.equal(zeroMomentumGap, 6,
-      "The Set total momentum to zero row should have exactly 6px of space after the physics hint.");
+    assert.equal(zeroMomentumGap, 8,
+      "The Set total momentum to zero row should have exactly 8px of space after the physics hint.");
     assert.equal(startup.playLabel, "Pause",
       "The original default preset should retain the simulator's auto-play behaviour.");
 
