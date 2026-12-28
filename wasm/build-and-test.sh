@@ -17,7 +17,7 @@ COMMON_FLAGS=(
   -sEXPORT_NAME=createGravityWasm
   -sENVIRONMENT=web,node
   -sALLOW_MEMORY_GROWTH=1
-  -sEXPORTED_FUNCTIONS='["_gravity_eih1pn_zonal","_gravity_eih1pn_zonal_rk4_step","_gravity_newtonian_zonal","_gravity_newtonian_zonal_kdk_step","_malloc","_free"]'
+  -sEXPORTED_FUNCTIONS='["_gravity_eih1pn_zonal","_gravity_eih1pn_zonal_rk4_step","_gravity_newtonian_zonal","_gravity_newtonian_zonal_kdk_step","_gravity_eih1pn_zonal_kdk_step","_malloc","_free"]'
   -sEXPORTED_RUNTIME_METHODS='["HEAPF64"]'
 )
 
