@@ -206,6 +206,28 @@
       commitState(state);
     }
 
+    function advanceEihKdkSubstep(options) {
+      var state = prepare(options, true);
+      if (state.n === 0) return;
+      var iterations = options.fixedPointIterations == null
+        ? 2 : options.fixedPointIterations;
+      if (iterations !== 2 && iterations !== 3) {
+        throw new Error("EIH KDK fixed-point iterations must be 2 or 3.");
+      }
+      var status = Module._gravity_eih1pn_zonal_kdk_step(
+        state.n, options.timeStep, options.G, options.speedOfLight, state.softening,
+        buffers.masses.ptr, buffers.positions.ptr, buffers.velocities.ptr,
+        buffers.radii.ptr, buffers.j2.ptr, buffers.j4.ptr, buffers.j6.ptr,
+        buffers.axes.ptr, buffers.accelerations.ptr,
+        state.accelerationIsValid ? 1 : 0,
+        iterations,
+        buffers.nextPositions.ptr, buffers.nextVelocities.ptr,
+        buffers.nextAccelerations.ptr, state.includeZonal ? 1 : 0
+      );
+      checkStatus(status);
+      commitState(state);
+    }
+
     function dispose() {
       if (disposed) return;
       names.forEach(function (name) {
@@ -219,6 +241,7 @@
     return {
       advanceEihSubstep:advanceEihSubstep,
       advanceNewtonianSubstep:advanceNewtonianSubstep,
+      advanceEihKdkSubstep:advanceEihKdkSubstep,
       dispose:dispose,
       getCapacity:function () { return capacity; }
     };
