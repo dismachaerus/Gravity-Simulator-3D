@@ -46,6 +46,21 @@ const TEST_URL = new URL("wasm/test-drive.html", BASE_URL).toString();
     return state;
   }
 
+  async function compareAndRead() {
+    const output = page.locator("#backendBenchmarkResult");
+    const previous = await output.textContent();
+    await page.locator("#compareBackends").click();
+    await page.waitForFunction(previousText =>
+      document.querySelector("#backendBenchmarkResult").textContent !== previousText,
+      previous, { timeout:30000 }
+    );
+    await page.waitForFunction(() =>
+      document.querySelector("#backendBenchmarkResult").textContent.includes("Maximum final-state difference"),
+      null, { timeout:90000 }
+    );
+    return output.textContent();
+  }
+
   try {
     const response = await page.goto(TEST_URL, { waitUntil:"networkidle", timeout:60000 });
     assert(response && response.ok(),
@@ -95,32 +110,17 @@ const TEST_URL = new URL("wasm/test-drive.html", BASE_URL).toString();
       "JavaScript EIH must use the matching implicit KDK integrator.");
 
     const javascriptEihThree = await stepAndCheck("eih1pn");
-    await page.locator("#compareBackends").click();
-    await page.waitForFunction(() =>
-      document.querySelector("#backendBenchmarkResult").textContent.includes("Maximum final-state difference"),
-      null, { timeout:90000 }
-    );
-    const compareEihThree = await page.locator("#backendBenchmarkResult").textContent();
+    const compareEihThree = await compareAndRead();
     assert.match(compareEihThree, /EIH 1PN KDK \(3 Picard iterations\)/);
     assert.match(compareEihThree, /64 KDK substeps/);
     assert.match(compareEihThree, /identical cloned states/);
 
     await page.locator("#wasmIterations").selectOption("2");
-    await page.locator("#compareBackends").click();
-    await page.waitForFunction(() =>
-      document.querySelector("#backendBenchmarkResult").textContent.includes("Maximum final-state difference"),
-      null, { timeout:90000 }
-    );
-    const compareEihTwo = await page.locator("#backendBenchmarkResult").textContent();
+    const compareEihTwo = await compareAndRead();
     assert.match(compareEihTwo, /EIH 1PN KDK \(2 Picard iterations\)/);
 
     await page.locator("#physicsModel").selectOption("newtonian");
-    await page.locator("#compareBackends").click();
-    await page.waitForFunction(() =>
-      document.querySelector("#backendBenchmarkResult").textContent.includes("Maximum final-state difference"),
-      null, { timeout:90000 }
-    );
-    const compareNewtonian = await page.locator("#backendBenchmarkResult").textContent();
+    const compareNewtonian = await compareAndRead();
     assert.match(compareNewtonian, /Newtonian KDK/);
     assert.match(compareNewtonian, /64 KDK substeps/);
 
