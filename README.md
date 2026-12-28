@@ -178,7 +178,7 @@ The camera can follow the centre of mass, but this is a viewing choice and does 
 
 The Simulation panel offers two force models:
 
-- **Newtonian gravity (default):** the existing pairwise point-mass Newtonian model. Its preset-specific gravitational softening and KDK leapfrog integration are unchanged.
+- **Newtonian gravity (default):** the existing pairwise Newtonian model, retaining each preset’s softening and KDK leapfrog integration. In the Solar System preset, an optional planetary zonal-gravity correction adds measured rotational oblateness terms without changing the EIH model.
 - **Relativistic gravity — EIH 1PN:** the full N-body Einstein–Infeld–Hoffmann point-mass equations through first post-Newtonian order in harmonic barycentric coordinates. This includes leading weak-field, slow-motion relativistic corrections and velocity-dependent terms. It is an approximation to General Relativity, not an exact relativistic spacetime solver.
 
 EIH 1PN uses a fourth-order Runge–Kutta integrator because its acceleration depends on velocity as well as position. Unlike the Newtonian KDK method, classical RK4 is not symplectic; long integrations should be checked for timestep convergence and conservation drift. The EIH force is also more computationally expensive than Newtonian gravity. Performance depends on body count and hardware and should be benchmarked for the intended system.
