@@ -33,11 +33,19 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
       presetName: window.GravitySimulator.snapshot().presetName,
       physicsModel: window.GravitySimulator.snapshot().physicsModel,
       bodyCount: window.GravitySimulator.snapshot().bodies.length,
+      zonalHarmonics: window.GravitySimulator.snapshot().zonalHarmonics,
+      zonalBodyCount: window.GravitySimulator.snapshot().bodies.filter(b => b.zonalGravity).length,
       playLabel: document.querySelector("#play").textContent.trim()
     }));
     assert.equal(startup.presetName, "Solar System (24 Dec 2026)");
     assert.equal(startup.physicsModel, "newtonian");
     assert.equal(startup.bodyCount, 64);
+    assert.equal(startup.zonalHarmonics, true, "The Solar System preset should enable planetary zonal gravity by default.");
+    assert.equal(startup.zonalBodyCount, 8, "All eight planets should carry rotational-gravity metadata.");
+    assert(await page.locator("#zonalHarmonicsControl").isVisible(),
+      "The Solar System Newtonian zonal-gravity checkbox should be visible.");
+    assert(await page.locator("#zonalHarmonics").isChecked(),
+      "The Solar System zonal-gravity checkbox should start checked.");
     const physicsModelTopGap = await page.locator('label[for="physicsModel"]').evaluate(label =>
       getComputedStyle(label.previousElementSibling).marginBottom);
     assert.equal(physicsModelTopGap, "9px",
@@ -72,7 +80,30 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
       "The original preset should have a valid simulation time.");
     assert.equal(initial.playLabel, "Play", "The test pauses the simulation before comparing model switches.");
 
+    const zonalDisabledState = await page.evaluate(() => {
+      document.querySelector("#zonalHarmonics").checked = false;
+      document.querySelector("#zonalHarmonics").dispatchEvent(new Event("change", { bubbles: true }));
+      const snapshot = window.GravitySimulator.snapshot();
+      return {
+        zonalHarmonics: snapshot.zonalHarmonics,
+        elapsedSimulationTime: snapshot.elapsedSimulationTime,
+        bodies: snapshot.bodies.map(b => [b.name,b.m,b.x,b.y,b.z,b.vx,b.vy,b.vz]),
+        trails: snapshot.bodies.map(b => b.tr.length)
+      };
+    });
+    assert.equal(zonalDisabledState.zonalHarmonics, false, "Unchecking the option must disable the Newtonian zonal correction.");
+    assert.equal(zonalDisabledState.elapsedSimulationTime, initial.elapsedSimulationTime);
+    assert.deepEqual(zonalDisabledState.bodies, initial.bodies,
+      "Turning off zonal gravity must not reload or move the bodies.");
+    assert.deepEqual(zonalDisabledState.trails, initial.trails,
+      "Turning off zonal gravity must not clear trajectory history.");
+    await page.locator("#zonalHarmonics").check();
+    assert.equal(await page.evaluate(() => window.GravitySimulator.snapshot().zonalHarmonics), true,
+      "The Solar System zonal correction should be re-enableable.");
+
     await page.locator("#physicsModel").selectOption("eih1pn");
+    assert.equal(await page.locator("#zonalHarmonicsControl").isVisible(), false,
+      "The Newtonian zonal-gravity control should be hidden in EIH mode.");
     const switched = await page.evaluate(() => {
       const snapshot = window.GravitySimulator.snapshot();
       return {
@@ -114,12 +145,14 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
       const snapshot = window.GravitySimulator.snapshot();
       return {
         physicsModel: snapshot.physicsModel,
+        zonalHarmonics: snapshot.zonalHarmonics,
         elapsedSimulationTime: snapshot.elapsedSimulationTime,
         presetName: snapshot.presetName,
         bodyCount: snapshot.bodies.length
       };
     });
     assert.equal(reset.physicsModel, "eih1pn", "Reset must retain the selected engine.");
+    assert.equal(reset.zonalHarmonics, true, "Reset must retain the selected Newtonian zonal-gravity selection.");
     assert.equal(reset.elapsedSimulationTime, 0, "Reset must restore the preset's initial time.");
     assert.equal(reset.presetName, "Solar System (24 Dec 2026)");
     assert.equal(reset.bodyCount, 64);
