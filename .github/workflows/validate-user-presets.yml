@@ -76,9 +76,10 @@ jobs:
           node --check scripts/physics-test-page-smoke.cjs
           node --check tests/preset-store.test.cjs
           node --check tests/eih1pn.test.cjs
+          node --check tests/newtonian-zonal.test.cjs
 
       - name: Run preset-store and EIH physics regression tests
-        run: node tests/preset-store.test.cjs && node tests/eih1pn.test.cjs
+        run: node tests/preset-store.test.cjs && node tests/eih1pn.test.cjs && node tests/newtonian-zonal.test.cjs
 
       - name: Install Chromium test dependencies
         run: |
