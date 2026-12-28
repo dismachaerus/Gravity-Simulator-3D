@@ -218,8 +218,8 @@ const EXPECTED_PRESETS = [
       "EIH Step did not advance simulation time.");
 
     // Reset remains an explicit reset operation, but preserves the selected engine.
-    await page.locator("#reset").click();
     const resetEihState = await page.evaluate(() => {
+      document.querySelector("#reset").click();
       const snapshot = window.GravitySimulator.snapshot();
       return { physicsModel:snapshot.physicsModel, elapsedSimulationTime:snapshot.elapsedSimulationTime,
         bodyCount:snapshot.bodies.length };
