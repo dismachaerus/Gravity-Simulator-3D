@@ -7,7 +7,7 @@
   "use strict";
 
   /*
-   * UI-independent adapter for the Newtonian/KDK and EIH/RK4 Wasm paths.
+   * UI-independent adapter for Newtonian KDK, implicit EIH KDK and EIH RK4.
    * Owns reusable linear-memory buffers and makes one Wasm call per complete
    * integrator substep. JavaScript retains body objects and collision logic.
    */
@@ -16,6 +16,7 @@
         typeof Module._free !== "function" ||
         typeof Module._gravity_eih1pn_zonal_rk4_step !== "function" ||
         typeof Module._gravity_newtonian_zonal_kdk_step !== "function" ||
+        typeof Module._gravity_eih1pn_zonal_kdk_step !== "function" ||
         !Module.HEAPF64) {
       throw new Error("A compiled Emscripten gravity module is required.");
     }
