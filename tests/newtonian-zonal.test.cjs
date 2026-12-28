@@ -18,6 +18,7 @@ function pair(source,target,settings){
 {
  const original=[body(1,0,0,0),body(1e-12,2,0,0)];
  const disabled=original.map(b=>Object.assign({},b));
+ disabled[0].zonalGravity={referenceRadius:1,J2:0.1,J4:0.02,J6:0.03,spinAxis:[0,0,1]};
  const absent=original.map(b=>Object.assign({},b));
  N.computeAccelerations({bodies:original,G:1,softening:0});
  N.computeAccelerations({bodies:disabled,G:1,softening:0,settings:{zonalHarmonics:false}});
@@ -63,6 +64,31 @@ function pair(source,target,settings){
  pair(planet,probe,{zonalHarmonics:true});
  assert(Math.abs(probe.ay)>1e-5,"tilted spin axis must produce a cross-track acceleration");
  close(planet.m*planet.ay+probe.m*probe.ay,0,1e-25,"tilted-field reaction conserves linear momentum");
+}
+
+// Compare the combined 3D J2/J4/J6 acceleration with a finite-difference potential gradient.
+{
+ const source=body(1,0,0,0),probe=body(1e-12,3.1,-2.4,4.7);
+ source.zonalGravity={referenceRadius:1,J2:0.1,J4:-0.02,J6:0.003,spinAxis:[0.2,0.3,Math.sqrt(0.87)]};
+ const bodies=[source,probe];
+ N.computeAccelerations({bodies,G:1,softening:0,settings:{zonalHarmonics:true}});
+ function potential(position){
+  const r=Math.hypot(...position),axis=source.zonalGravity.spinAxis;
+  const mu=axis.reduce((sum,value,i)=>sum+value*position[i]/r,0);
+  const p2=(3*mu*mu-1)/2;
+  const p4=(35*Math.pow(mu,4)-30*mu*mu+3)/8;
+  const p6=(231*Math.pow(mu,6)-315*Math.pow(mu,4)+105*mu*mu-5)/16;
+  const shape=1-source.zonalGravity.J2*Math.pow(1/r,2)*p2
+    -source.zonalGravity.J4*Math.pow(1/r,4)*p4
+    -source.zonalGravity.J6*Math.pow(1/r,6)*p6;
+  return -shape/r;
+ }
+ const position=[probe.x,probe.y,probe.z],h=1e-4,components=["ax","ay","az"];
+ for(let axis=0;axis<3;axis++){
+  const plus=position.slice(),minus=position.slice();plus[axis]+=h;minus[axis]-=h;
+  const numeric=-(potential(plus)-potential(minus))/(2*h);
+  close(probe[components[axis]],numeric,2e-9,"finite-difference 3D zonal gradient "+components[axis]);
+ }
 }
 
 // The exterior harmonic expansion is not applied inside the source reference radius.
