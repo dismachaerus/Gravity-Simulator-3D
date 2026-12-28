@@ -32,6 +32,9 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
     const startup = await page.evaluate(() => ({
       presetName: window.GravitySimulator.snapshot().presetName,
       physicsModel: window.GravitySimulator.snapshot().physicsModel,
+      integrationMethod: window.GravitySimulator.snapshot().integrationMethod,
+      integrationSubsteps: window.GravitySimulator.snapshot().integrationSubsteps,
+      fixedPointIterations: window.GravitySimulator.snapshot().fixedPointIterations,
       bodyCount: window.GravitySimulator.snapshot().bodies.length,
       zonalHarmonics: window.GravitySimulator.snapshot().zonalHarmonics,
       zonalBodyCount: window.GravitySimulator.snapshot().bodies.filter(b => b.zonalGravity).length,
@@ -39,6 +42,9 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
     }));
     assert.equal(startup.presetName, "Solar System (24 Dec 2026)");
     assert.equal(startup.physicsModel, "newtonian");
+    assert.equal(startup.integrationMethod, "leapfrogKDK");
+    assert.equal(startup.integrationSubsteps, 64, "Newtonian must use 64 KDK substeps.");
+    assert.equal(startup.fixedPointIterations, 0);
     assert.equal(startup.bodyCount, 64);
     assert.equal(startup.zonalHarmonics, true, "The Solar System preset should enable planetary zonal gravity by default.");
     assert.equal(startup.zonalBodyCount, 8, "All eight planets should carry rotational-gravity metadata.");
@@ -114,6 +120,13 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
       };
     });
     assert.equal(switched.physicsModel, "eih1pn");
+    const eihConfiguration = await page.evaluate(() => {
+      const snapshot = window.GravitySimulator.snapshot();
+      return {method:snapshot.integrationMethod,substeps:snapshot.integrationSubsteps,iterations:snapshot.fixedPointIterations};
+    });
+    assert.deepEqual(eihConfiguration, {method:"eihKDK",substeps:8,iterations:2},
+      "Production EIH must use implicit KDK with eight substeps and two fixed-point iterations by default.");
+    assert.equal(await page.locator("#eihIterationsWrap").isVisible(), true);
     assert.equal(switched.elapsedSimulationTime, initial.elapsedSimulationTime,
       "Changing engines must not reset or advance time.");
     assert.deepEqual(switched.bodies, initial.bodies,
@@ -121,11 +134,17 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
     assert.deepEqual(switched.trails, initial.trails,
       "Changing engines must not clear trajectory history.");
 
+    await page.locator("#eihIterations").selectOption("3");
+    assert.equal((await page.evaluate(() => window.GravitySimulator.snapshot().fixedPointIterations)), 3,
+      "The production EIH engine must accept three Picard iterations.");
     await page.locator("#step").click();
     const stepped = await page.evaluate(() => {
       const snapshot = window.GravitySimulator.snapshot();
       return {
         physicsModel: snapshot.physicsModel,
+        integrationMethod: snapshot.integrationMethod,
+        integrationSubsteps: snapshot.integrationSubsteps,
+        fixedPointIterations: snapshot.fixedPointIterations,
         elapsedSimulationTime: snapshot.elapsedSimulationTime,
         bodies: snapshot.bodies.map(b => ({
           x:b.x,y:b.y,z:b.z,vx:b.vx,vy:b.vy,vz:b.vz,ax:b.ax,ay:b.ay,az:b.az
@@ -133,6 +152,9 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
       };
     });
     assert.equal(stepped.physicsModel, "eih1pn");
+    assert.equal(stepped.integrationMethod, "eihKDK");
+    assert.equal(stepped.integrationSubsteps, 8);
+    assert.equal(stepped.fixedPointIterations, 3);
     assert(stepped.elapsedSimulationTime > 0, "EIH Step did not advance simulation time.");
     for (const body of stepped.bodies) {
       for (const value of Object.values(body)) assert(Number.isFinite(value), "EIH produced a non-finite body state.");
@@ -152,6 +174,8 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
       };
     });
     assert.equal(reset.physicsModel, "eih1pn", "Reset must retain the selected engine.");
+    assert.equal(reset.integrationMethod, "eihKDK");
+    assert.equal(reset.integrationSubsteps, 8);
     assert.equal(reset.zonalHarmonics, true, "Reset must retain the selected Newtonian zonal-gravity selection.");
     assert.equal(reset.elapsedSimulationTime, 0, "Reset must restore the preset's initial time.");
     assert.equal(reset.presetName, "Solar System (24 Dec 2026)");
