@@ -1,0 +1,125 @@
+diff --git a/bootstrap.js b/bootstrap.js
+index 0255ae5..a6dda65 100644
+--- a/bootstrap.js
++++ b/bootstrap.js
+@@ -20,6 +20,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
+   "ui/user-presets.js",
+   "ui/preset-file-ui.js",
+   "engine/frame-clock.js",
++  "engine/trail-sampling.js",
+   "engine/engine.js"
+ ];
+ 
+@@ -28,7 +29,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
+   var files = root.GRAVITY_SIMULATOR_SCRIPT_FILES;
+   var currentScript = document.currentScript;
+   var baseUrl = currentScript && currentScript.src ? currentScript.src : document.baseURI;
+-  var assetVersion = "20261228-frame-clock-1";
++  var assetVersion = "20261228-trail-limit-1";
+ 
+   function showLoadError(path) {
+     var hud = document.getElementById("hud");
+diff --git a/engine/engine.js b/engine/engine.js
+index a7c47b5..0d9d59b 100644
+--- a/engine/engine.js
++++ b/engine/engine.js
+@@ -112,7 +112,7 @@ function load(k){
+   running=true;$("play").textContent="Pause";
+  followOffset={x:0,y:0,z:0};view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;
+  camera.yaw=-25;camera.pitch=60;camera.roll=0;
+- recordTrailSamples();syncCameraUI();fit();clearForm();info();
++ window.GravityTrails.reset();recordTrailSamples();syncCameraUI();fit();clearForm();info();
+ }
+ function startEmpty(baseName){
+  var name=baseName||currentPreset||(loadedDefinition&&loadedDefinition.name);
+@@ -122,7 +122,7 @@ function startEmpty(baseName){
+  if(!physics.model||!window.GravityPhysicsModels[physics.model])throw new Error("Unavailable physics model: "+physics.model);
+  if(!integration.method||!window.GravityIntegrators[integration.method])throw new Error("Unavailable integrator: "+integration.method);
+  currentPreset=d.name||name;loadedDefinition=d;isEmptySpace=true;colorIndex=0;
+- bodies=[];resetAddedBodyPalette();t=0;sel=null;followed=null;accOK=false;running=false;$("play").textContent="Play";
++ window.GravityTrails.reset();bodies=[];resetAddedBodyPalette();t=0;sel=null;followed=null;accOK=false;running=false;$("play").textContent="Play";
+  $("follow").value="none";followOffset={x:0,y:0,z:0};
+  view.cx=0;view.cy=0;view.cz=0;view.s=1;panReferenceScale=1;
+  backgroundPanX=0;backgroundPanY=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;
+@@ -263,8 +263,8 @@ $("yawVal").textContent=Math.round(camera.yaw)+"°";$("pitchVal").textContent=Ma
+ }
+ function resetCamera(top){if(top)setCamera(0,90,0);else setCamera(-25,60,0);
+ var f=$("follow").value,c=(f==="sel"&&fsel())?fsel():com();view.cx=c.x;view.cy=c.y;view.cz=c.z;followOffset={x:0,y:0,z:0}}
+-function recordTrailSamples(){var c=com();bodies.forEach(function(b){if(!b.tr)b.tr=[];b.tr.push([b.x,b.y,b.z,c.x,c.y,c.z])})}
+-function clearTrailHistory(){var c=com();bodies.forEach(function(b){b.tr=[[b.x,b.y,b.z,c.x,c.y,c.z]];b.anchor=null})}
++function recordTrailSamples(){window.GravityTrails.record(bodies,com())}
++function clearTrailHistory(){window.GravityTrails.reset();var c=com();bodies.forEach(function(b){b.tr=[[b.x,b.y,b.z,c.x,c.y,c.z]];b.anchor=null})}
+ /* Trail sample i of body b, expressed in the frame the camera is following. */
+ function trailPoint(b,i){
+ var p=b.tr[i],f=$("follow").value;
+@@ -604,6 +604,7 @@ function addBody(x,y,z,vx,vy,vz){
+   holdCamera(before);
+   var c=com();
+   /* The new body has no past. Only as a viewpoint do earlier times count from where it appears. */
++  window.GravityTrails.commit();
+   b.tr=[[x,y,z,c.x,c.y,c.z]];
+   b.anchor={until:0,at:[x,y,z]};
+   sel=b;
+@@ -641,6 +642,7 @@ if(!positionOnly)["vx","vy","vz"].forEach(function(k){if(edited(k))sel[k]=+$(k).
+ accOK=false;holdCamera(before);
+ if(moved||massChanged){
+  /* Follow selected: view all earlier history from the new position, as Add does. */
++ window.GravityTrails.commit();
+  if(moved)sel.anchor={until:sel.tr.length,at:[sel.x,sel.y,sel.z]};
+  /* Barycentre view: move the stored barycentres with the jump so old trails stay attached. */
+  var after=com(),jx=after.x-before.x,jy=after.y-before.y,jz=after.z-before.z;
+diff --git a/engine/trail-sampling.js b/engine/trail-sampling.js
+new file mode 100644
+index 0000000..3851727
+--- /dev/null
++++ b/engine/trail-sampling.js
+@@ -0,0 +1,37 @@
++/* Bounded trail memory. When a trail reaches LIMIT points, every other one is dropped and new
++   points are kept half as often. The path still runs from its start to the body. */
++(function (root) {
++  "use strict";
++  var LIMIT = 7000, every = 1, count = 0, live = false;
++
++  function halve(b) {
++    var n = b.tr.length, until = 0, kept = [];
++    for (var i = 0; i < n; i++) {
++      if ((n - 1 - i) % 2) continue; /* counted from the newest, so all bodies keep the same moments */
++      if (b.anchor && i < b.anchor.until) until++;
++      kept.push(b.tr[i]);
++    }
++    b.tr = kept;
++    if (b.anchor) b.anchor.until = until;
++  }
++
++  root.GravityTrails = {
++    reset: function () { every = 1; count = 0; live = false; },
++    /* Keep the newest point for good, before an edit that must not overwrite it. */
++    commit: function () { count = 0; live = false; },
++    /* c is the barycentre. The newest point follows the body until it is due to be kept. */
++    record: function (bodies, c) {
++      var longest = 0;
++      bodies.forEach(function (b) {
++        if (!b.tr) b.tr = [];
++        var p = [b.x, b.y, b.z, c.x, c.y, c.z];
++        if (live && b.tr.length) b.tr[b.tr.length - 1] = p; else b.tr.push(p);
++        longest = Math.max(longest, b.tr.length);
++      });
++      live = ++count < every;
++      if (live) return;
++      count = 0;
++      if (longest > LIMIT) { bodies.forEach(halve); every *= 2; }
++    }
++  };
++})(window);
+diff --git a/index.html b/index.html
+index 084481c..01e1ce7 100644
+--- a/index.html
++++ b/index.html
+@@ -210,6 +210,6 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
+ </div>
+ </aside>
+ </div>
+-<script src="bootstrap.js?v=20261228-frame-clock-1"></script>
++<script src="bootstrap.js?v=20261228-trail-limit-1"></script>
+ </body>
+ </html>
