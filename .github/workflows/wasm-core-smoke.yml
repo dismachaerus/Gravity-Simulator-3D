@@ -1,0 +1,42 @@
+name: WebAssembly physics-core prototype
+
+on:
+  push:
+    branches:
+      - "wasm/emscripten-physics-core"
+    paths:
+      - "wasm/**"
+      - ".github/workflows/wasm-core-smoke.yml"
+  pull_request:
+    paths:
+      - "wasm/**"
+      - ".github/workflows/wasm-core-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Build Emscripten Docker image
+        run: docker build -t gravity-simulator-wasm ./wasm
+
+      - name: Compile WebAssembly and run smoke tests
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE/wasm:/src" \
+            -w /src \
+            gravity-simulator-wasm ./build-and-test.sh
+
+      - name: Upload compiled prototype
+        uses: actions/upload-artifact@v4
+        with:
+          name: gravity-simulator-wasm-prototype
+          path: wasm/dist/
+          if-no-files-found: error
+          retention-days: 7
