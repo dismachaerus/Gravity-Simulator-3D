@@ -99,9 +99,13 @@ const TEST_URL = new URL("wasm/test-drive.html", BASE_URL).toString();
 
     await page.locator("#wasmSubsteps").selectOption("64");
     await page.locator("#physicsModel").selectOption("newtonian");
+    assert.equal(await page.locator("#wasmSubsteps").inputValue(), "64");
+    assert.equal(await page.locator("#wasmSubsteps").isDisabled(), false);
     const newtonian = await stepAndCheck("newtonian");
 
     await page.locator("#physicsModel").selectOption("eih1pn");
+    assert.equal(await page.locator("#wasmSubsteps").inputValue(), "8", "EIH must use eight KDK substeps.");
+    assert.equal(await page.locator("#wasmSubsteps").isDisabled(), true, "EIH substeps must be fixed at eight.");
     await page.locator("#wasmIterations").selectOption("2");
     const eihTwo = await stepAndCheck("eih1pn");
 
@@ -125,7 +129,7 @@ const TEST_URL = new URL("wasm/test-drive.html", BASE_URL).toString();
     const javascriptEihThree = await stepAndCheck("eih1pn");
     const compareEihThree = await compareAndRead();
     assert.match(compareEihThree, /EIH 1PN KDK \(3 Picard iterations\)/);
-    assert.match(compareEihThree, /64 KDK substeps/);
+    assert.match(compareEihThree, /8 KDK substeps/);
     assert.match(compareEihThree, /identical cloned states/);
     assertBenchmarkResult(compareEihThree, "EIH 1PN KDK \\(3 Picard iterations\\)");
 
@@ -135,6 +139,8 @@ const TEST_URL = new URL("wasm/test-drive.html", BASE_URL).toString();
     assertBenchmarkResult(compareEihTwo, "EIH 1PN KDK \\(2 Picard iterations\\)");
 
     await page.locator("#physicsModel").selectOption("newtonian");
+    assert.equal(await page.locator("#wasmSubsteps").inputValue(), "64", "Returning to Newtonian must restore 64 substeps.");
+    assert.equal(await page.locator("#wasmSubsteps").isDisabled(), false);
     const compareNewtonian = await compareAndRead();
     assert.match(compareNewtonian, /Newtonian KDK/);
     assert.match(compareNewtonian, /64 KDK substeps/);
