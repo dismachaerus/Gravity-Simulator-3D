@@ -129,14 +129,18 @@ function pair(source,target,settings){
  const byName=Object.fromEntries(created.map(b=>[b.name,b]));
  assert.strictEqual(byName.Earth.zonalGravity.J4,-1.6198975999169731e-6);
  assert.strictEqual(byName.Earth.zonalGravity.J6,0.5406665762838132e-6);
- assert.strictEqual(byName.Jupiter.zonalGravity.J2,14.6965735e-3);
- assert.strictEqual(byName.Jupiter.zonalGravity.J4,-586.6085e-6);
- assert.strictEqual(byName.Jupiter.zonalGravity.J6,34.2007e-6);
+ assert.strictEqual(byName.Jupiter.zonalGravity.J2,14.696572e-3);
+ assert.strictEqual(byName.Jupiter.zonalGravity.J4,-586.609e-6);
+ assert.strictEqual(byName.Jupiter.zonalGravity.J6,34.198e-6);
+ assert.strictEqual(byName.Saturn.zonalGravity.referenceRadius,
+  60268 / definition.settings.units.kilometresPerLengthUnit);
  assert.strictEqual(byName.Saturn.zonalGravity.J4,-935.314e-6);
  assert.strictEqual(byName.Uranus.zonalGravity.referenceRadius,
   25559 / definition.settings.units.kilometresPerLengthUnit);
+ assert.strictEqual(byName.Uranus.zonalGravity.J2,3.51068e-3);
  assert.strictEqual(byName.Neptune.zonalGravity.referenceRadius,
-  25225 / definition.settings.units.kilometresPerLengthUnit);
+  24766 / definition.settings.units.kilometresPerLengthUnit);
+ assert.strictEqual(byName.Neptune.zonalGravity.J2,3.40843e-3);
  for(const name of names.slice(1)){
   const field=byName[name].zonalGravity;
   assert(field,name+" is missing rotational gravity metadata");
