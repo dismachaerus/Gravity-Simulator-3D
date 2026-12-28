@@ -32,7 +32,7 @@ docker build -t gravity-simulator-wasm ./wasm
 docker run --rm \
   -v "$PWD/wasm:/src" \
   -w /src \
-  gravity-simulator-wasm ./build-and-test.sh
+  gravity-simulator-wasm bash ./build-and-test.sh
 ~~~
 
 The build produces:
