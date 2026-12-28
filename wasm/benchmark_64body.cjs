@@ -242,17 +242,19 @@ function timedRun(backend,engineName,bridge,settings,iterations) {
   const settings={
     outerSteps:Number(process.env.BENCH_OUTER_STEPS||1000),
     warmupSteps:Number(process.env.BENCH_WARMUP_STEPS||100),
-    substeps:Number(process.env.BENCH_SUBSTEPS||64),
+    substepCounts:(process.env.BENCH_SUBSTEP_COUNTS||"8,64")
+      .split(",").map(value=>Number(value.trim())),
     timeStep:0.01
   };
   assert(Number.isInteger(settings.outerSteps)&&settings.outerSteps>0);
   assert(Number.isInteger(settings.warmupSteps)&&settings.warmupSteps>=0);
-  assert(Number.isInteger(settings.substeps)&&settings.substeps>0);
+  assert(settings.substepCounts.length>0&&
+    settings.substepCounts.every(value=>Number.isInteger(value)&&value>0));
 
   try {
     console.log("64-body Solar System: 8 planets + all 55 moons; J2/J4/J6 enabled.");
     console.log("Outer steps: "+settings.outerSteps+
-      "; KDK substeps: "+settings.substeps+
+      "; KDK substep comparisons: "+settings.substepCounts.join(", ")+
       "; warm-up steps: "+settings.warmupSteps+".");
 
     const cases=[
@@ -260,43 +262,64 @@ function timedRun(backend,engineName,bridge,settings,iterations) {
       {name:"eih",iterations:2,label:"EIH KDK (2 Picard iterations)"},
       {name:"eih",iterations:3,label:"EIH KDK (3 Picard iterations)"}
     ];
-
+    const results=Object.create(null);
     const eihResults=Object.create(null);
-    for(const test of cases) {
-      const js=timedRun("javascript",test.name,bridge,settings,test.iterations);
-      const wasm=timedRun("wasm",test.name,bridge,settings,test.iterations);
-      const difference=stateDifference(wasm.bodies,js.bodies);
-      if(test.name==="eih") {
-        eihResults[test.iterations]={javascript:js.bodies,wasm:wasm.bodies};
+
+    for(const substeps of settings.substepCounts) {
+      const runSettings={...settings,substeps};
+      eihResults[substeps]=Object.create(null);
+      console.log("\\n--- "+substeps+" KDK substeps ---");
+      for(const test of cases) {
+        const js=timedRun("javascript",test.name,bridge,runSettings,test.iterations);
+        const wasm=timedRun("wasm",test.name,bridge,runSettings,test.iterations);
+        const difference=stateDifference(wasm.bodies,js.bodies);
+        const key=test.name+"-"+test.iterations+"-"+substeps;
+        results[key]={javascript:js,wasm:wasm};
+        if(test.name==="eih") {
+          eihResults[substeps][test.iterations]={javascript:js.bodies,wasm:wasm.bodies};
+        }
+        console.log(
+          test.label+" / "+substeps+" substeps: JS "+js.elapsedMs.toFixed(2)+
+          " ms; Wasm "+wasm.elapsedMs.toFixed(2)+" ms; "+
+          (js.elapsedMs/wasm.elapsedMs).toFixed(2)+"x speed ratio."
+        );
+        console.log(
+          test.label+" / "+substeps+" JS/Wasm final-state difference: max absolute "+
+          difference.maxAbsolute.toExponential(3)+
+          "; max relative "+difference.maxRelative.toExponential(3)+"."
+        );
       }
-      console.log(
-        test.label+": JS "+js.elapsedMs.toFixed(2)+" ms; Wasm "+
-        wasm.elapsedMs.toFixed(2)+" ms; "+
-        (js.elapsedMs/wasm.elapsedMs).toFixed(2)+"x speed ratio."
+      const jsIterationSensitivity=stateDifference(
+        eihResults[substeps][2].javascript,eihResults[substeps][3].javascript
+      );
+      const wasmIterationSensitivity=stateDifference(
+        eihResults[substeps][2].wasm,eihResults[substeps][3].wasm
       );
       console.log(
-        test.label+" JS/Wasm final-state difference: max absolute "+
-        difference.maxAbsolute.toExponential(3)+
-        "; max relative "+difference.maxRelative.toExponential(3)+"."
+        "EIH 2-vs-3 iteration change / "+substeps+
+        " (JS): max absolute "+jsIterationSensitivity.maxAbsolute.toExponential(3)+
+        "; max relative "+jsIterationSensitivity.maxRelative.toExponential(3)+"."
+      );
+      console.log(
+        "EIH 2-vs-3 iteration change / "+substeps+
+        " (Wasm): max absolute "+wasmIterationSensitivity.maxAbsolute.toExponential(3)+
+        "; max relative "+wasmIterationSensitivity.maxRelative.toExponential(3)+"."
       );
     }
-    const jsIterationSensitivity=stateDifference(
-      eihResults[2].javascript,eihResults[3].javascript
-    );
-    const wasmIterationSensitivity=stateDifference(
-      eihResults[2].wasm,eihResults[3].wasm
-    );
-    console.log(
-      "EIH 2-vs-3 iteration final-state change (JavaScript): max absolute "+
-      jsIterationSensitivity.maxAbsolute.toExponential(3)+
-      "; max relative "+jsIterationSensitivity.maxRelative.toExponential(3)+"."
-    );
-    console.log(
-      "EIH 2-vs-3 iteration final-state change (WebAssembly): max absolute "+
-      wasmIterationSensitivity.maxAbsolute.toExponential(3)+
-      "; max relative "+wasmIterationSensitivity.maxRelative.toExponential(3)+"."
-    );
-    console.log("64-body 64-substep KDK benchmark completed.");
+
+    if(settings.substepCounts.includes(8)&&settings.substepCounts.includes(64)) {
+      for(const test of cases) {
+        const a=results[test.name+"-"+test.iterations+"-8"].wasm.bodies;
+        const b=results[test.name+"-"+test.iterations+"-64"].wasm.bodies;
+        const resolutionChange=stateDifference(a,b);
+        console.log(
+          test.label+" / 8-vs-64 substep final-state change: max absolute "+
+          resolutionChange.maxAbsolute.toExponential(3)+
+          "; max relative "+resolutionChange.maxRelative.toExponential(3)+"."
+        );
+      }
+    }
+    console.log("64-body KDK substep comparison completed.");
   } finally {
     bridge.dispose();
   }
