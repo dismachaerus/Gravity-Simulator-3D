@@ -205,7 +205,7 @@ The main preset selector under **Simulation** also lists built-in and saved user
 
 ### Build, edit, and save a system
 
-Use the body editor to enter mass, three-dimensional position `x, y, z`, and velocity `vx, vy, vz`. Bodies can also be placed by dragging on the canvas. Select a body to edit it, or delete it when it is no longer needed.
+Use the body editor to enter mass, three-dimensional position `x, y, z`, and velocity `vx, vy, vz`. Bodies can also be placed by dragging on the canvas. To reposition an existing body, leave **Place by dragging on the canvas** unchecked and enable **Move selected body by dragging** beneath it. Select and drag that body to set its new x-y position; its z coordinate comes from the z box, while its mass and velocity remain unchanged. Select a body to edit it, or delete it when it is no longer needed.
 
 Save the current arrangement with a name in Universe Studio. Saving an existing user-preset name replaces that saved version after confirmation. Opening a saved universe restores its saved bodies and initial conditions. Trails, elapsed simulation time, and camera view are not included in a preset.
 
