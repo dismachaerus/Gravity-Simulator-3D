@@ -81,10 +81,25 @@ After those 1,000 steps, the maximum JavaScript/Wasm final-state difference
 was 6.880e-7 absolute (5.174e-8 relative) for Newtonian and 3.553e-15
 absolute (4.146e-16 relative) for EIH, in simulator state units.
 
-These measurements are from Node.js on a GitHub-hosted CI runner. They are
-not browser/Chrome timings and do not predict the speedup on every user's
-hardware. SIMD has not shown a reliable speed advantage over scalar Wasm yet.
-The 10x target remains an aspiration, not a result.
+A headless Chromium 161 benchmark then measured the same 64-body, 55-moon
+system for 1,000 outer steps after 100 warm-up steps (four integration
+substeps). Results from that run:
+
+| Model | Scalar Wasm speed ratio | SIMD Wasm speed ratio |
+|---|---:|---:|
+| Newtonian + J2/J4/J6 | 1.62x | 1.35x |
+| EIH + J2/J4/J6 | 2.21x | 2.26x |
+
+The browser run produced the same JavaScript/Wasm state differences as the
+Node.js run: 6.880e-7 absolute (5.174e-8 relative) for Newtonian and
+3.553e-15 absolute (4.146e-16 relative) for EIH. The Newtonian JavaScript
+timing varied noticeably between the two variants, so its ratio should be
+treated as a rough range. The EIH result was more consistent.
+
+The browser measurements use headless Chromium on a GitHub-hosted Linux
+runner, not the user's computer. SIMD's EIH gain over scalar was small and
+should be rechecked on additional hardware. The 10x target remains an
+aspiration, not a result.
 
 ## Scope and next validation
 
@@ -93,8 +108,9 @@ The 10x target remains an aspiration, not a result.
 - The production JavaScript implementation remains the reference and fallback.
 - Full 64-body, 55-moon, five-year validation against the immutable JPL
   checkpoints has not yet been completed on this WebAssembly core.
-- A browser-specific performance benchmark is still required before deciding
-  which Wasm variant, if either, should be offered to users.
+- A real-Chromium benchmark exists, but measurements on representative user
+  hardware are still required before deciding which Wasm variant, if either,
+  should be offered to users.
 - The combined EIH + J2/J4/J6 model includes no post-Newtonian multipole
   coupling terms, spin torque exchange, spin precession, non-axisymmetric
   fields, ring self-gravity, or tides.
