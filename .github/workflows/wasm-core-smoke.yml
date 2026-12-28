@@ -37,6 +37,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: gravity-simulator-wasm-prototype
-          path: wasm/dist/
+          path: |
+            wasm/dist/
+            wasm/dist-simd/
           if-no-files-found: error
           retention-days: 7
