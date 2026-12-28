@@ -405,3 +405,235 @@ extern "C" int32_t gravity_eih1pn_zonal_rk4_step(
     return kInternalError;
   }
 }
+
+
+/* Newtonian point-mass acceleration with the production J2/J4/J6 increment. */
+extern "C" int32_t gravity_newtonian_zonal(
+    int32_t body_count,
+    double gravitational_constant,
+    double softening,
+    const double* masses,
+    const double* positions_xyz,
+    const double* zonal_reference_radii,
+    const double* zonal_j2,
+    const double* zonal_j4,
+    const double* zonal_j6,
+    const double* spin_axes_xyz,
+    double* accelerations_xyz,
+    int32_t include_zonal) {
+  if (body_count < 0 ||
+      !std::isfinite(gravitational_constant) || gravitational_constant < 0.0 ||
+      !std::isfinite(softening) || softening < 0.0 ||
+      (include_zonal != 0 && include_zonal != 1)) return kInvalidArgument;
+  if (body_count == 0) return kOk;
+  if (!masses || !positions_xyz || !accelerations_xyz ||
+      (include_zonal != 0 &&
+       (!zonal_reference_radii || !zonal_j2 || !zonal_j4 ||
+        !zonal_j6 || !spin_axes_xyz))) return kInvalidArgument;
+  if (include_zonal != 0 && softening != 0.0) return kUnsupportedSoftening;
+
+  try {
+    const std::size_t n = static_cast<std::size_t>(body_count);
+    std::vector<double> ax(n, 0.0), ay(n, 0.0), az(n, 0.0);
+    std::vector<double> cx(n, 0.0), cy(n, 0.0), cz(n, 0.0);
+
+    for (std::size_t i = 0; i < n; ++i) {
+      if (!std::isfinite(masses[i]) || masses[i] < 0.0 ||
+          !finite3(positions_xyz, 3 * i)) return kInvalidBody;
+    }
+
+    /* Match physics/newtonian.js: d^2 = |r|^2 + softening. */
+    for (std::size_t i = 0; i < n; ++i) {
+      const std::size_t oi = 3 * i;
+      for (std::size_t j = i + 1; j < n; ++j) {
+        const std::size_t oj = 3 * j;
+        const double dx = positions_xyz[oj] - positions_xyz[oi];
+        const double dy = positions_xyz[oj + 1] - positions_xyz[oi + 1];
+        const double dz = positions_xyz[oj + 2] - positions_xyz[oi + 2];
+        const double d2 = dx * dx + dy * dy + dz * dz + softening;
+        if (d2 == 0.0) continue;
+        const double factor = gravitational_constant / (d2 * std::sqrt(d2));
+        kahan_add(ax[i], cx[i], masses[j] * factor * dx);
+        kahan_add(ay[i], cy[i], masses[j] * factor * dy);
+        kahan_add(az[i], cz[i], masses[j] * factor * dz);
+        kahan_add(ax[j], cx[j], -masses[i] * factor * dx);
+        kahan_add(ay[j], cy[j], -masses[i] * factor * dy);
+        kahan_add(az[j], cz[j], -masses[i] * factor * dz);
+      }
+    }
+
+    if (include_zonal != 0) {
+      /* Validate all source metadata before accumulating multipole terms. */
+      for (std::size_t i = 0; i < n; ++i) {
+        const double radius = zonal_reference_radii[i];
+        if (!std::isfinite(radius) || radius < 0.0 ||
+            !std::isfinite(zonal_j2[i]) || !std::isfinite(zonal_j4[i]) ||
+            !std::isfinite(zonal_j6[i])) return kInvalidBody;
+        if (radius == 0.0) continue;
+        const std::size_t oi = 3 * i;
+        if (!(masses[i] > 0.0) || !finite3(spin_axes_xyz, oi)) return kInvalidBody;
+        const double axis_length = std::sqrt(
+            spin_axes_xyz[oi] * spin_axes_xyz[oi] +
+            spin_axes_xyz[oi + 1] * spin_axes_xyz[oi + 1] +
+            spin_axes_xyz[oi + 2] * spin_axes_xyz[oi + 2]);
+        if (!(axis_length > 0.0) || !std::isfinite(axis_length)) return kInvalidBody;
+      }
+
+      std::vector<double> zx(n, 0.0), zy(n, 0.0), zz(n, 0.0);
+      std::vector<double> zcx(n, 0.0), zcy(n, 0.0), zcz(n, 0.0);
+      const int orders[3] = {2, 4, 6};
+      for (std::size_t source = 0; source < n; ++source) {
+        const double reference_radius = zonal_reference_radii[source];
+        if (reference_radius == 0.0) continue;
+        const std::size_t os = 3 * source;
+        const double axis_length = std::sqrt(
+            spin_axes_xyz[os] * spin_axes_xyz[os] +
+            spin_axes_xyz[os + 1] * spin_axes_xyz[os + 1] +
+            spin_axes_xyz[os + 2] * spin_axes_xyz[os + 2]);
+        const double axis_x = spin_axes_xyz[os] / axis_length;
+        const double axis_y = spin_axes_xyz[os + 1] / axis_length;
+        const double axis_z = spin_axes_xyz[os + 2] / axis_length;
+        const double coefficients[3] = {
+            zonal_j2[source], zonal_j4[source], zonal_j6[source]};
+
+        for (std::size_t target = 0; target < n; ++target) {
+          if (target == source) continue;
+          const std::size_t ot = 3 * target;
+          const double dx = positions_xyz[ot] - positions_xyz[os];
+          const double dy = positions_xyz[ot + 1] - positions_xyz[os + 1];
+          const double dz = positions_xyz[ot + 2] - positions_xyz[os + 2];
+          const double r2 = dx * dx + dy * dy + dz * dz;
+          if (r2 == 0.0) continue;
+          const double r = std::sqrt(r2);
+          if (!(r > reference_radius)) continue;
+
+          const double radial_x = dx / r, radial_y = dy / r, radial_z = dz / r;
+          double mu = axis_x * radial_x + axis_y * radial_y + axis_z * radial_z;
+          mu = std::max(-1.0, std::min(1.0, mu));
+          const double tangent_x = axis_x - mu * radial_x;
+          const double tangent_y = axis_y - mu * radial_y;
+          const double tangent_z = axis_z - mu * radial_z;
+          const double radius_ratio = reference_radius / r;
+          const double ratio2 = radius_ratio * radius_ratio;
+          const double ratio4 = ratio2 * ratio2;
+          const double ratio6 = ratio4 * ratio2;
+          const double radius_powers[3] = {ratio2, ratio4, ratio6};
+
+          double correction_x = 0.0, correction_y = 0.0, correction_z = 0.0;
+          for (int h = 0; h < 3; ++h) {
+            if (coefficients[h] == 0.0) continue;
+            const LegendreValue p = legendre(orders[h], mu);
+            const double scale = gravitational_constant * masses[source] /
+                r2 * coefficients[h] * radius_powers[h];
+            const double radial_factor = (orders[h] + 1.0) * p.value;
+            correction_x += scale *
+                (radial_factor * radial_x - p.derivative * tangent_x);
+            correction_y += scale *
+                (radial_factor * radial_y - p.derivative * tangent_y);
+            correction_z += scale *
+                (radial_factor * radial_z - p.derivative * tangent_z);
+          }
+          if (correction_x == 0.0 && correction_y == 0.0 &&
+              correction_z == 0.0) continue;
+
+          kahan_add(zx[target], zcx[target], correction_x);
+          kahan_add(zy[target], zcy[target], correction_y);
+          kahan_add(zz[target], zcz[target], correction_z);
+          const double reaction = -masses[target] / masses[source];
+          kahan_add(zx[source], zcx[source], reaction * correction_x);
+          kahan_add(zy[source], zcy[source], reaction * correction_y);
+          kahan_add(zz[source], zcz[source], reaction * correction_z);
+        }
+      }
+      for (std::size_t i = 0; i < n; ++i) {
+        ax[i] += zx[i]; ay[i] += zy[i]; az[i] += zz[i];
+      }
+    }
+
+    for (std::size_t i = 0; i < n; ++i) {
+      accelerations_xyz[3 * i] = ax[i];
+      accelerations_xyz[3 * i + 1] = ay[i];
+      accelerations_xyz[3 * i + 2] = az[i];
+    }
+    return kOk;
+  } catch (...) {
+    return kInternalError;
+  }
+}
+
+/*
+ * Advance a complete velocity-Verlet / leapfrog KDK substep. When the caller's
+ * cached acceleration is valid, reuse it for the first half-kick exactly as
+ * the JavaScript KDK integrator does; otherwise compute the initial force.
+ */
+extern "C" int32_t gravity_newtonian_zonal_kdk_step(
+    int32_t body_count,
+    double time_step,
+    double gravitational_constant,
+    double softening,
+    const double* masses,
+    const double* positions_xyz,
+    const double* velocities_xyz,
+    const double* zonal_reference_radii,
+    const double* zonal_j2,
+    const double* zonal_j4,
+    const double* zonal_j6,
+    const double* spin_axes_xyz,
+    const double* initial_accelerations_xyz,
+    int32_t acceleration_is_valid,
+    double* next_positions_xyz,
+    double* next_velocities_xyz,
+    double* next_accelerations_xyz,
+    int32_t include_zonal) {
+  if (!std::isfinite(time_step) || time_step <= 0.0 ||
+      body_count < 0 || !next_positions_xyz || !next_velocities_xyz ||
+      !next_accelerations_xyz || !initial_accelerations_xyz ||
+      (acceleration_is_valid != 0 && acceleration_is_valid != 1)) {
+    return kInvalidArgument;
+  }
+  if (body_count == 0) return kOk;
+
+  try {
+    const std::size_t n = static_cast<std::size_t>(body_count);
+    const std::size_t dof = 3 * n;
+    std::vector<double> p0(positions_xyz, positions_xyz + dof);
+    std::vector<double> v0(velocities_xyz, velocities_xyz + dof);
+    std::vector<double> a0(dof, 0.0), a1(dof, 0.0);
+    std::vector<double> vhalf(dof, 0.0), pnext(dof, 0.0);
+
+    int32_t status = kOk;
+    if (acceleration_is_valid != 0) {
+      for (std::size_t i = 0; i < dof; ++i) {
+        if (!std::isfinite(initial_accelerations_xyz[i])) return kInvalidBody;
+        a0[i] = initial_accelerations_xyz[i];
+      }
+    } else {
+      status = gravity_newtonian_zonal(
+          body_count, gravitational_constant, softening, masses,
+          p0.data(), zonal_reference_radii, zonal_j2, zonal_j4, zonal_j6,
+          spin_axes_xyz, a0.data(), include_zonal);
+      if (status != kOk) return status;
+    }
+
+    const double half_step = time_step * 0.5;
+    for (std::size_t i = 0; i < dof; ++i) {
+      vhalf[i] = v0[i] + half_step * a0[i];
+      pnext[i] = p0[i] + time_step * vhalf[i];
+    }
+
+    status = gravity_newtonian_zonal(
+        body_count, gravitational_constant, softening, masses,
+        pnext.data(), zonal_reference_radii, zonal_j2, zonal_j4, zonal_j6,
+        spin_axes_xyz, a1.data(), include_zonal);
+    if (status != kOk) return status;
+
+    for (std::size_t i = 0; i < dof; ++i) {
+      next_positions_xyz[i] = pnext[i];
+      next_velocities_xyz[i] = vhalf[i] + half_step * a1[i];
+      next_accelerations_xyz[i] = a1[i];
+    }
+    return kOk;
+  } catch (...) {
+    return kInternalError;
+  }
+}
