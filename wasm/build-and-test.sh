@@ -21,3 +21,4 @@ em++ gravity_core.cpp \
 
 node smoke_test.cjs
 node adapter_test.cjs
+node benchmark_64body.cjs
