@@ -1,4 +1,4 @@
-name: Build downloadable WebAssembly test drive
+name: Build downloadable WebAssembly simulator test copy
 
 on:
   push:
@@ -6,17 +6,21 @@ on:
       - "wasm/emscripten-physics-core"
     paths:
       - "wasm/test-drive.html"
+      - "wasm/simulator-test-backend.js"
+      - "wasm/test-drive-smoke.cjs"
       - "wasm/bridge.js"
       - "wasm/gravity_core.cpp"
       - "wasm/build-and-test.sh"
       - "wasm/Dockerfile"
       - "wasm/serve-test-drive.ps1"
       - "wasm/Open-Test-Drive.cmd"
-      - "physics/newtonian.js"
-      - "physics/eih-1pn.js"
-      - "integrators/leapfrog-kdk.js"
-      - "presets/solar-system.js"
-      - "presets/solar-system-ephemeris.js"
+      - "bootstrap.js"
+      - "data/**"
+      - "physics/**"
+      - "integrators/**"
+      - "presets/**"
+      - "ui/**"
+      - "engine/**"
       - ".github/workflows/wasm-test-drive.yml"
   workflow_dispatch:
 
@@ -26,7 +30,7 @@ permissions:
 jobs:
   package:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - name: Check out the isolated prototype branch
         uses: actions/checkout@v4
@@ -34,51 +38,80 @@ jobs:
       - name: Build the pinned Emscripten Docker image
         run: docker build -t gravity-simulator-wasm ./wasm
 
-      - name: Compile scalar and SIMD modules and run regression tests
+      - name: Compile scalar and SIMD modules and run numerical regression tests
         run: |
           docker run --rm \
             -v "$GITHUB_WORKSPACE:/workspace" \
             -w /workspace/wasm \
             gravity-simulator-wasm bash ./build-and-test.sh
 
-      - name: Assemble the self-contained test-drive folder
+      - name: Set up Node.js for browser validation
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: Run the full simulator in Chromium
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/gravity-simulator-test-server.log 2>&1 &
+          echo $! >/tmp/gravity-simulator-test-server.pid
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8765/wasm/test-drive.html >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          SMOKE_URL=http://127.0.0.1:8765/ node wasm/test-drive-smoke.cjs
+        env:
+          CI: "true"
+
+      - name: Assemble the self-contained playable simulator folder
         run: |
           mkdir -p test-drive-package/wasm/dist test-drive-package/wasm/dist-simd
-          mkdir -p test-drive-package/physics test-drive-package/integrators test-drive-package/presets
-          cp wasm/test-drive.html wasm/bridge.js \
+          cp wasm/test-drive.html wasm/simulator-test-backend.js wasm/bridge.js \
              wasm/serve-test-drive.ps1 wasm/Open-Test-Drive.cmd \
              test-drive-package/wasm/
           cp wasm/dist/gravity-core.js wasm/dist/gravity-core.wasm \
              test-drive-package/wasm/dist/
           cp wasm/dist-simd/gravity-core.js wasm/dist-simd/gravity-core.wasm \
              test-drive-package/wasm/dist-simd/
-          cp physics/newtonian.js physics/eih-1pn.js test-drive-package/physics/
-          cp integrators/leapfrog-kdk.js test-drive-package/integrators/
-          cp presets/solar-system.js presets/solar-system-ephemeris.js test-drive-package/presets/
+          cp bootstrap.js test-drive-package/
+          cp -R data physics integrators presets ui engine test-drive-package/
           cat > test-drive-package/README.txt <<'EOF'
-          GRAVITY SIMULATOR - C++ / WEBASSEMBLY TEST DRIVE
+          GRAVITY SIMULATOR 3D - PLAYABLE C++ / WEBASSEMBLY TEST COPY
 
           1. Extract this complete folder to a normal folder on your Windows PC.
           2. Open the extracted folder and double-click wasm\Open-Test-Drive.cmd.
           3. Your browser opens http://127.0.0.1:8765/wasm/test-drive.html.
-          4. Choose Newtonian KDK or EIH KDK (2 or 3 iterations), then Run.
-          5. Close the PowerShell server window when finished.
+          4. This is the actual Gravity Simulator interface: 3D canvas, presets,
+             camera, trails, body editing, collisions and the usual controls.
+          5. The test backend defaults to C++ / WebAssembly SIMD. Choose scalar
+             fallback in the backend selector when needed.
+          6. Choose Newtonian or EIH 1PN in the Physics model selector. Wasm mode
+             uses 64 KDK substeps by default. EIH offers 2 or 3 final-kick
+             fixed-point iterations. You can change the substep count.
+          7. The Solar System preset defaults to all 55 moons. Its available
+             planetary J2/J4/J6 corrections are retained in the test backend.
 
-          This package contains both scalar and SIMD WebAssembly builds. It uses
-          64 bodies (Sun, 8 planets and all 55 moons) and planetary J2/J4/J6.
-          It does not modify or replace the production simulator.
+          The JavaScript reference backend is available in the numerical-backend
+          selector. Switching backends preserves the running system state.
+          This is a separate test copy; it does not change the live website or
+          production defaults.
 
-          The page compares each WebAssembly implementation with the matching
-          JavaScript implementation. This measures speed and same-scheme numerical
-          agreement; it is not a JPL accuracy or five-year convergence result.
-          The EIH + J2/J4/J6 implementation is a hybrid 1PN approximation.
+          EIH 1PN plus Newtonian-order J2/J4/J6 is a hybrid approximation. It does
+          not include post-Newtonian multipole couplings, spin evolution,
+          non-axisymmetric gravity, ring self-gravity or tides.
 
-          The local server binds only to 127.0.0.1 on port 8765. No server or
-          account is required for the simulator itself; this server only lets the
-          browser load the local WebAssembly test files securely.
+          The local server binds only to 127.0.0.1 on port 8765. It serves the
+          local files so the browser can load WebAssembly with the correct MIME
+          type. Close its PowerShell window when finished.
           EOF
 
-      - name: Upload the complete browser test drive
+      - name: Upload the complete playable simulator
         uses: actions/upload-artifact@v4
         with:
           name: gravity-simulator-wasm-test-drive
