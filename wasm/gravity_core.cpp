@@ -367,13 +367,17 @@ extern "C" int32_t gravity_eih1pn_zonal_rk4_step(
   try {
     const std::size_t n = static_cast<std::size_t>(body_count);
     const std::size_t dof = 3 * n;
-    std::vector<double> p0(positions_xyz, positions_xyz + dof);
-    std::vector<double> v0(velocities_xyz, velocities_xyz + dof);
-    std::vector<double> stage_p(dof), stage_v(dof), stage_a(dof);
-    std::vector<double> k1p(dof), k1v(dof);
-    std::vector<double> k2p(dof), k2v(dof);
-    std::vector<double> k3p(dof), k3v(dof);
-    std::vector<double> k4p(dof), k4v(dof);
+    static Rk4Workspace workspace;
+    workspace.resize(dof);
+    auto& p0 = workspace.p0; auto& v0 = workspace.v0;
+    auto& stage_p = workspace.stage_p; auto& stage_v = workspace.stage_v;
+    auto& stage_a = workspace.stage_a;
+    auto& k1p = workspace.k1p; auto& k1v = workspace.k1v;
+    auto& k2p = workspace.k2p; auto& k2v = workspace.k2v;
+    auto& k3p = workspace.k3p; auto& k3v = workspace.k3v;
+    auto& k4p = workspace.k4p; auto& k4v = workspace.k4v;
+    p0.assign(positions_xyz, positions_xyz + dof);
+    v0.assign(velocities_xyz, velocities_xyz + dof);
     const double half_step = time_step * 0.5;
     const double sixth_step = time_step / 6.0;
 
@@ -434,10 +438,10 @@ extern "C" int32_t gravity_eih1pn_zonal_rk4_step(
     }
 
     /* Match the JS RK4 integrator's final acceleration-cache refresh. */
-    std::vector<double> accepted_p(next_positions_xyz,
-                                    next_positions_xyz + dof);
-    std::vector<double> accepted_v(next_velocities_xyz,
-                                    next_velocities_xyz + dof);
+    auto& accepted_p = workspace.accepted_p;
+    auto& accepted_v = workspace.accepted_v;
+    accepted_p.assign(next_positions_xyz, next_positions_xyz + dof);
+    accepted_v.assign(next_velocities_xyz, next_velocities_xyz + dof);
     status = evaluate(accepted_p, accepted_v, stage_a);
     if (status != kOk) return status;
     std::copy(stage_a.begin(), stage_a.end(), next_accelerations_xyz);
