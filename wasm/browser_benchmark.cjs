@@ -62,7 +62,7 @@ async function runVariant(browser, variant) {
       "&substeps=" + (process.env.BROWSER_BENCH_SUBSTEPS || 4);
     await page.goto(url, {waitUntil:"load",timeout:60000});
     await page.waitForFunction(() => window.__BENCH_DONE === true, null,
-      {timeout:180000});
+      {timeout:600000});
     const result = await page.evaluate(() => ({
       result:window.__BENCH_RESULT || null,
       error:window.__BENCH_ERROR || null,
