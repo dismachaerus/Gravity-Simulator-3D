@@ -1,9 +1,6 @@
 name: Optional five-year JPL validation - EIH KDK (8 substeps)
 
 on:
-  push:
-    branches:
-      - wasm/emscripten-physics-core
   workflow_dispatch:
 
 permissions:
