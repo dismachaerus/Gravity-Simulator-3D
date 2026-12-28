@@ -34,8 +34,8 @@ Run from the repository root:
 ~~~sh
 docker build -t gravity-simulator-wasm ./wasm
 docker run --rm \
-  -v "$PWD/wasm:/src" \
-  -w /src \
+  -v "$PWD:/workspace" \
+  -w /workspace/wasm \
   gravity-simulator-wasm bash ./build-and-test.sh
 ~~~
 
