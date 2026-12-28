@@ -64,7 +64,7 @@
       [
         {tier:"Light",text:"20",title:"20 most massive moons · about 80% fewer pair interactions than Heavy"},
         {tier:"Medium",text:"45",title:"45 most massive moons · about 29% fewer pair interactions than Heavy"},
-        {tier:"Heavy",text:"55",title:"All 55 moons, ordered by mass"}
+        {tier:"Heavy",text:"55",title:"All 55 moons"}
       ].forEach(function(item){
         var button=document.createElement("button");button.type="button";button.textContent=item.text;button.title=item.title;
         button.setAttribute("aria-pressed","false");
