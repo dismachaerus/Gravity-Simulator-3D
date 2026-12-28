@@ -1,0 +1,113 @@
+name: Five-year JPL validation - C++ WebAssembly KDK
+
+on:
+  push:
+    branches:
+      - "wasm/emscripten-physics-core"
+    paths:
+      - "wasm/validate_5yr_jpl.cjs"
+      - "wasm/gravity_core.cpp"
+      - "wasm/bridge.js"
+      - "wasm/build-and-test.sh"
+      - "wasm/Dockerfile"
+      - ".github/workflows/wasm-kdk-five-year-jpl.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Build Emscripten Docker image
+        run: docker build -t gravity-simulator-wasm ./wasm
+
+      - name: Compile scalar and SIMD Wasm and run regression tests
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace/wasm \
+            gravity-simulator-wasm bash ./build-and-test.sh
+
+      - name: Preserve compiled WebAssembly modules
+        uses: actions/upload-artifact@v4
+        with:
+          name: gravity-wasm-five-year-build
+          path: |
+            wasm/dist/
+            wasm/dist-simd/
+          if-no-files-found: error
+          retention-days: 7
+
+  validate:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: newtonian-kdk-64
+            engine: newtonian
+            iterations: 0
+          - name: eih-kdk-64-two-iterations
+            engine: eih
+            iterations: 2
+          - name: eih-kdk-64-three-iterations
+            engine: eih
+            iterations: 3
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Download compiled WebAssembly modules
+        uses: actions/download-artifact@v4
+        with:
+          name: gravity-wasm-five-year-build
+          path: wasm/
+
+      - name: Download immutable JPL reference checkpoints
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: |
+          curl --fail --location \
+            --header "Accept: application/vnd.github+json" \
+            --header "Authorization: Bearer \${GH_TOKEN}" \
+            --header "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/\${GITHUB_REPOSITORY}/actions/artifacts/17931295662/zip" \
+            --output /tmp/solar-system-jpl-reference.zip
+          mkdir -p previous-validation
+          unzip -q /tmp/solar-system-jpl-reference.zip -d previous-validation
+          test -s previous-validation/validation-output-eih/reference_vectors.json
+          test -s previous-validation/validation-output-eih/checkpoints.txt
+
+      - name: Run five-year JPL comparison with the C++/WebAssembly KDK engine
+        env:
+          WASM_MODULE: ./wasm/dist-simd/gravity-core.js
+          REFERENCE_DIR: previous-validation/validation-output-eih
+          OUTPUT_DIR: validation-results/\${{ matrix.name }}
+          VALIDATION_ENGINE: \${{ matrix.engine }}
+          VALIDATION_ITERATIONS: \${{ matrix.iterations }}
+          VALIDATION_SUBSTEPS: "64"
+        run: node wasm/validate_5yr_jpl.cjs
+
+      - name: Preserve full or partial validation results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: five-year-jpl-\${{ matrix.name }}
+          path: validation-results/\${{ matrix.name }}/
+          if-no-files-found: warn
+          retention-days: 30
