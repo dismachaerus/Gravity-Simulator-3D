@@ -94,6 +94,74 @@ function advanceWebAssembly(bridge, bodies, configuration) {
   }
 }
 
+function advanceEihKdkJavaScript(bodies, configuration) {
+  const model = global.GravityPhysicsModels.eih1pn;
+  const dt = configuration.timeStep / configuration.substeps;
+  const half = dt * 0.5;
+  let accelerationValid = false;
+
+  function computeAccelerations() {
+    model.computeAccelerations({
+      bodies,
+      G:configuration.G,
+      softening:configuration.softening,
+      settings:{
+        speedOfLight:configuration.speedOfLight,
+        zonalHarmonics:configuration.zonalHarmonics
+      },
+      units:{}
+    });
+    accelerationValid = true;
+  }
+
+  for (let step=0;step<configuration.substeps;step++) {
+    if (!accelerationValid) computeAccelerations();
+    const halfVelocities = bodies.map(body => ({
+      vx:body.vx + half * body.ax,
+      vy:body.vy + half * body.ay,
+      vz:body.vz + half * body.az
+    }));
+    for (let i=0;i<bodies.length;i++) {
+      const body = bodies[i], v = halfVelocities[i];
+      body.vx = v.vx; body.vy = v.vy; body.vz = v.vz;
+      body.x += dt * v.vx;
+      body.y += dt * v.vy;
+      body.z += dt * v.vz;
+    }
+
+    /* Solve v[n+1] = v_half + h/2 a(q[n+1],v[n+1]) by Picard iteration. */
+    for (let iteration=0;iteration<configuration.fixedPointIterations;iteration++) {
+      computeAccelerations();
+      for (let i=0;i<bodies.length;i++) {
+        const body = bodies[i], v = halfVelocities[i];
+        body.vx = v.vx + half * body.ax;
+        body.vy = v.vy + half * body.ay;
+        body.vz = v.vz + half * body.az;
+      }
+    }
+    /* Store an acceleration cache evaluated at the accepted end state. */
+    computeAccelerations();
+  }
+}
+
+function advanceEihKdkWebAssembly(bridge, bodies, configuration) {
+  const dt = configuration.timeStep / configuration.substeps;
+  let accelerationIsValid = false;
+  for (let i=0;i<configuration.substeps;i++) {
+    bridge.advanceEihKdkSubstep({
+      bodies,
+      timeStep:dt,
+      G:configuration.G,
+      speedOfLight:configuration.speedOfLight,
+      softening:configuration.softening,
+      zonalHarmonics:configuration.zonalHarmonics,
+      fixedPointIterations:configuration.fixedPointIterations,
+      accelerationIsValid
+    });
+    accelerationIsValid = true;
+  }
+}
+
 function advanceNewtonianJavaScript(bodies, configuration) {
   const model = global.GravityPhysicsModels.newtonian;
   const integrator = global.GravityIntegrators.leapfrogKDK;
@@ -165,7 +233,7 @@ function compareBodies(actual, expected, label) {
       speedOfLight:1000,
       softening:0,
       timeStep:0.0004,
-      substeps:4
+      substeps:64
     };
 
     for (const zonalHarmonics of [false,true]) {
@@ -212,6 +280,42 @@ function compareBodies(actual, expected, label) {
       );
     }
 
+    /* EIH KDK: compare the implicit final kick to the production force law
+       orchestrated in JavaScript, at both supported Picard iteration counts. */
+    for (const fixedPointIterations of [2,3]) {
+      for (const zonalHarmonics of [false,true]) {
+        const configuration = {
+          G:1,
+          speedOfLight:1000,
+          softening:0,
+          timeStep:0.0004,
+          substeps:4,
+          fixedPointIterations,
+          zonalHarmonics
+        };
+        const javascriptBodies = makeBodies();
+        const wasmBodies = cloneBodies(javascriptBodies);
+        advanceEihKdkJavaScript(javascriptBodies,configuration);
+        advanceEihKdkWebAssembly(bridge,wasmBodies,configuration);
+        const comparison = compareBodies(
+          wasmBodies,javascriptBodies,
+          "EIH KDK "+fixedPointIterations+" Picard iterations"+
+            (zonalHarmonics ? " + J2/J4/J6" : " point mass")
+        );
+        console.log(
+          "EIH KDK "+fixedPointIterations+" iterations "+
+          (zonalHarmonics ? "+ J2/J4/J6" : "point mass")+
+          " agrees with JavaScript orchestration; max absolute delta "+
+          comparison.maxAbsolute.toExponential(3)
+        );
+      }
+    }
+
+    assert.throws(() => bridge.advanceEihKdkSubstep({
+      bodies:makeBodies(),timeStep:0.001,G:1,speedOfLight:1000,
+      softening:0,zonalHarmonics:true,fixedPointIterations:4
+    }), /must be 2 or 3/i);
+
     assert.throws(() => bridge.advanceEihSubstep({
       bodies:makeBodies(),timeStep:0.001,G:1,speedOfLight:1000,
       softening:0.1,zonalHarmonics:true
@@ -222,7 +326,9 @@ function compareBodies(actual, expected, label) {
     console.log("  - 4 complete RK4 substeps, same state and coefficients");
     console.log("  - EIH point-mass and EIH + J2/J4/J6 paths");
     console.log("  - Newtonian point-mass and Newtonian + J2/J4/J6 paths");
-    console.log("  - production JavaScript leapfrog KDK reference");
+    console.log("  - production JavaScript leapfrog KDK reference (64 substeps)");
+    console.log("  - EIH implicit KDK with 2 and 3 Picard iterations");
+    console.log("  - EIH KDK point-mass and J2/J4/J6 paths");
     console.log("  - reusable linear-memory buffers");
     console.log("  - zero-softening validation");
   } finally {
