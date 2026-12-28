@@ -196,6 +196,7 @@
   }
 
   models.newtonian = {
+    addZonalAccelerations:addZonalAccelerations,
     centerOfMass:function (bodies) {
       var q = totalMoments(bodies), M = q.mass;
       return M ? {x:q.x / M, y:q.y / M, z:q.z / M} : {x:0, y:0, z:0};
