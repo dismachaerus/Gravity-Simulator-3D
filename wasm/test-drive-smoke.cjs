@@ -82,8 +82,48 @@ const TEST_URL = new URL("wasm/test-drive.html", BASE_URL).toString();
 
     await page.locator("#numericalBackend").selectOption("javascript");
     await page.waitForFunction(() =>
-      document.querySelector("#wasmBackendStatus").textContent.includes("JavaScript reference")
+      document.querySelector("#wasmBackendStatus").textContent.includes("JavaScript KDK reference ready")
     );
+
+    const javascriptIntegrators = await page.evaluate(() => ({
+      newtonian:window.GravityPhysicsModels.newtonian.integrator,
+      eih:window.GravityPhysicsModels.eih1pn.integrator
+    }));
+    assert.equal(javascriptIntegrators.newtonian, "testNewtonianKDK",
+      "JavaScript Newtonian must use the test KDK integrator.");
+    assert.equal(javascriptIntegrators.eih, "testEihKDK",
+      "JavaScript EIH must use the matching implicit KDK integrator.");
+
+    const javascriptEihThree = await stepAndCheck("eih1pn");
+    await page.locator("#compareBackends").click();
+    await page.waitForFunction(() =>
+      document.querySelector("#backendBenchmarkResult").textContent.includes("Maximum final-state difference"),
+      null, { timeout:90000 }
+    );
+    const compareEihThree = await page.locator("#backendBenchmarkResult").textContent();
+    assert.match(compareEihThree, /EIH 1PN KDK \(3 Picard iterations\)/);
+    assert.match(compareEihThree, /64 KDK substeps/);
+    assert.match(compareEihThree, /identical cloned states/);
+
+    await page.locator("#wasmIterations").selectOption("2");
+    await page.locator("#compareBackends").click();
+    await page.waitForFunction(() =>
+      document.querySelector("#backendBenchmarkResult").textContent.includes("Maximum final-state difference"),
+      null, { timeout:90000 }
+    );
+    const compareEihTwo = await page.locator("#backendBenchmarkResult").textContent();
+    assert.match(compareEihTwo, /EIH 1PN KDK \(2 Picard iterations\)/);
+
+    await page.locator("#physicsModel").selectOption("newtonian");
+    await page.locator("#compareBackends").click();
+    await page.waitForFunction(() =>
+      document.querySelector("#backendBenchmarkResult").textContent.includes("Maximum final-state difference"),
+      null, { timeout:90000 }
+    );
+    const compareNewtonian = await page.locator("#backendBenchmarkResult").textContent();
+    assert.match(compareNewtonian, /Newtonian KDK/);
+    assert.match(compareNewtonian, /64 KDK substeps/);
+
     await page.locator("#numericalBackend").selectOption("wasm");
     await page.waitForFunction(() =>
       document.querySelector("#wasmBackendStatus").textContent.includes("ready"),
@@ -91,7 +131,10 @@ const TEST_URL = new URL("wasm/test-drive.html", BASE_URL).toString();
     );
 
     assert.deepEqual(errors, [], "Browser errors occurred.");
-    console.log(JSON.stringify({ newtonian, eihTwo, eihThree, errors }, null, 2));
+    console.log(JSON.stringify({
+      newtonian, eihTwo, eihThree, javascriptEihThree,
+      compareNewtonian, compareEihTwo, compareEihThree, errors
+    }, null, 2));
   } finally {
     await browser.close();
   }
