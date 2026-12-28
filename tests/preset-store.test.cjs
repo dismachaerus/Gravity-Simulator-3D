@@ -5,7 +5,7 @@ const load=f=>(0,eval)(fs.readFileSync(path.join(__dirname,'..',f),'utf8'));
 ['physics/newtonian.js','physics/eih-1pn.js','integrators/runge-kutta-4.js','presets/registry.js','presets/binary-star.js'].forEach(load);
 GravitySimulatorPresets["Solar System zonal test base"]={
  id:"solar-system",name:"Solar System zonal test base",
- settings:{physics:{model:"newtonian",zonalHarmonics:true,zonalHarmonicsAvailable:true}},
+ settings:{physics:{model:"newtonian",zonalHarmonics:true,zonalHarmonicsAvailable:true},integration:{method:"leapfrogKDK",timeStep:0.01,substeps:1},collision:{model:"mergeOverlap",massRadiusScale:1.2}},
  createBodies:function(){return []}
 };
 load("presets/user-store.js");
