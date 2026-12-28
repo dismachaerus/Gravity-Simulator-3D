@@ -305,6 +305,8 @@ extern "C" int32_t gravity_eih1pn_zonal_rk4_step(
     const double* zonal_j4,
     const double* zonal_j6,
     const double* spin_axes_xyz,
+    const double* initial_accelerations_xyz,
+    int32_t acceleration_is_valid,
     double* next_positions_xyz,
     double* next_velocities_xyz,
     double* next_accelerations_xyz,
@@ -312,8 +314,9 @@ extern "C" int32_t gravity_eih1pn_zonal_rk4_step(
   if (!std::isfinite(time_step) || time_step <= 0.0 ||
       body_count < 0 ||
       !next_positions_xyz || !next_velocities_xyz ||
-      !next_accelerations_xyz ||
-      (include_zonal != 0 && include_zonal != 1)) return kInvalidArgument;
+      !next_accelerations_xyz || !initial_accelerations_xyz ||
+      (include_zonal != 0 && include_zonal != 1) ||
+      (acceleration_is_valid != 0 && acceleration_is_valid != 1)) return kInvalidArgument;
   if (body_count == 0) return kOk;
   if (!masses || !positions_xyz || !velocities_xyz ||
       (include_zonal != 0 &&
@@ -343,8 +346,16 @@ extern "C" int32_t gravity_eih1pn_zonal_rk4_step(
           a.data(), include_zonal);
     };
 
-    int32_t status = evaluate(p0, v0, stage_a);
-    if (status != kOk) return status;
+    int32_t status = kOk;
+    if (acceleration_is_valid != 0) {
+      for (std::size_t i = 0; i < dof; ++i) {
+        if (!std::isfinite(initial_accelerations_xyz[i])) return kInvalidBody;
+        stage_a[i] = initial_accelerations_xyz[i];
+      }
+    } else {
+      status = evaluate(p0, v0, stage_a);
+      if (status != kOk) return status;
+    }
     for (std::size_t i = 0; i < dof; ++i) {
       k1p[i] = v0[i];
       k1v[i] = stage_a[i];
