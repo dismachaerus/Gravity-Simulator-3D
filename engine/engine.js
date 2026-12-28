@@ -2,12 +2,24 @@
 var cv=document.getElementById("c"),ctx=cv.getContext("2d");
 var $=function(i){return document.getElementById(i)};
 var BODY_HUE_STEP=137.50776405003785;
-var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0,nextBodyHue=42,nextBodySaturation=90,nextBodyLightness=66,currentPreset=null;
+var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0,nextBodyHue=42,nextBodySaturation=90,nextBodyLightness=66,currentPreset=null,selectedPhysicsModel=null;
 var presets=window.GravitySimulatorPresets;
 function activePresetDefinition(){return presets[currentPreset]||loadedDefinition}
 var loadedDefinition=null,isEmptySpace=false;/* still valid if the running preset is deleted */
 function activePresetSettings(){var d=activePresetDefinition();return d?d.settings||{}:{}}
-function activePhysicsSettings(){return activePresetSettings().physics||{}}
+function activePhysicsSettings(){
+ var settings=Object.assign({},activePresetSettings().physics||{});
+ if(selectedPhysicsModel)settings.model=selectedPhysicsModel;
+ return settings;
+}
+function syncPhysicsModelUI(){
+ var select=$("physicsModel"),hint=$("physicsModelHint");
+ var model=selectedPhysicsModel||((activePresetSettings().physics||{}).model)||"newtonian";
+ if(select&&select.value!==model)select.value=model;
+ if(hint)hint.textContent=model==="eih1pn"
+  ?"Full N-body EIH 1PN point-mass gravity. Uses unsoftened forces and RK4; the 1PN approximation is not exact General Relativity."
+  :"Newtonian point-mass gravity with the preset’s existing softening and KDK integration.";
+}
 function activeIntegrationSettings(){return activePresetSettings().integration||{}}
 var presetUIOwner=null,presetUIInstance=null;
 function syncPresetUI(){
@@ -16,7 +28,7 @@ function syncPresetUI(){
   if(presetUIInstance&&typeof presetUIInstance.destroy==="function")presetUIInstance.destroy();
   presetUIInstance=null;presetUIOwner=d;
   var host=$("presetUiHost");if(host)host.innerHTML="";
-  if(d&&typeof d.createUI==="function"&&host)presetUIInstance=d.createUI({container:host,reload:function(){load(currentPreset)}})||null;
+  if(d&&typeof d.createUI==="function"&&host)presetUIInstance=d.createUI({container:host,reload:function(){load(currentPreset,selectedPhysicsModel)}})||null;
  }
  if(presetUIInstance&&typeof presetUIInstance.update==="function")presetUIInstance.update({elapsedSimulationTime:t,selected:sel,bodies:bodies,view:view});
 }
@@ -98,13 +110,17 @@ function resetAddedBodyPalette(){
  nextBodySaturation=90;nextBodyLightness=66;
  syncNextBodyColor();
 }
-function load(k){
+function load(k,physicsModelOverride){
  var d=presets[k],settings=d&&d.settings||{},physics=settings.physics||{};
  if(!d)throw new Error("Unknown preset: "+k);
- if(!physics.model||!window.GravityPhysicsModels[physics.model])throw new Error("Unavailable physics model: "+physics.model);
- var integration=settings.integration||{};
+ var chosenModel=physicsModelOverride||physics.model;
+ if(!chosenModel||!window.GravityPhysicsModels[chosenModel])throw new Error("Unavailable physics model: "+chosenModel);
+ var integration=settings.integration||{},model=window.GravityPhysicsModels[chosenModel];
  if(!integration.method||!window.GravityIntegrators[integration.method])throw new Error("Unavailable integrator: "+integration.method);
+ if(model.integrator&&!window.GravityIntegrators[model.integrator])throw new Error("Unavailable physics-model integrator: "+model.integrator);
+ selectedPhysicsModel=chosenModel;
  currentPreset=k;loadedDefinition=d;isEmptySpace=false;colorIndex=0;
+ syncPhysicsModelUI();
  syncPresetSelection(k);
  bodies=d.createBodies({mk:mk,G:physics.G,physics:physics,units:settings.units||{},orbit:function(c,n,m,r,a,h){return createPresetOrbit(c,n,m,r,a,h,physics)}});
  resetAddedBodyPalette();
@@ -119,16 +135,21 @@ function startEmpty(baseName){
  var d=name&&presets[name]?presets[name]:(!baseName?activePresetDefinition():null);
  if(!d)throw new Error("Choose an available preset to supply the physics and units for the empty system.");
  var settings=d.settings||{},physics=settings.physics||{},integration=settings.integration||{};
- if(!physics.model||!window.GravityPhysicsModels[physics.model])throw new Error("Unavailable physics model: "+physics.model);
+ var chosenModel=(name===currentPreset?activePhysicsSettings().model:physics.model)||physics.model;
+ if(!chosenModel||!window.GravityPhysicsModels[chosenModel])throw new Error("Unavailable physics model: "+chosenModel);
  if(!integration.method||!window.GravityIntegrators[integration.method])throw new Error("Unavailable integrator: "+integration.method);
+ var chosenDefinitionModel=window.GravityPhysicsModels[chosenModel];
+ if(chosenDefinitionModel.integrator&&!window.GravityIntegrators[chosenDefinitionModel.integrator])throw new Error("Unavailable physics-model integrator: "+chosenDefinitionModel.integrator);
+ selectedPhysicsModel=chosenModel;
  currentPreset=d.name||name;loadedDefinition=d;isEmptySpace=true;colorIndex=0;
+ syncPhysicsModelUI();
  window.GravityTrails.reset();bodies=[];resetAddedBodyPalette();t=0;sel=null;followed=null;accOK=false;running=false;$("play").textContent="Play";
  $("follow").value="none";followOffset={x:0,y:0,z:0};
  view.cx=0;view.cy=0;view.cz=0;view.s=1;panReferenceScale=1;
  backgroundPanX=0;backgroundPanY=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;
 cv.classList.remove("place","grabbing");clearForm();
  pre.selectedIndex=-1;syncCameraUI();info();
- return {baseId:d.baseId||d.id,bodies:bodies,emptySpace:true};
+ return {baseId:d.baseId||d.id,bodies:bodies,emptySpace:true,physicsModel:selectedPhysicsModel};
 }
 pre.onchange=function(){if(pre.value)load(pre.value);else syncPresetSelection(currentPreset)};
 /* ---------- physics / integrator / collision dispatch ---------- */
@@ -146,9 +167,10 @@ function collide(){
  if(!result)return;bodies=result.bodies;sel=result.selected;followed=result.followed;if(result.changed)accOK=false;
 }
 function step(){
- var q=activeIntegrationSettings(),integrator=window.GravityIntegrators[q.method];
+ var q=activeIntegrationSettings(),physics=activePhysicsSettings(),model=window.GravityPhysicsModels[physics.model];
+ var method=model&&model.integrator||q.method,integrator=window.GravityIntegrators[method];
  if(!integrator||typeof integrator.advance!=="function")throw new Error("Invalid active integrator.");
- integrator.advance({bodies:bodies,timeStep:q.timeStep,substeps:q.substeps,computeAccelerations:accel,accelerationIsValid:function(){return accOK},collide:collide});
+ integrator.advance({bodies:bodies,getBodies:function(){return bodies},timeStep:q.timeStep,substeps:q.substeps,computeAccelerations:accel,accelerationIsValid:function(){return accOK},collide:collide});
  t+=q.timeStep;recordTrailSamples();
 }
 function com(){
@@ -508,6 +530,7 @@ function info(){
  var c={selected:sel,bodies:bodies,t:t,view:view,camera:camera,physics:activePhysicsSettings(),units:activePresetSettings().units||{}};
  if(sel){if(d&&typeof d.formatSelectedHud==="function")h+=d.formatSelectedHud(c)||"";else h+="<br><b>"+escapeHtml(String(sel.name||"Body").toUpperCase())+"</b>: m <b>"+sel.m.toPrecision(7)+"</b> · speed <b>"+Math.hypot(sel.vx,sel.vy,sel.vz).toPrecision(7)+"</b>"}
  var label=sel?"Selected: "+(sel.name||"Body")+" (editing)":"No body selected";
+ syncPhysicsModelUI();
  if(sel&&d&&typeof d.formatSelectionStatus==="function")label+=d.formatSelectionStatus(sel,c)||"";
  $("hud").innerHTML=h;$("sel").textContent=label;syncPresetUI();
 }
@@ -619,6 +642,11 @@ function addBody(x,y,z,vx,vy,vz){
 $("readme").onclick=function(){$("readmeDialog").showModal()};
 $("closeReadme").onclick=function(){$("readmeDialog").close()};
 $("readmeDialog").addEventListener("click",function(e){if(e.target===$("readmeDialog"))$("readmeDialog").close()});
+$("physicsModel").onchange=function(){
+ var model=this.value;
+ if(!window.GravityPhysicsModels[model]){syncPhysicsModelUI();return}
+ selectedPhysicsModel=model;accOK=false;syncPhysicsModelUI();info();
+};
 $("zeroMomentum").onclick=function(){
  var settings=activePhysicsSettings(),model=window.GravityPhysicsModels[settings.model];
  if(!model||typeof model.removeBulkVelocity!=="function")return;
@@ -657,7 +685,7 @@ $("bodyScale").oninput=function(){bodySizeScale=+this.value;$("bodyScaleVal").te
 $("speed").oninput=syncSpeedUI;
 $("play").onclick=function(){running=!running;$("play").textContent=running?"Pause":"Play"};
 $("step").onclick=function(){running=false;$("play").textContent="Play";step();collide();info()};
-$("reset").onclick=function(){if(isEmptySpace){startEmpty();return}var k=pre.value||(presets[currentPreset]?currentPreset:firstSystemPresetName());if(k)load(k)};
+$("reset").onclick=function(){if(isEmptySpace){startEmpty();return}var k=pre.value||(presets[currentPreset]?currentPreset:firstSystemPresetName());if(k)load(k,selectedPhysicsModel)};
 $("zin").onclick=function(){zoomAt(W/2,H/2,1.4)};$("zout").onclick=function(){zoomAt(W/2,H/2,1/1.4)};$("fit").onclick=function(){$("follow").value="none";fit()};
 $("follow").onchange=function(){followed=null;if(this.value==="com"){/* keep the current view, then travel with the barycentre */var c=com();followOffset={x:view.cx-c.x,y:view.cy-c.y,z:view.cz-c.z}}else if(this.value==="sel")followOffset={x:0,y:0,z:0}};
 $("camYaw").oninput=function(){setCamera(+this.value,camera.pitch,camera.roll)};$("camPitch").oninput=function(){setCamera(camera.yaw,+this.value,camera.roll)};$("camRoll").oninput=function(){setCamera(camera.yaw,camera.pitch,+this.value)};
@@ -677,7 +705,7 @@ function refreshPresets(selected){
   if(presets[keep])syncPresetSelection(keep);else pre.selectedIndex=-1;
 }
 window.GravitySimulator={
-  snapshot:function(){var d=activePresetDefinition();return{baseId:d.baseId||d.id,presetName:d.name,emptySpace:isEmptySpace,bodies:bodies}},
+  snapshot:function(){var d=activePresetDefinition();return{baseId:d.baseId||d.id,presetName:d.name,emptySpace:isEmptySpace,physicsModel:activePhysicsSettings().model,elapsedSimulationTime:t,bodies:bodies}},
   refreshPresets:refreshPresets,
   loadPreset:function(name){load(name)},
   startEmpty:startEmpty,

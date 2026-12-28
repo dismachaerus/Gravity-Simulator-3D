@@ -8,7 +8,7 @@
   dialog.innerHTML = `
     <h2 style="font-size:19px;margin:0 0 12px">How the physics works — and why the bodies may drift</h2>
 
-    <p>This is a <b>real-time, three-dimensional N-body simulation</b>, not a pre-rendered animation with fixed orbital paths. At every integration step, the active force model evaluates the interaction between bodies using their current positions. Each body influences all the others, so trajectories evolve in response to their mutual gravitational interactions.</p>
+    <p>This is a <b>real-time, three-dimensional N-body simulation</b>, not a pre-rendered animation with fixed orbital paths. At every integration step, the active force model evaluates the interaction between bodies using their current positions and, where required, their velocities. Each body influences all the others, so trajectories evolve in response to their mutual gravitational interactions.</p>
 
     <p>Each preset selects its own force model, integration method, collision model, units and numerical parameters. The current presets use Newtonian gravity and a kick-drift-kick leapfrog integrator. A preset may use gravitational softening or unsoftened gravity, according to its own settings. Collision handling can merge overlapping bodies when enabled. The engine coordinates these components; it does not impose one preset's constants or initial conditions on every system. This is Newtonian simulation, not a relativistic ephemeris.</p>
 

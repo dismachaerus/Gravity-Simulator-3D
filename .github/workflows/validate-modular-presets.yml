@@ -15,6 +15,22 @@ on:
       - "ui/**"
       - "bootstrap.js"
       - "scripts/build_standalone.py"
+      - "tests/**"
+      - ".github/workflows/validate-modular-presets.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "index.html"
+      - "presets/**"
+      - "data/**"
+      - "engine/**"
+      - "physics/**"
+      - "integrators/**"
+      - "ui/**"
+      - "bootstrap.js"
+      - "scripts/build_standalone.py"
+      - "tests/**"
       - ".github/workflows/validate-modular-presets.yml"
 
 permissions:
@@ -44,7 +60,12 @@ jobs:
         run: |
           for file in bootstrap.js data/*.js presets/*.js engine/*.js physics/*.js integrators/*.js ui/*.js; do
             node --check "$file"
+          node --check tests/eih1pn.test.cjs
+          node --check tests/preset-store.test.cjs
           done
+
+      - name: Run physics and preset regression tests
+        run: node tests/preset-store.test.cjs && node tests/eih1pn.test.cjs
 
       - name: Check bundled inline JavaScript syntax
         run: |

@@ -16,6 +16,23 @@ on:
       - "integrators/**"
       - "tests/user-presets.html"
       - "tests/preset-store.test.cjs"
+      - "tests/eih1pn.test.cjs"
+      - "scripts/user-presets-browser-test.cjs"
+      - "scripts/build_standalone.py"
+      - ".github/workflows/validate-user-presets.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "index.html"
+      - "bootstrap.js"
+      - "engine/**"
+      - "presets/**"
+      - "ui/**"
+      - "data/**"
+      - "physics/**"
+      - "integrators/**"
+      - "tests/**"
       - "scripts/user-presets-browser-test.cjs"
       - "scripts/build_standalone.py"
       - ".github/workflows/validate-user-presets.yml"
@@ -50,9 +67,10 @@ jobs:
           done
           node --check scripts/user-presets-browser-test.cjs
           node --check tests/preset-store.test.cjs
+          node --check tests/eih1pn.test.cjs
 
-      - name: Run preset-store regression tests
-        run: node tests/preset-store.test.cjs
+      - name: Run preset-store and EIH physics regression tests
+        run: node tests/preset-store.test.cjs && node tests/eih1pn.test.cjs
 
       - name: Install Chromium test dependencies
         run: |

@@ -15,6 +15,7 @@ on:
       - "integrators/**"
       - "scripts/build_standalone.py"
       - "scripts/browser_smoke_test.cjs"
+      - "tests/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -58,6 +59,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: Run numerical physics regression tests
+        run: node tests/preset-store.test.cjs && node tests/eih1pn.test.cjs
 
       - name: Install Chromium smoke-test dependencies
         run: |

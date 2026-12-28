@@ -52,6 +52,9 @@
     var base = byId(record.baseId);
     if (!base || !Array.isArray(record.bodies)) return;
     var settings = Object.assign({}, base.settings);
+    settings.physics = Object.assign({}, base.settings.physics || {});
+    var savedModel = record.physicsModel || settings.physics.model;
+    if (root.GravityPhysicsModels && root.GravityPhysicsModels[savedModel]) settings.physics.model = savedModel;
     delete settings.moonTiers; /* the moon selector would reload the built-in bodies */
     root.unregisterGravityPreset(name);
     root.registerGravityPreset({
@@ -79,6 +82,9 @@
         throw new Error("The file contains a built-in preset name: " + name);
       if (!record || typeof record.baseId !== "string" || !byId(record.baseId) || !Array.isArray(record.bodies))
         throw new Error("Preset " + name + " has an invalid base preset or body list.");
+      if (record.physicsModel != null &&
+          (!root.GravityPhysicsModels || !root.GravityPhysicsModels[record.physicsModel]))
+        throw new Error("Preset " + name + " names an unavailable physics model: " + record.physicsModel);
       record.bodies.forEach(function (body, index) {
         var invalid = [];
         if (!body || typeof body !== "object") invalid.push("body");
@@ -115,6 +121,7 @@
       var all = read();
       all[name] = {
         baseId: snapshot.baseId,
+        physicsModel: snapshot.physicsModel || (byId(snapshot.baseId).settings.physics || {}).model || "newtonian",
         bodies: snapshot.bodies.map(function (b) {
           var out = {};
           Object.keys(b).forEach(function (k) { if (SKIP.indexOf(k) < 0) out[k] = b[k]; });
