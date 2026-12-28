@@ -141,14 +141,14 @@
           spinAxis: [0.4461216009,-0.0559362143,0.8932226246]
         },
         Jupiter: {
-          referenceRadiusKm: 71492, J2: 14.6965735e-3,
-          J4: -586.6085e-6, J6: 34.2007e-6,
+          referenceRadiusKm: 71492, J2: 14.696572e-3,
+          J4: -586.609e-6, J6: 34.198e-6,
           rotationPeriodDays: 0.41354,
           poleRA: 268.0576452329, poleDec: 64.4966592532,
           spinAxis: [-0.0145935238,-0.0357896971,0.9992527842]
         },
         Saturn: {
-          referenceRadiusKm: 60330, J2: 16.290573e-3,
+          referenceRadiusKm: 60268, J2: 16.290573e-3,
           J4: -935.314e-6, J6: 86.340e-6,
           rotationPeriodDays: 0.44401,
           poleRA: 40.5792875394, poleDec: 83.5359208377,
@@ -162,7 +162,7 @@
           spinAxis: [-0.2119995815,-0.9679890019,0.1343632006]
         },
         Neptune: {
-          referenceRadiusKm: 25225, J2: 3.40843e-3,
+          referenceRadiusKm: 24766, J2: 3.40843e-3,
           J4: -33.40e-6, J6: 0,
           rotationPeriodDays: 0.67125,
           poleRA: 299.5051122883, poleDec: 42.9610788692,
