@@ -586,12 +586,20 @@ extern "C" int32_t gravity_newtonian_zonal_kdk_step(
     double* next_accelerations_xyz,
     int32_t include_zonal) {
   if (!std::isfinite(time_step) || time_step <= 0.0 ||
-      body_count < 0 || !next_positions_xyz || !next_velocities_xyz ||
+      body_count < 0 || !std::isfinite(gravitational_constant) ||
+      gravitational_constant < 0.0 || !std::isfinite(softening) ||
+      softening < 0.0 || !next_positions_xyz || !next_velocities_xyz ||
       !next_accelerations_xyz || !initial_accelerations_xyz ||
-      (acceleration_is_valid != 0 && acceleration_is_valid != 1)) {
+      (acceleration_is_valid != 0 && acceleration_is_valid != 1) ||
+      (include_zonal != 0 && include_zonal != 1)) {
     return kInvalidArgument;
   }
   if (body_count == 0) return kOk;
+  if (!masses || !positions_xyz || !velocities_xyz ||
+      (include_zonal != 0 &&
+       (!zonal_reference_radii || !zonal_j2 || !zonal_j4 ||
+        !zonal_j6 || !spin_axes_xyz))) return kInvalidArgument;
+  if (include_zonal != 0 && softening != 0.0) return kUnsupportedSoftening;
 
   try {
     const std::size_t n = static_cast<std::size_t>(body_count);
