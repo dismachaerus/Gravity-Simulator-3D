@@ -10,6 +10,10 @@
       owed += Math.min(Math.max(elapsed, 0), 50) * 0.06 * speed; /* cap: no jump after a stall or hidden tab */
       var n = Math.max(0, Math.floor(owed + 0.1)); /* slack absorbs timer jitter at 60 Hz */
       owed -= n;
+      /* Never more than "speed" steps in one frame: a slow computer slows the simulation instead of
+         catching up, which made frames longer still and the bodies jump. */
+      var most = Math.ceil(speed);
+      if (n > most) { n = most; owed = 0; }
       return n;
     }
   };
