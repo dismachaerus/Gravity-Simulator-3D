@@ -7,15 +7,15 @@
   "use strict";
 
   /*
-   * Thin, UI-independent adapter for the EIH+J2/J4/J6 WebAssembly core.
+   * UI-independent adapter for the Newtonian/KDK and EIH/RK4 Wasm paths.
    * Owns reusable linear-memory buffers and makes one Wasm call per complete
-   * RK4 substep. JavaScript remains responsible for application objects,
-   * collisions between substeps, rendering and all interface behavior.
+   * integrator substep. JavaScript retains body objects and collision logic.
    */
   return function createGravityWasmBridge(Module) {
     if (!Module || typeof Module._malloc !== "function" ||
         typeof Module._free !== "function" ||
         typeof Module._gravity_eih1pn_zonal_rk4_step !== "function" ||
+        typeof Module._gravity_newtonian_zonal_kdk_step !== "function" ||
         !Module.HEAPF64) {
       throw new Error("A compiled Emscripten gravity module is required.");
     }
@@ -24,7 +24,7 @@
     var buffers = Object.create(null);
     var disposed = false;
     var names = [
-      "masses", "positions", "velocities",
+      "masses", "positions", "velocities", "accelerations",
       "radii", "j2", "j4", "j6", "axes",
       "nextPositions", "nextVelocities", "nextAccelerations"
     ];
@@ -33,17 +33,18 @@
       if (bodyCount <= capacity) return;
       var nextCapacity = Math.max(bodyCount, Math.max(8, capacity * 2));
       var lengths = {
-        masses: nextCapacity,
-        positions: nextCapacity * 3,
-        velocities: nextCapacity * 3,
-        radii: nextCapacity,
-        j2: nextCapacity,
-        j4: nextCapacity,
-        j6: nextCapacity,
-        axes: nextCapacity * 3,
-        nextPositions: nextCapacity * 3,
-        nextVelocities: nextCapacity * 3,
-        nextAccelerations: nextCapacity * 3
+        masses:nextCapacity,
+        positions:nextCapacity * 3,
+        velocities:nextCapacity * 3,
+        accelerations:nextCapacity * 3,
+        radii:nextCapacity,
+        j2:nextCapacity,
+        j4:nextCapacity,
+        j6:nextCapacity,
+        axes:nextCapacity * 3,
+        nextPositions:nextCapacity * 3,
+        nextVelocities:nextCapacity * 3,
+        nextAccelerations:nextCapacity * 3
       };
       var next = Object.create(null);
       var allocated = [];
@@ -85,38 +86,37 @@
       throw new Error(messages[status] || ("Unknown WebAssembly physics status: " + status));
     }
 
-    function advanceEihSubstep(options) {
+    function prepare(options, needsSpeedOfLight) {
       if (disposed) throw new Error("The WebAssembly physics bridge has been disposed.");
       options = options || {};
       var bodies = options.bodies;
       var n = bodies && bodies.length;
-      var dt = options.timeStep;
-      var G = options.G;
-      var c = options.speedOfLight;
       var softening = options.softening == null ? 0 : options.softening;
       var includeZonal = options.zonalHarmonics === true;
-
       if (!Array.isArray(bodies) || !Number.isInteger(n) || n < 0 ||
-          !Number.isFinite(dt) || dt <= 0 ||
-          !Number.isFinite(G) || G < 0 ||
-          !Number.isFinite(c) || c <= 0 ||
-          !Number.isFinite(softening) || softening < 0) {
-        throw new Error("Invalid EIH WebAssembly substep options.");
+          !Number.isFinite(options.timeStep) || options.timeStep <= 0 ||
+          !Number.isFinite(options.G) || options.G < 0 ||
+          !Number.isFinite(softening) || softening < 0 ||
+          (needsSpeedOfLight &&
+            (!Number.isFinite(options.speedOfLight) || options.speedOfLight <= 0))) {
+        throw new Error("Invalid WebAssembly physics substep options.");
       }
-      if (n === 0) return;
       if (includeZonal && softening !== 0) {
         throw new Error("Planetary J2/J4/J6 gravity requires zero softening.");
       }
+      if (n === 0) return {bodies:bodies,n:0,includeZonal:includeZonal};
 
       ensureCapacity(n);
       var m = view("masses", n);
       var p = view("positions", n * 3);
       var v = view("velocities", n * 3);
+      var a = view("accelerations", n * 3);
       var radii = view("radii", n);
       var j2 = view("j2", n);
       var j4 = view("j4", n);
       var j6 = view("j6", n);
       var axes = view("axes", n * 3);
+      var accelerationIsValid = options.accelerationIsValid === true;
 
       for (var i = 0; i < n; i++) {
         var body = bodies[i];
@@ -124,12 +124,22 @@
         m[i] = body.m;
         p[3 * i] = body.x; p[3 * i + 1] = body.y; p[3 * i + 2] = body.z;
         v[3 * i] = body.vx; v[3 * i + 1] = body.vy; v[3 * i + 2] = body.vz;
+        var ax = body.ax, ay = body.ay, az = body.az;
+        if (accelerationIsValid &&
+            (!Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(az))) {
+          throw new Error("A valid acceleration cache contains a non-finite value.");
+        }
+        a[3 * i] = Number.isFinite(ax) ? ax : 0;
+        a[3 * i + 1] = Number.isFinite(ay) ? ay : 0;
+        a[3 * i + 2] = Number.isFinite(az) ? az : 0;
 
         var field = includeZonal ? body.zonalGravity : null;
         if (field) {
           var axis = field.spinAxis;
-          if (!Array.isArray(axis) || axis.length !== 3) {
-            throw new Error("Invalid spin-axis metadata for " + (body.name || ("body " + i)) + ".");
+          if (!Number.isFinite(field.referenceRadius) || field.referenceRadius <= 0 ||
+              !Array.isArray(axis) || axis.length !== 3 ||
+              !axis.every(Number.isFinite)) {
+            throw new Error("Invalid planetary harmonic metadata for " + (body.name || ("body " + i)) + ".");
           }
           radii[i] = field.referenceRadius;
           j2[i] = field.J2 == null ? 0 : field.J2;
@@ -144,32 +154,56 @@
         }
       }
 
-      var status = Module._gravity_eih1pn_zonal_rk4_step(
-        n, dt, G, c, softening,
-        buffers.masses.ptr,
-        buffers.positions.ptr,
-        buffers.velocities.ptr,
-        buffers.radii.ptr,
-        buffers.j2.ptr,
-        buffers.j4.ptr,
-        buffers.j6.ptr,
-        buffers.axes.ptr,
-        buffers.nextPositions.ptr,
-        buffers.nextVelocities.ptr,
-        buffers.nextAccelerations.ptr,
-        includeZonal ? 1 : 0
-      );
-      checkStatus(status);
+      return {
+        bodies:bodies,n:n,softening:softening,
+        includeZonal:includeZonal,
+        accelerationIsValid:accelerationIsValid
+      };
+    }
 
+    function commitState(state) {
+      var n = state.n, bodies = state.bodies;
       var nextP = view("nextPositions", n * 3);
       var nextV = view("nextVelocities", n * 3);
       var nextA = view("nextAccelerations", n * 3);
-      for (i = 0; i < n; i++) {
-        body = bodies[i];
+      for (var i = 0; i < n; i++) {
+        var body = bodies[i];
         body.x = nextP[3 * i]; body.y = nextP[3 * i + 1]; body.z = nextP[3 * i + 2];
         body.vx = nextV[3 * i]; body.vy = nextV[3 * i + 1]; body.vz = nextV[3 * i + 2];
         body.ax = nextA[3 * i]; body.ay = nextA[3 * i + 1]; body.az = nextA[3 * i + 2];
       }
+    }
+
+    function advanceEihSubstep(options) {
+      var state = prepare(options, true);
+      if (state.n === 0) return;
+      var status = Module._gravity_eih1pn_zonal_rk4_step(
+        state.n, options.timeStep, options.G, options.speedOfLight, state.softening,
+        buffers.masses.ptr, buffers.positions.ptr, buffers.velocities.ptr,
+        buffers.radii.ptr, buffers.j2.ptr, buffers.j4.ptr, buffers.j6.ptr,
+        buffers.axes.ptr, buffers.accelerations.ptr,
+        state.accelerationIsValid ? 1 : 0,
+        buffers.nextPositions.ptr, buffers.nextVelocities.ptr,
+        buffers.nextAccelerations.ptr, state.includeZonal ? 1 : 0
+      );
+      checkStatus(status);
+      commitState(state);
+    }
+
+    function advanceNewtonianSubstep(options) {
+      var state = prepare(options, false);
+      if (state.n === 0) return;
+      var status = Module._gravity_newtonian_zonal_kdk_step(
+        state.n, options.timeStep, options.G, state.softening,
+        buffers.masses.ptr, buffers.positions.ptr, buffers.velocities.ptr,
+        buffers.radii.ptr, buffers.j2.ptr, buffers.j4.ptr, buffers.j6.ptr,
+        buffers.axes.ptr, buffers.accelerations.ptr,
+        state.accelerationIsValid ? 1 : 0,
+        buffers.nextPositions.ptr, buffers.nextVelocities.ptr,
+        buffers.nextAccelerations.ptr, state.includeZonal ? 1 : 0
+      );
+      checkStatus(status);
+      commitState(state);
     }
 
     function dispose() {
@@ -184,6 +218,7 @@
 
     return {
       advanceEihSubstep:advanceEihSubstep,
+      advanceNewtonianSubstep:advanceNewtonianSubstep,
       dispose:dispose,
       getCapacity:function () { return capacity; }
     };
