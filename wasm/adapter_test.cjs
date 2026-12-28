@@ -9,7 +9,7 @@ require("../physics/eih-1pn.js");
 require("../integrators/runge-kutta-4.js");
 require("../integrators/leapfrog-kdk.js");
 
-const createGravityWasm = require("./dist/gravity-core.js");
+const createGravityWasm = require(process.env.WASM_MODULE || "./dist/gravity-core.js");
 const createGravityWasmBridge = require("./bridge.js");
 
 function makeBodies() {
