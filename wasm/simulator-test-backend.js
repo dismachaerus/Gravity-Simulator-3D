@@ -9,6 +9,7 @@
   var wasmEnabled = false;
   var models = null;
   var eihHalfVelocities = new Float64Array(0);
+  var newtonianSubsteps = 64;
 
   var BENCHMARK_OUTER_STEPS = 12;
   var BENCHMARK_WARMUP_STEPS = 2;
@@ -21,7 +22,8 @@
     node.style.color = isError ? "#ff9aaa" : "#b8eaff";
   }
 
-  function selectedSubsteps() {
+  function selectedSubsteps(modelName) {
+    if ((modelName || $("physicsModel").value) === "eih1pn") return 8;
     var value = Number($("wasmSubsteps").value);
     if (!Number.isInteger(value) || value < 1) {
       throw new Error("Choose a positive integer KDK substep count.");
@@ -182,7 +184,7 @@
 
   /* JavaScript Newtonian KDK reference, forced to the same selected substeps. */
   function javascriptNewtonianAdvance(q) {
-    var substeps = selectedSubsteps();
+    var substeps = selectedSubsteps("newtonian");
     var dt = q.timeStep / substeps;
     var half = dt * 0.5;
 
@@ -218,7 +220,7 @@
    * final kick, followed by an acceleration refresh at the accepted state.
    */
   function javascriptEihKdkAdvance(q) {
-    var substeps = selectedSubsteps();
+    var substeps = selectedSubsteps("eih1pn");
     var iterations = selectedIterations();
     var dt = q.timeStep / substeps;
     var half = dt * 0.5;
@@ -265,7 +267,7 @@
     if (!wasmEnabled || !activeBridge) {
       throw new Error("The C++/WebAssembly backend is not ready.");
     }
-    var substeps = selectedSubsteps();
+    var substeps = selectedSubsteps(modelName);
     var iterations = modelName === "eih1pn" ? selectedIterations() : 0;
     var snapshot = root.GravitySimulator.snapshot();
     var initialBodies = bodiesFor(q);
@@ -310,7 +312,13 @@
 
   function syncTestPanel() {
     var eih = $("physicsModel").value === "eih1pn";
-    var substeps = selectedSubsteps();
+    var substepControl = $("wasmSubsteps");
+    if (eih && !substepControl.disabled) {
+      newtonianSubsteps = Number(substepControl.value) || newtonianSubsteps;
+    }
+    substepControl.disabled = eih;
+    substepControl.value = eih ? "8" : String(newtonianSubsteps);
+    var substeps = selectedSubsteps(eih ? "eih1pn" : "newtonian");
     var iterations = selectedIterations();
     $("wasmIterationsWrap").style.display = eih ? "" : "none";
     var backend = $("numericalBackend").value;
@@ -550,7 +558,7 @@
       }
       var modelName = snapshot.physicsModel === "eih1pn" ? "eih1pn" : "newtonian";
       var iterations = modelName === "eih1pn" ? selectedIterations() : 0;
-      var substeps = selectedSubsteps();
+      var substeps = selectedSubsteps(modelName);
       var initialBodies = cloneBodies(snapshot.bodies);
       var physical = physicsContext(initialBodies, snapshot);
       var timeStep = physical.timeStep;
@@ -631,9 +639,11 @@
 
     $("numericalBackend").addEventListener("change", selectBackend);
     $("wasmBuild").addEventListener("change", changeBuild);
-    ["wasmSubsteps", "wasmIterations"].forEach(function (id) {
-      $(id).addEventListener("change", syncTestPanel);
+    $("wasmSubsteps").addEventListener("change", function () {
+      if ($("physicsModel").value !== "eih1pn") newtonianSubsteps = Number(this.value) || 64;
+      syncTestPanel();
     });
+    $("wasmIterations").addEventListener("change", syncTestPanel);
     $("physicsModel").addEventListener("change", syncTestPanel);
     $("compareBackends").addEventListener("click", compareBackends);
     syncTestPanel();
