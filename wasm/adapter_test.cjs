@@ -233,7 +233,7 @@ function compareBodies(actual, expected, label) {
       speedOfLight:1000,
       softening:0,
       timeStep:0.0004,
-      substeps:64
+      substeps:4
     };
 
     for (const zonalHarmonics of [false,true]) {
@@ -261,7 +261,7 @@ function compareBodies(actual, expected, label) {
       G:1,
       softening:0,
       timeStep:0.0004,
-      substeps:4
+      substeps:64
     };
     for (const zonalHarmonics of [false,true]) {
       const configuration = {...newtonianConfiguration,zonalHarmonics};
