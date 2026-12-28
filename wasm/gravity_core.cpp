@@ -284,3 +284,108 @@ extern "C" int32_t gravity_eih1pn_zonal(
     return kInternalError;
   }
 }
+
+
+/*
+ * Advance one classical RK4 substep entirely inside the C++ core.
+ * JavaScript can still run collision handling between substeps, while each
+ * accepted substep crosses the JS/Wasm boundary only once.
+ */
+extern "C" int32_t gravity_eih1pn_zonal_rk4_step(
+    int32_t body_count,
+    double time_step,
+    double gravitational_constant,
+    double speed_of_light,
+    double softening,
+    const double* masses,
+    const double* positions_xyz,
+    const double* velocities_xyz,
+    const double* zonal_reference_radii,
+    const double* zonal_j2,
+    const double* zonal_j4,
+    const double* zonal_j6,
+    const double* spin_axes_xyz,
+    double* next_positions_xyz,
+    double* next_velocities_xyz,
+    double* next_accelerations_xyz,
+    int32_t include_zonal) {
+  if (!std::isfinite(time_step) || time_step <= 0.0 ||
+      body_count < 0 ||
+      !next_positions_xyz || !next_velocities_xyz ||
+      !next_accelerations_xyz) return kInvalidArgument;
+  if (body_count == 0) return kOk;
+
+  try {
+    const std::size_t n = static_cast<std::size_t>(body_count);
+    const std::size_t dof = 3 * n;
+    std::vector<double> p0(positions_xyz, positions_xyz + dof);
+    std::vector<double> v0(velocities_xyz, velocities_xyz + dof);
+    std::vector<double> stage_p(dof), stage_v(dof), stage_a(dof);
+    std::vector<double> k1p(dof), k1v(dof);
+    std::vector<double> k2p(dof), k2v(dof);
+    std::vector<double> k3p(dof), k3v(dof);
+    std::vector<double> k4p(dof), k4v(dof);
+    const double half_step = time_step * 0.5;
+    const double sixth_step = time_step / 6.0;
+
+    auto evaluate = [&](const std::vector<double>& p,
+                        const std::vector<double>& v,
+                        std::vector<double>& a) -> int32_t {
+      return gravity_eih1pn_zonal(
+          body_count, gravitational_constant, speed_of_light, softening,
+          masses, p.data(), v.data(), zonal_reference_radii,
+          zonal_j2, zonal_j4, zonal_j6, spin_axes_xyz,
+          a.data(), include_zonal);
+    };
+
+    int32_t status = evaluate(p0, v0, stage_a);
+    if (status != kOk) return status;
+    for (std::size_t i = 0; i < dof; ++i) {
+      k1p[i] = v0[i];
+      k1v[i] = stage_a[i];
+      stage_p[i] = p0[i] + half_step * k1p[i];
+      stage_v[i] = v0[i] + half_step * k1v[i];
+    }
+
+    status = evaluate(stage_p, stage_v, stage_a);
+    if (status != kOk) return status;
+    for (std::size_t i = 0; i < dof; ++i) {
+      k2p[i] = stage_v[i];
+      k2v[i] = stage_a[i];
+      stage_p[i] = p0[i] + half_step * k2p[i];
+      stage_v[i] = v0[i] + half_step * k2v[i];
+    }
+
+    status = evaluate(stage_p, stage_v, stage_a);
+    if (status != kOk) return status;
+    for (std::size_t i = 0; i < dof; ++i) {
+      k3p[i] = stage_v[i];
+      k3v[i] = stage_a[i];
+      stage_p[i] = p0[i] + time_step * k3p[i];
+      stage_v[i] = v0[i] + time_step * k3v[i];
+    }
+
+    status = evaluate(stage_p, stage_v, stage_a);
+    if (status != kOk) return status;
+    for (std::size_t i = 0; i < dof; ++i) {
+      k4p[i] = stage_v[i];
+      k4v[i] = stage_a[i];
+      next_positions_xyz[i] = p0[i] + sixth_step *
+          (k1p[i] + 2.0 * k2p[i] + 2.0 * k3p[i] + k4p[i]);
+      next_velocities_xyz[i] = v0[i] + sixth_step *
+          (k1v[i] + 2.0 * k2v[i] + 2.0 * k3v[i] + k4v[i]);
+    }
+
+    /* Match the JS RK4 integrator's final acceleration-cache refresh. */
+    std::vector<double> accepted_p(next_positions_xyz,
+                                    next_positions_xyz + dof);
+    std::vector<double> accepted_v(next_velocities_xyz,
+                                    next_velocities_xyz + dof);
+    status = evaluate(accepted_p, accepted_v, stage_a);
+    if (status != kOk) return status;
+    std::copy(stage_a.begin(), stage_a.end(), next_accelerations_xyz);
+    return kOk;
+  } catch (...) {
+    return kInternalError;
+  }
+}
