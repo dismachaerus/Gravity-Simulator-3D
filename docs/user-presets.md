@@ -18,6 +18,8 @@ In the Bodies section, enter:
 
 Press **Add body** to use the exact values in the boxes. To place by mouse, enable **Place by dragging on the canvas**. The drag start sets x-y position; drag direction and length set x-y velocity, scaled by the placement tool's 0.1 factor. The z and vz boxes provide the out-of-plane position and velocity.
 
+To move an existing body instead, leave **Place by dragging on the canvas** unchecked and enable **Move selected body by dragging** beneath it. Select the body, then drag that selected body on the canvas to change its x-y position. Its z coordinate is taken from the z box; mass and all velocity components remain unchanged. This moves the existing body rather than adding a new one.
+
 Click a body to select it. Change fields and press **Update selected**; only fields changed since selection are applied. Use **Delete** to remove it. **Drawn body size** changes visual size only; it does not change gravity.
 
 All values use the units defined by the chosen base preset. The simulator does not automatically convert SI values typed into the boxes. Keep mass, distance and velocity values consistent with that preset.
