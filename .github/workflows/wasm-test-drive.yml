@@ -91,16 +91,16 @@ jobs:
              camera, trails, body editing, collisions and the usual controls.
           5. The test backend defaults to C++ / WebAssembly SIMD. Choose scalar
              fallback in the backend selector when needed.
-          6. Choose Newtonian or EIH 1PN in the Physics model selector. Wasm mode
-             uses 64 KDK substeps by default. EIH offers 2 or 3 final-kick
-             fixed-point iterations. You can change the substep count.
+          6. Choose Newtonian or EIH 1PN in the Physics model selector. Newtonian
+             uses 64 KDK substeps by default. EIH uses 8 KDK substeps and offers
+             2 or 3 final-kick fixed-point iterations; its substep count is fixed.
           7. The Solar System preset defaults to all 55 moons. Its available
              planetary J2/J4/J6 corrections are retained in the test backend.
 
           The JavaScript reference backend is available in the numerical-backend
           selector. Switching backends preserves the running system state.
-          This is a separate test copy; it does not change the live website or
-          production defaults.
+          This test copy includes the live JavaScript model-specific KDK settings;
+          the C++/WebAssembly backend remains a separate experimental backend.
 
           EIH 1PN plus Newtonian-order J2/J4/J6 is a hybrid approximation. It does
           not include post-Newtonian multipole couplings, spin evolution,
