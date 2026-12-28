@@ -8,13 +8,44 @@
   var activeBridge = null;
   var wasmEnabled = false;
   var models = null;
-  var original = null;
+  var eihHalfVelocities = new Float64Array(0);
+
+  var BENCHMARK_OUTER_STEPS = 12;
+  var BENCHMARK_WARMUP_STEPS = 2;
+  var BENCHMARK_REPETITIONS = 3;
 
   function status(message, isError) {
     var node = $("wasmBackendStatus");
     if (!node) return;
     node.textContent = message;
     node.style.color = isError ? "#ff9aaa" : "#b8eaff";
+  }
+
+  function selectedSubsteps() {
+    var value = Number($("wasmSubsteps").value);
+    if (!Number.isInteger(value) || value < 1) {
+      throw new Error("Choose a positive integer KDK substep count.");
+    }
+    return value;
+  }
+
+  function selectedIterations() {
+    var value = Number($("wasmIterations").value);
+    if (value !== 2 && value !== 3) {
+      throw new Error("EIH fixed-point iterations must be 2 or 3.");
+    }
+    return value;
+  }
+
+  function bodiesFor(q) {
+    return typeof q.getBodies === "function" ? q.getBodies() : q.bodies;
+  }
+
+  function ensureEihWorkspace(bodyCount) {
+    var length = bodyCount * 3;
+    if (eihHalfVelocities.length !== length) {
+      eihHalfVelocities = new Float64Array(length);
+    }
   }
 
   function loadScript(path) {
@@ -88,22 +119,17 @@
     if (model) model.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
+  /*
+   * Both test backends use KDK. The production EIH RK4 integrator is
+   * intentionally not used as the JavaScript comparator for this KDK test.
+   */
   function setModelIntegrators(useWasm) {
     if (!models) return;
-    if (useWasm) {
-      models.newtonian.integrator = "wasmNewtonianKDK";
-      models.eih1pn.integrator = "wasmEihKDK";
-    } else {
-      if (original.newtonian.hasOwnProperty) {
-        models.newtonian.integrator = original.newtonian.integrator;
-      } else {
-        delete models.newtonian.integrator;
-      }
-      models.eih1pn.integrator = original.eih1pn.integrator;
-    }
+    models.newtonian.integrator = useWasm ? "wasmNewtonianKDK" : "testNewtonianKDK";
+    models.eih1pn.integrator = useWasm ? "wasmEihKDK" : "testEihKDK";
   }
 
-  function physicsContext(bodies, snapshot) {
+  function resolvePreset(snapshot) {
     var presets = root.GravitySimulatorPresets || {};
     var definition = presets[snapshot.presetName];
     if (!definition) {
@@ -118,14 +144,19 @@
     if (!definition || !definition.settings) {
       throw new Error("Could not read the active preset's physical settings.");
     }
+    return definition;
+  }
+
+  function physicsContext(bodies, snapshot) {
+    var definition = resolvePreset(snapshot);
     var settings = definition.settings;
     var physics = settings.physics || {};
     var G = Number.isFinite(+physics.G) ? +physics.G : 1;
     var softening = Number.isFinite(+physics.softening) ? +physics.softening : 0;
-    var model = models[snapshot.physicsModel];
     var speedOfLight = 1000;
 
     if (snapshot.physicsModel === "eih1pn") {
+      var model = models.eih1pn;
       if (!model || typeof model.speedOfLightFor !== "function") {
         throw new Error("The JavaScript EIH model did not expose its speed-of-light setting.");
       }
@@ -139,6 +170,9 @@
     }
 
     return {
+      definition: definition,
+      timeStep: Number(settings.integration && settings.integration.timeStep),
+      units: settings.units || {},
       G: G,
       softening: softening,
       speedOfLight: speedOfLight,
@@ -146,24 +180,104 @@
     };
   }
 
+  /* JavaScript Newtonian KDK reference, forced to the same selected substeps. */
+  function javascriptNewtonianAdvance(q) {
+    var substeps = selectedSubsteps();
+    var dt = q.timeStep / substeps;
+    var half = dt * 0.5;
+
+    for (var k = 0; k < substeps; k++) {
+      if (k > 0 && q.collide) q.collide();
+      var bodies = bodiesFor(q);
+      if (!q.accelerationIsValid()) q.computeAccelerations();
+
+      for (var i = 0; i < bodies.length; i++) {
+        var body = bodies[i];
+        body.vx += body.ax * half;
+        body.vy += body.ay * half;
+        body.vz += body.az * half;
+        body.x += body.vx * dt;
+        body.y += body.vy * dt;
+        body.z += body.vz * dt;
+      }
+
+      q.computeAccelerations();
+      bodies = bodiesFor(q);
+      for (var j = 0; j < bodies.length; j++) {
+        var accepted = bodies[j];
+        accepted.vx += accepted.ax * half;
+        accepted.vy += accepted.ay * half;
+        accepted.vz += accepted.az * half;
+      }
+    }
+  }
+
+  /*
+   * JavaScript EIH 1PN KDK reference. This mirrors the C++ routine:
+   * explicit first kick + drift, then 2/3 Picard iterations of the implicit
+   * final kick, followed by an acceleration refresh at the accepted state.
+   */
+  function javascriptEihKdkAdvance(q) {
+    var substeps = selectedSubsteps();
+    var iterations = selectedIterations();
+    var dt = q.timeStep / substeps;
+    var half = dt * 0.5;
+
+    for (var k = 0; k < substeps; k++) {
+      if (k > 0 && q.collide) q.collide();
+      var bodies = bodiesFor(q);
+      if (!q.accelerationIsValid()) q.computeAccelerations();
+      ensureEihWorkspace(bodies.length);
+
+      for (var i = 0; i < bodies.length; i++) {
+        var body = bodies[i], offset = 3 * i;
+        var vxHalf = body.vx + half * body.ax;
+        var vyHalf = body.vy + half * body.ay;
+        var vzHalf = body.vz + half * body.az;
+        eihHalfVelocities[offset] = vxHalf;
+        eihHalfVelocities[offset + 1] = vyHalf;
+        eihHalfVelocities[offset + 2] = vzHalf;
+        body.vx = vxHalf;
+        body.vy = vyHalf;
+        body.vz = vzHalf;
+        body.x += dt * vxHalf;
+        body.y += dt * vyHalf;
+        body.z += dt * vzHalf;
+      }
+
+      for (var iteration = 0; iteration < iterations; iteration++) {
+        q.computeAccelerations();
+        bodies = bodiesFor(q);
+        for (var j = 0; j < bodies.length; j++) {
+          var current = bodies[j], slot = 3 * j;
+          current.vx = eihHalfVelocities[slot] + half * current.ax;
+          current.vy = eihHalfVelocities[slot + 1] + half * current.ay;
+          current.vz = eihHalfVelocities[slot + 2] + half * current.az;
+        }
+      }
+
+      /* Keep the application acceleration cache at the accepted (q, v). */
+      q.computeAccelerations();
+    }
+  }
+
   function wasmAdvance(q, modelName) {
     if (!wasmEnabled || !activeBridge) {
       throw new Error("The C++/WebAssembly backend is not ready.");
     }
-    var substeps = Number($("wasmSubsteps").value);
-    var iterations = Number($("wasmIterations").value);
-    if (!Number.isInteger(substeps) || substeps < 1) {
-      throw new Error("Choose a positive integer KDK substep count.");
-    }
+    var substeps = selectedSubsteps();
+    var iterations = modelName === "eih1pn" ? selectedIterations() : 0;
+    var snapshot = root.GravitySimulator.snapshot();
+    var initialBodies = bodiesFor(q);
+    var physical = physicsContext(initialBodies, snapshot);
     var dt = q.timeStep / substeps;
 
+    /* Preset settings do not change inside an outer step; resolve them once. */
     for (var k = 0; k < substeps; k++) {
-      if (k > 0) q.collide();
-      var bodies = q.getBodies();
+      if (k > 0 && q.collide) q.collide();
+      var bodies = bodiesFor(q);
       if (!q.accelerationIsValid()) q.computeAccelerations();
 
-      var snapshot = root.GravitySimulator.snapshot();
-      var physical = physicsContext(bodies, snapshot);
       var options = {
         bodies: bodies,
         timeStep: dt,
@@ -183,27 +297,37 @@
     }
   }
 
+  function setPhysicsHint(eih, backend, substeps, iterations) {
+    var hint = $("physicsModelHint");
+    if (!hint) return;
+    var engine = backend === "wasm" ? "C++ / WebAssembly" : "JavaScript reference";
+    hint.textContent = eih
+      ? engine + " EIH 1PN KDK · " + substeps + " substeps · " + iterations +
+        " fixed-point iterations. J2/J4/J6, when enabled, are Newtonian-order additions to the EIH point-mass field."
+      : engine + " Newtonian KDK · " + substeps +
+        " substeps. The preset's softening and enabled J2/J4/J6 fields are retained.";
+  }
+
   function syncTestPanel() {
     var eih = $("physicsModel").value === "eih1pn";
+    var substeps = selectedSubsteps();
+    var iterations = selectedIterations();
     $("wasmIterationsWrap").style.display = eih ? "" : "none";
     var backend = $("numericalBackend").value;
+
     if (backend === "javascript") {
-      status("JavaScript reference engine selected. The simulator's existing integrators are active.");
+      status("JavaScript KDK reference ready · " + (eih ? "EIH 1PN" : "Newtonian") +
+        " · " + substeps + " substeps" + (eih ? " · " + iterations + " fixed-point iterations" : ""));
+      setPhysicsHint(eih, "javascript", substeps, iterations);
       return;
     }
+
     var variant = $("wasmBuild").value.toUpperCase();
-    var substeps = $("wasmSubsteps").value;
     status(wasmEnabled
       ? "C++ / WebAssembly " + variant + " ready · " + (eih ? "EIH 1PN KDK" : "Newtonian KDK") +
-        " · " + substeps + " substeps" + (eih ? " · " + $("wasmIterations").value + " fixed-point iterations" : "")
+        " · " + substeps + " substeps" + (eih ? " · " + iterations + " fixed-point iterations" : "")
       : "Loading C++ / WebAssembly " + variant + "…");
-    var hint = $("physicsModelHint");
-    if (hint && wasmEnabled) {
-      hint.textContent = eih
-        ? "C++ EIH 1PN KDK with " + substeps + " substeps and " +
-          $("wasmIterations").value + " fixed-point iterations. J2/J4/J6, when enabled, are Newtonian-order additions to the EIH point-mass field."
-        : "C++ Newtonian KDK with " + substeps + " substeps. The preset's softening and enabled J2/J4/J6 fields are retained.";
-    }
+    setPhysicsHint(eih, "wasm", substeps, iterations);
   }
 
   async function selectBackend() {
@@ -232,10 +356,11 @@
     } catch (error) {
       wasmEnabled = false;
       activeBridge = null;
-      setModelIntegrators(false);
       $("numericalBackend").value = "javascript";
+      setModelIntegrators(false);
+      invalidateApplicationAcceleration();
       syncTestPanel();
-      status("WebAssembly could not be loaded: " + error.message + " The JavaScript engine remains available.", true);
+      status("WebAssembly could not be loaded: " + error.message + " The JavaScript KDK reference remains available.", true);
       resumeSimulation(wasRunning);
     }
   }
@@ -259,19 +384,243 @@
     }
   }
 
+  function cloneBodies(bodies) {
+    return bodies.map(function (body) {
+      var copy = Object.assign({}, body);
+      if (body.zonalGravity) {
+        copy.zonalGravity = Object.assign({}, body.zonalGravity);
+        if (Array.isArray(body.zonalGravity.spinAxis)) {
+          copy.zonalGravity.spinAxis = body.zonalGravity.spinAxis.slice();
+        }
+      }
+      return copy;
+    });
+  }
+
+  function benchmarkForce(modelName, bodies, physical) {
+    models[modelName].computeAccelerations({
+      bodies: bodies,
+      G: physical.G,
+      softening: physical.softening,
+      settings: {
+        zonalHarmonics: physical.zonalHarmonics,
+        speedOfLight: physical.speedOfLight
+      },
+      units: physical.units
+    });
+  }
+
+  function benchmarkAdvance(backend, modelName, bodies, cache, physical, timeStep,
+                            substeps, iterations, bridge) {
+    var dt = timeStep / substeps;
+    var half = dt * 0.5;
+
+    for (var k = 0; k < substeps; k++) {
+      if (backend === "wasm") {
+        var options = {
+          bodies: bodies,
+          timeStep: dt,
+          G: physical.G,
+          softening: physical.softening,
+          zonalHarmonics: physical.zonalHarmonics,
+          accelerationIsValid: cache.valid
+        };
+        if (modelName === "newtonian") {
+          bridge.advanceNewtonianSubstep(options);
+        } else {
+          options.speedOfLight = physical.speedOfLight;
+          options.fixedPointIterations = iterations;
+          bridge.advanceEihKdkSubstep(options);
+        }
+        cache.valid = true;
+        continue;
+      }
+
+      if (!cache.valid) benchmarkForce(modelName, bodies, physical);
+
+      if (modelName === "newtonian") {
+        for (var i = 0; i < bodies.length; i++) {
+          var body = bodies[i];
+          body.vx += half * body.ax;
+          body.vy += half * body.ay;
+          body.vz += half * body.az;
+          body.x += dt * body.vx;
+          body.y += dt * body.vy;
+          body.z += dt * body.vz;
+        }
+        benchmarkForce(modelName, bodies, physical);
+        for (var j = 0; j < bodies.length; j++) {
+          var accepted = bodies[j];
+          accepted.vx += half * accepted.ax;
+          accepted.vy += half * accepted.ay;
+          accepted.vz += half * accepted.az;
+        }
+      } else {
+        var halfVelocities = benchmarkAdvance.halfVelocities;
+        var required = bodies.length * 3;
+        if (!halfVelocities || halfVelocities.length !== required) {
+          halfVelocities = benchmarkAdvance.halfVelocities = new Float64Array(required);
+        }
+        for (var n = 0; n < bodies.length; n++) {
+          var current = bodies[n], offset = 3 * n;
+          halfVelocities[offset] = current.vx + half * current.ax;
+          halfVelocities[offset + 1] = current.vy + half * current.ay;
+          halfVelocities[offset + 2] = current.vz + half * current.az;
+          current.vx = halfVelocities[offset];
+          current.vy = halfVelocities[offset + 1];
+          current.vz = halfVelocities[offset + 2];
+          current.x += dt * current.vx;
+          current.y += dt * current.vy;
+          current.z += dt * current.vz;
+        }
+        for (var iteration = 0; iteration < iterations; iteration++) {
+          benchmarkForce(modelName, bodies, physical);
+          for (var p = 0; p < bodies.length; p++) {
+            var target = bodies[p], slot = 3 * p;
+            target.vx = halfVelocities[slot] + half * target.ax;
+            target.vy = halfVelocities[slot + 1] + half * target.ay;
+            target.vz = halfVelocities[slot + 2] + half * target.az;
+          }
+        }
+        benchmarkForce(modelName, bodies, physical);
+      }
+      cache.valid = true;
+    }
+  }
+
+  function runBenchmarkSample(backend, modelName, initialBodies, physical,
+                              timeStep, substeps, iterations, bridge) {
+    var warmBodies = cloneBodies(initialBodies);
+    var warmCache = {valid: false};
+    for (var warm = 0; warm < BENCHMARK_WARMUP_STEPS; warm++) {
+      benchmarkAdvance(backend, modelName, warmBodies, warmCache, physical,
+        timeStep, substeps, iterations, bridge);
+    }
+
+    var bodies = cloneBodies(initialBodies);
+    var cache = {valid: false};
+    var start = performance.now();
+    for (var outer = 0; outer < BENCHMARK_OUTER_STEPS; outer++) {
+      benchmarkAdvance(backend, modelName, bodies, cache, physical,
+        timeStep, substeps, iterations, bridge);
+    }
+    return {
+      elapsedMs: performance.now() - start,
+      bodies: bodies
+    };
+  }
+
+  function median(values) {
+    var sorted = values.slice().sort(function (a, b) { return a - b; });
+    var middle = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[middle] :
+      (sorted[middle - 1] + sorted[middle]) * 0.5;
+  }
+
+  function stateDifference(left, right) {
+    var maximumAbsolute = 0;
+    var maximumRelative = 0;
+    var fields = ["x", "y", "z", "vx", "vy", "vz"];
+    if (left.length !== right.length) {
+      throw new Error("The two benchmark runs ended with different body counts.");
+    }
+    for (var i = 0; i < left.length; i++) {
+      for (var j = 0; j < fields.length; j++) {
+        var a = left[i][fields[j]], b = right[i][fields[j]];
+        var absolute = Math.abs(a - b);
+        var relative = absolute / Math.max(Math.abs(a), Math.abs(b), 1e-300);
+        if (absolute > maximumAbsolute) maximumAbsolute = absolute;
+        if (relative > maximumRelative) maximumRelative = relative;
+      }
+    }
+    return {maxAbsolute: maximumAbsolute, maxRelative: maximumRelative};
+  }
+
+  async function compareBackends() {
+    var button = $("compareBackends");
+    var output = $("backendBenchmarkResult");
+    var wasRunning = pauseSimulation();
+    button.disabled = true;
+    output.textContent = "Warming both engines and running equal-workload KDK comparisons…";
+
+    try {
+      var snapshot = root.GravitySimulator.snapshot();
+      if (!snapshot.bodies || snapshot.bodies.length < 2) {
+        throw new Error("Load a system with at least two bodies before comparing engines.");
+      }
+      var modelName = snapshot.physicsModel === "eih1pn" ? "eih1pn" : "newtonian";
+      var iterations = modelName === "eih1pn" ? selectedIterations() : 0;
+      var substeps = selectedSubsteps();
+      var initialBodies = cloneBodies(snapshot.bodies);
+      var physical = physicsContext(initialBodies, snapshot);
+      var timeStep = physical.timeStep;
+      if (!Number.isFinite(timeStep) || timeStep <= 0) {
+        throw new Error("The active preset does not define a valid integration timestep.");
+      }
+
+      var variant = $("wasmBuild").value;
+      var bridge = await getBridge(variant);
+      var times = {javascript: [], wasm: []};
+      var last = {javascript: null, wasm: null};
+
+      for (var repetition = 0; repetition < BENCHMARK_REPETITIONS; repetition++) {
+        var order = repetition % 2 === 0
+          ? ["javascript", "wasm"] : ["wasm", "javascript"];
+        for (var index = 0; index < order.length; index++) {
+          var backend = order[index];
+          var sample = runBenchmarkSample(
+            backend, modelName, initialBodies, physical,
+            timeStep, substeps, iterations, bridge
+          );
+          times[backend].push(sample.elapsedMs);
+          last[backend] = sample.bodies;
+        }
+      }
+
+      var javascriptMs = median(times.javascript);
+      var wasmMs = median(times.wasm);
+      var ratio = javascriptMs / wasmMs;
+      var difference = stateDifference(last.javascript, last.wasm);
+      var modelLabel = modelName === "newtonian"
+        ? "Newtonian KDK"
+        : "EIH 1PN KDK (" + iterations + " Picard iterations)";
+      var comparison = ratio >= 1
+        ? "C++ / Wasm is " + ratio.toFixed(2) + "× faster"
+        : "JavaScript is " + (1 / ratio).toFixed(2) + "× faster";
+
+      output.textContent =
+        modelLabel + " · " + substeps + " KDK substeps · " +
+        snapshot.bodies.length + " bodies · " + BENCHMARK_OUTER_STEPS +
+        " outer steps per sample\n" +
+        "JavaScript KDK: " + javascriptMs.toFixed(2) + " ms (median of " +
+        BENCHMARK_REPETITIONS + " runs)\n" +
+        variant.toUpperCase() + " Wasm KDK: " + wasmMs.toFixed(2) +
+        " ms (median of " + BENCHMARK_REPETITIONS + " runs)\n" +
+        comparison + "\n" +
+        "Maximum final-state difference: " + difference.maxAbsolute.toExponential(3) +
+        " absolute; " + difference.maxRelative.toExponential(3) + " relative.\n" +
+        "Physics-kernel timing only: excludes canvas rendering, trails and collision handling. " +
+        "Both runs start from identical cloned states and use the same timestep, forces, " +
+        "KDK substeps and EIH iteration count.";
+    } catch (error) {
+      output.textContent = "Comparison failed: " + error.message;
+    } finally {
+      button.disabled = false;
+      resumeSimulation(wasRunning);
+    }
+  }
+
   function install() {
     models = root.GravityPhysicsModels;
     if (!models || !models.newtonian || !models.eih1pn) {
       throw new Error("The simulator physics models are not ready.");
     }
-    original = {
-      newtonian: {
-        hasOwnProperty: Object.prototype.hasOwnProperty.call(models.newtonian, "integrator"),
-        integrator: models.newtonian.integrator
-      },
-      eih1pn: {
-        integrator: models.eih1pn.integrator
-      }
+
+    root.GravityIntegrators.testNewtonianKDK = {
+      advance: javascriptNewtonianAdvance
+    };
+    root.GravityIntegrators.testEihKDK = {
+      advance: javascriptEihKdkAdvance
     };
     root.GravityIntegrators.wasmNewtonianKDK = {
       advance: function (q) { wasmAdvance(q, "newtonian"); }
@@ -286,15 +635,17 @@
       $(id).addEventListener("change", syncTestPanel);
     });
     $("physicsModel").addEventListener("change", syncTestPanel);
+    $("compareBackends").addEventListener("click", compareBackends);
     syncTestPanel();
 
     if ($("numericalBackend").value === "wasm") selectBackend();
+    else setModelIntegrators(false);
   }
 
   function waitForSimulator() {
     if (root.GravitySimulator && root.GravitySimulator.snapshot &&
         root.GravityPhysicsModels && root.GravityIntegrators &&
-        $("numericalBackend")) {
+        $("numericalBackend") && $("compareBackends")) {
       try {
         install();
       } catch (error) {
