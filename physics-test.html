@@ -158,7 +158,7 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
   <div style="font-size:11px;font-weight:750;letter-spacing:.08em;color:#83efff">SELECTABLE PHYSICS MODELS</div>
   <p style="margin:6px 0;color:#f4edff;font-size:12px">Gravity Simulator 3D offers two gravitational models.</p>
   <p style="margin:0 0 7px;color:#f4edff;font-size:12px"><b>Newtonian gravity</b> is the default. It preserves each preset's original softening settings and KDK leapfrog integration.</p>
-  <p style="margin:0 0 7px;color:#f4edff;font-size:12px"><b>Relativistic gravity — EIH 1PN</b> incorporates the leading relativistic corrections described by the Einstein–Infeld–Hoffmann equations. It uses unsoftened point-mass gravity and a fourth-order Runge–Kutta integrator. This is a first post-Newtonian approximation for weak-field, slow-motion systems, not a complete General Relativity solver.</p>
+  <p style="margin:0 0 7px;color:#f4edff;font-size:12px"><b>Relativistic gravity — EIH 1PN</b> uses unsoftened point-mass gravity with implicit KDK integration: 8 substeps per outer step and 2 or 3 fixed-point iterations of the final kick. This is a first post-Newtonian approximation for weak-field, slow-motion systems, not a complete General Relativity solver.</p>
   <p style="margin:0 0 7px;color:#f4edff;font-size:12px">In the Solar System preset, Newtonian mode also offers an optional planetary-rotation and oblateness correction using measured spin-axis directions and the available J2/J4/J6 coefficients. Choose its checkbox below the Physics model selector. EIH remains a point-mass model.</p>
   <p style="margin:0 0 7px;color:#f4edff;font-size:12px">Choose the physics model in the <b>Simulation</b> panel. Switching models preserves the current bodies, positions, velocities, simulation time and trails; it does not reload the system.</p>
   <p style="margin:0;color:#b8c5e8;font-size:11px">All built-in presets retain their original initial conditions and Newtonian defaults. Reset restores the selected preset's original initial conditions while retaining the selected physics model.</p>
@@ -175,6 +175,7 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
 <div class="row" style="margin-bottom:9px"><button class="main" id="play">Pause</button><button id="step">Step</button><button id="reset">Reset</button><button id="theme">Theme</button></div>
 <label for="physicsModel" style="margin-bottom:6px">Physics model</label>
 <div class="row"><select id="physicsModel" aria-label="Physics model"><option value="newtonian">Newtonian gravity (default)</option><option value="eih1pn">Relativistic gravity — EIH 1PN</option></select></div>
+<div id="eihIterationsWrap" style="display:none;margin:6px 0 8px"><label for="eihIterations" style="margin-bottom:5px">EIH final-kick iterations</label><select id="eihIterations" aria-label="EIH final-kick iterations"><option value="2" selected>2 iterations</option><option value="3">3 iterations</option></select></div>
 <label id="zonalHarmonicsControl" for="zonalHarmonics" hidden style="margin-top:6px"><input type="checkbox" id="zonalHarmonics"> Include planetary rotational gravity (J2/J4/J6)</label>
 <p class="hint" id="zonalHarmonicsHint" hidden>Uses the Solar System planets’ measured pole directions and zonal coefficients. The axes are held fixed; this is not frame-dragging or a spin-precession model.</p>
 <p class="hint" id="physicsModelHint" style="margin-bottom:8px">Newtonian point-mass gravity with the preset’s existing softening and KDK integration.</p>
@@ -225,7 +226,7 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
 </div>
 </aside>
 </div>
-<script src="bootstrap.js?v=20261228-eih-1pn-1"></script>
+<script src="bootstrap.js?v=20261228-eih-kdk-1"></script>
 <script>
 (function () {
   "use strict";
