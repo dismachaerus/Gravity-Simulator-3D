@@ -107,8 +107,8 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
     });
     assert.equal(reset.physicsModel, "eih1pn", "Reset must retain the selected engine.");
     assert.equal(reset.elapsedSimulationTime, 0, "Reset must restore the preset's initial time.");
-    assert.equal(reset.presetName, "Binary star and a planet");
-    assert.equal(reset.bodyCount, 3);
+    assert.equal(reset.presetName, "Solar System (24 Dec 2026)");
+    assert.equal(reset.bodyCount, 64);
     assert.equal((await page.locator("#play").textContent()).trim(), "Pause",
       "Reset should retain the simulator's existing auto-play behaviour.");
 
