@@ -127,6 +127,22 @@
       for (i = 0; i < n; i++) {
         bodies[i].ax = sx[i]; bodies[i].ay = sy[i]; bodies[i].az = sz[i];
       }
+
+      /*
+       * Hybrid validation mode: add the same Newtonian-order planetary
+       * J2/J4/J6 acceleration used by the Newtonian engine to the EIH 1PN
+       * point-mass acceleration. The EIH point-mass equations remain unchanged.
+       * This does not yet include the post-Newtonian coupling terms of an
+       * extended multipole source; that limitation is recorded in the report.
+       */
+      if (q.settings && q.settings.zonalHarmonics === true) {
+        newtonian.addZonalAccelerations({
+          bodies:bodies,
+          G:G,
+          softening:q.softening,
+          settings:q.settings
+        });
+      }
     }
   };
 })(window);
