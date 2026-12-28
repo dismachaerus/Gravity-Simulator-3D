@@ -46,10 +46,13 @@ assert.equal(moonBodies.length, 55, "Expected all 55 moons.");
 assert.equal(planetBodies.length, 8, "Expected all eight planets.");
 
 const references = JSON.parse(fs.readFileSync(path.join(REF_DIR, "reference_vectors.json"), "utf8"));
-const checkpoints = fs.readFileSync(path.join(REF_DIR, "checkpoints.txt"), "utf8")
+const allCheckpoints = fs.readFileSync(path.join(REF_DIR, "checkpoints.txt"), "utf8")
   .trim().split(/\s+/).map(Number);
-assert.equal(checkpoints[0], 0);
-assert(checkpoints.length >= 60, "Reference set is missing five-year checkpoints.");
+assert.equal(allCheckpoints[0], 0);
+assert(allCheckpoints.length >= 60, "Reference set is missing five-year checkpoints.");
+const smokeSteps = process.env.SMOKE_STEPS == null ? 0 : Number(process.env.SMOKE_STEPS);
+assert(Number.isInteger(smokeSteps) && smokeSteps >= 0, "SMOKE_STEPS must be a non-negative integer.");
+const checkpoints = smokeSteps > 0 ? [0] : allCheckpoints;
 for (const body of payload.bodies) {
   assert(Array.isArray(references[body.name]), "Missing JPL reference vectors for " + body.name);
   assert.equal(references[body.name].length, checkpoints.length,
@@ -156,7 +159,7 @@ function zonalMetadata() {
 }
 
 const zonalFields = zonalMetadata();
-const outerSteps = checkpoints[checkpoints.length - 1];
+const outerSteps = smokeSteps > 0 ? smokeSteps : checkpoints[checkpoints.length - 1];
 const model = global.GravityPhysicsModels.newtonian;
 const integrator = global.GravityIntegrators.leapfrogKDK;
 assert(model && integrator, "Production Newtonian KDK modules did not load.");
@@ -254,6 +257,11 @@ function runCase(name, useZonal, substeps) {
 
   assert.equal(checkpointIndex, checkpoints.length,
     name + " did not reach every reference checkpoint.");
+  for (const body of bodies) {
+    if (![body.x, body.y, body.z, body.vx, body.vy, body.vz].every(Number.isFinite)) {
+      throw new Error(name + " ended with a non-finite state (" + body.name + ").");
+    }
+  }
   const elapsedSeconds = (Date.now() - started) / 1000;
   console.log(name + ": completed in " + elapsedSeconds.toFixed(1) +
     " seconds, " + accelerationEvaluations.toLocaleString("en-US") +
@@ -346,7 +354,7 @@ for (const substeps of substepCounts) {
 const totalDays = simulationDaysAtStep(outerSteps);
 const endpointUTC = new Date(Date.parse(payload.epochUTC) + totalDays * SECONDS_PER_DAY * 1000).toISOString();
 const report = {
-  title: "Five-year A/B test: Newtonian point masses vs Newtonian planetary zonal harmonics",
+  title: smokeSteps > 0 ? "Smoke test: Newtonian point masses vs Newtonian planetary zonal harmonics" : "Five-year A/B test: Newtonian point masses vs Newtonian planetary zonal harmonics",
   epochUTC: payload.epochUTC,
   simulatedThroughUTC: endpointUTC,
   simulatedDays: totalDays,
