@@ -80,7 +80,7 @@
     axisLength = Math.hypot(axis[0], axis[1], axis[2]);
     if (!(axisLength > 0)) throw new Error("Newtonian zonal gravity needs a non-zero spin axis.");
 
-    var coefficients = [field.J2 || 0, field.J4 || 0, field.J6 || 0];
+    var coefficients = [field.J2 == null ? 0 : field.J2, field.J4 == null ? 0 : field.J4, field.J6 == null ? 0 : field.J6];
     if (!coefficients.every(Number.isFinite)) {
       throw new Error("Newtonian zonal-gravity coefficients must be finite.");
     }
