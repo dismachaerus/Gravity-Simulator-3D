@@ -195,8 +195,8 @@ function timedRun(backend, engineName, bridge, settings) {
   const bridge = require("./bridge.js")(Module);
   console.log("WebAssembly variant: " + (process.env.WASM_VARIANT || "scalar"));
   const settings = {
-    outerSteps:Number(process.env.BENCH_OUTER_STEPS || 200),
-    warmupSteps:Number(process.env.BENCH_WARMUP_STEPS || 20),
+    outerSteps:Number(process.env.BENCH_OUTER_STEPS || 1000),
+    warmupSteps:Number(process.env.BENCH_WARMUP_STEPS || 100),
     substeps:Number(process.env.BENCH_SUBSTEPS || 4),
     timeStep:0.01
   };
