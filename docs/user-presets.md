@@ -52,3 +52,6 @@ A preset made from the Solar System keeps the moons that were loaded when you sa
 - `presets/user-store.js`: saving and registering.
 - `ui/user-presets.js`: the Universe Studio launcher, instructions and preset manager.
 - `window.GravitySimulator` in `engine/engine.js`: `snapshot()`, `refreshPresets(name)`, `loadPreset(name)` and `startEmpty(name)`.
+
+## Preset file
+Loading or importing a file merges it with your presets; nothing else is removed. Saving or deleting changes only that preset in the file. A preset deleted while no folder is connected can return from an old file.

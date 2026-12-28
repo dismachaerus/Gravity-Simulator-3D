@@ -1,0 +1,23 @@
+// Run: node tests/preset-store.test.cjs
+const fs=require('fs'),path=require('path'),assert=require('assert');
+global.window=global;const mem={};global.localStorage={getItem:k=>mem[k]??null,setItem:(k,v)=>mem[k]=String(v)};
+const load=f=>(0,eval)(fs.readFileSync(path.join(__dirname,'..',f),'utf8'));
+['presets/registry.js','presets/binary-star.js','presets/user-store.js'].forEach(load);
+const S=GravityUserPresets,body=x=>({name:'A',m:1,x,y:0,z:0,vx:0,vy:0,vz:0});
+const snap=x=>({baseId:'binary-star',bodies:[body(x)]}),names=t=>Object.keys(JSON.parse(t).presets).sort();
+const file=o=>JSON.stringify({format:'gravity-simulator-user-presets',version:1,presets:o});
+const onlyFile=file({Theirs:snap(1),Shared:snap(1)});
+let events=[];S.onChange((n,r)=>events.push(n+(r?'-':'+')));
+S.save('Shared',snap(2));S.save('Mine',snap(3));
+const out=S.fileText(onlyFile,['Mine']);
+assert.deepStrictEqual(names(out),['Mine','Shared','Theirs']);assert.strictEqual(JSON.parse(out).presets.Shared.bodies[0].x,1);
+assert.deepStrictEqual(names(S.fileText(onlyFile,[],'Shared')),['Mine','Theirs']);
+assert.throws(()=>S.fileText('not json',['Mine']));
+assert.deepStrictEqual(S.conflicts(onlyFile),['Shared']);
+S.importFile(onlyFile,true);assert.deepStrictEqual(S.names().sort(),['Mine','Shared','Theirs']);
+assert.strictEqual(JSON.parse(S.exportFile()).presets.Shared.bodies[0].x,2);
+S.importFile(onlyFile);assert.strictEqual(JSON.parse(S.exportFile()).presets.Shared.bodies[0].x,1);assert.ok(S.names().includes('Mine'));
+S.remove('Mine');assert.deepStrictEqual(events,['Shared+','Mine+','Mine-']);
+mem['gravitySimulator.userPresets.v1']='{broken';S.save('New',snap(4));
+assert.strictEqual(mem['gravitySimulator.userPresets.v1.damaged'],'{broken');
+console.log('preset store: all checks passed');

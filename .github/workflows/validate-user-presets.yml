@@ -15,6 +15,7 @@ on:
       - "physics/**"
       - "integrators/**"
       - "tests/user-presets.html"
+      - "tests/preset-store.test.cjs"
       - "scripts/user-presets-browser-test.cjs"
       - "scripts/build_standalone.py"
       - ".github/workflows/validate-user-presets.yml"
@@ -48,6 +49,10 @@ jobs:
             node --check "$file"
           done
           node --check scripts/user-presets-browser-test.cjs
+          node --check tests/preset-store.test.cjs
+
+      - name: Run preset-store regression tests
+        run: node tests/preset-store.test.cjs
 
       - name: Install Chromium test dependencies
         run: |

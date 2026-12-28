@@ -1,8 +1,7 @@
 (function (root) {
   "use strict";
-  var originalInit = root.initUserPresetsUI;
-  root.initUserPresetsUI = function (sim) {
-    if (typeof originalInit === "function") originalInit(sim);
+  document.addEventListener("universe-studio-ready", function (event) {
+    var sim = event.detail;
     var store = root.GravityUserPresets;
     var access = root.GravityPresetFileAccess;
     var dialog = document.getElementById("myPresetsPanel");
@@ -10,10 +9,8 @@
 
   var body = dialog.querySelector(".us-body");
   if (!body) return;
-  var saveHeading = Array.prototype.filter.call(body.querySelectorAll(".us-section-title"), function (node) {
-    return node.textContent.indexOf("Save and manage your universes") >= 0;
-  })[0];
-  if (!saveHeading) return;
+  var slot = dialog.querySelector("#presetFileSlot");
+  if (!slot) return;
 
   var style = document.createElement("style");
   style.textContent = [
@@ -45,7 +42,7 @@
       '<input id="presetFileInput" type="file" accept=".json,application/json" hidden>' +
     '</div>' +
     '<p style="margin-top:8px">To find it later, open File Explorer (Windows) or Finder (macOS), navigate to the folder you selected, and look for the file name above. Browsers do not reveal the full absolute path to websites, so this panel shows the selected folder name instead.</p>';
-  body.insertBefore(section, saveHeading);
+  slot.appendChild(section);
 
   var locationLabel = section.querySelector("#presetFileLocation");
   var chooseButton = section.querySelector("#presetFileChoose");
@@ -80,18 +77,25 @@
     root.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
     setStatus("Downloaded " + access.fileName + ". Keep it in your backup folder.");
   }
-  async function writeConnectedFile() {
+  var queue = Promise.resolve();
+  /* One read-then-write at a time, so two quick changes cannot undo each other. */
+  function writeConnectedFile(names, removed) {
+    var task = queue.then(function () { return updateFile(names, removed); });
+    queue = task.catch(function () {});
+    return task;
+  }
+  async function updateFile(names, removed) {
     if (!access.hasDirectory()) {
       setStatus("No folder connected. Choose a folder first, or download a JSON backup.");
       return false;
     }
     try {
-      await access.writeFile(store.exportFile());
+      await access.writeFile(store.fileText(await access.readFile(), names || store.names(), removed));
       showLocation(access.directoryName());
       setStatus("Updated " + access.fileName + " in " + access.directoryName() + ".");
       return true;
     } catch (error) {
-      setStatus("The browser preset library changed, but the file was not updated: " +
+      setStatus("The file was left unchanged: " +
         (error.message || "access denied") + ". Reconnect folder access, then press Save to file.");
       reconnectButton.hidden = false;
       return false;
@@ -108,8 +112,9 @@
         setStatus("The preset file does not exist yet. Press Save to file to create it from this browser's saved presets.");
         return false;
       }
-      if (askBeforeReplace && store.names().length &&
-          !root.confirm("Load the preset file? Its contents will replace the current browser-saved preset list.")) return false;
+      var same = store.conflicts(text);
+      if (askBeforeReplace && same.length &&
+          !root.confirm("Replace these presets with the file's versions? " + same.join(", ") + ". Your other presets are kept.")) return false;
       store.importFile(text);
       refreshSimulatorPresetChoices();
       setStatus("Loaded " + store.names().length + " preset(s) from " + access.fileName + ".");
@@ -158,8 +163,8 @@
   async function importBackup(file) {
     try {
       var text = await file.text();
-      if (store.names().length &&
-          !root.confirm("Import " + file.name + "? Its presets will replace the current browser-saved preset list.")) return;
+      var same = store.conflicts(text);
+      if (same.length && !root.confirm("Replace these presets with the versions in " + file.name + "? " + same.join(", ") + ". Your other presets are kept.")) return;
       store.importFile(text);
       refreshSimulatorPresetChoices();
       if (access.hasDirectory()) await writeConnectedFile();
@@ -173,7 +178,7 @@
     chooseButton.addEventListener("click", chooseFolder);
     reconnectButton.addEventListener("click", reconnectFolder);
     loadButton.addEventListener("click", function () { readConnectedFile(true); });
-    syncButton.addEventListener("click", writeConnectedFile);
+    syncButton.addEventListener("click", function () { writeConnectedFile(); });
     exportButton.addEventListener("click", downloadBackup);
     importButton.addEventListener("click", function () { input.click(); });
     input.addEventListener("change", function () {
@@ -186,15 +191,9 @@
         try {
           var text = await access.readFile();
           if (text) {
-            var fileData = JSON.parse(text);
-            var localData = JSON.parse(store.exportFile());
-            if (!store.names().length || JSON.stringify(fileData.presets) === JSON.stringify(localData.presets)) {
-              store.importFile(text);
-              refreshSimulatorPresetChoices();
-              setStatus("Automatically reconnected to " + access.fileName + " in " + info.directory + ".");
-            } else {
-              setStatus("Preset file found in " + info.directory + ", but it differs from this browser's saved presets. Choose Load from file to use the file, or Save to file to replace it with this browser's presets.");
-            }
+            store.importFile(text, true); /* adds what is only in the file; changes nothing here */
+            refreshSimulatorPresetChoices();
+            setStatus("Reconnected to " + access.fileName + " in " + info.directory + ".");
           } else {
             await access.writeFile(store.exportFile());
             setStatus("Reconnected and created " + access.fileName + " in " + info.directory + ".");
@@ -221,20 +220,9 @@
     });
   }
 
-  // Existing save/delete buttons call these store methods. Sync each successful mutation.
-  var originalSave = store.save;
-  var originalRemove = store.remove;
-  store.save = function () {
-    var result = originalSave.apply(store, arguments);
-    if (access.hasDirectory()) writeConnectedFile();
-    else setStatus("Preset saved in this browser. Connect a folder or download a JSON backup to keep a separate file.");
-    return result;
-  };
-  store.remove = function () {
-    var result = originalRemove.apply(store, arguments);
-    if (access.hasDirectory()) writeConnectedFile();
-    else setStatus("Preset deleted from this browser. Download a new JSON backup to update your separate file.");
-    return result;
-  };
-  };
+  store.onChange(function (name, removed) {
+    if (access.hasDirectory()) writeConnectedFile(removed ? [] : [name], removed ? name : null);
+    else setStatus((removed ? "Preset deleted from" : "Preset saved in") + " this browser. Download a JSON backup to update your separate file.");
+  });
+  });
 })(window);

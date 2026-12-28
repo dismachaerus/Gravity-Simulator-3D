@@ -67,6 +67,7 @@ panel.innerHTML=[
 '<h3 class="us-section-title">What each value means</h3>',
 '<div class="us-values"><div class="us-value"><b>m · Mass</b>Body mass in the mass unit used by the selected base preset. The editor minimum is 0.01.</div><div class="us-value"><b>x, y, z · Position</b>Initial location along the three spatial axes, measured from the simulator’s coordinate origin.</div><div class="us-value"><b>vx, vy, vz · Velocity</b>Initial velocity components along x, y and z, measured in the base preset’s length-per-time unit.</div></div>',
 '<p class="us-note"><b>Units matter.</b> The simulator does not convert values typed into the boxes from SI automatically. Use the mass, distance and velocity units belonging to your chosen base preset. The Drawn body size slider changes appearance only; it does not change gravity. Saved presets retain body values and inherit the selected base preset’s physics and units; trails, simulation time and camera view are not saved.</p>',
+'<div id="presetFileSlot"></div>',
 '<h3 class="us-section-title">Save and manage your universes</h3>',
 '<div class="us-manage"><section class="us-save-box"><h3>Save the current system</h3><p>Save the bodies exactly as they are now. Names can contain up to 40 characters.</p><label for="myPresetName">Name your universe</label><input id="myPresetName" type="text" maxlength="40" placeholder="e.g. Three-body experiment" autocomplete="off"><button type="button" class="us-action full" id="myPresetSave">Save preset</button></section>',
 '<section class="us-list-box"><h3>Your saved presets</h3><p>Open a saved universe, or delete one you no longer need. Built-in presets are protected.</p><ul id="myPresetList" aria-label="Saved universes"></ul></section></div>',
@@ -158,5 +159,6 @@ try{store.save(name,sim.snapshot());sim.refreshPresets(name);message.textContent
 catch(e){message.textContent="Could not save: browser storage may be full or blocked."}
 };
 root.GravityUserPresetsUI={refresh:function(){renderChoices();renderSavedList()}};
+document.dispatchEvent(new CustomEvent("universe-studio-ready",{detail:sim}));
 };
 })(window);
