@@ -25,8 +25,8 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
 
     await page.waitForFunction(() => {
       const snapshot = window.GravitySimulator && window.GravitySimulator.snapshot();
-      return snapshot && snapshot.presetName === "Binary star and a planet" &&
-        snapshot.bodies.length === 3 && document.querySelector("#physicsModel")?.value === "newtonian";
+      return snapshot && snapshot.presetName === "Solar System (24 Dec 2026)" &&
+        snapshot.bodies.length === 64 && document.querySelector("#physicsModel")?.value === "newtonian";
     }, null, { timeout: 20000 });
 
     const initial = await page.evaluate(() => {
@@ -41,9 +41,9 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
         playLabel: document.querySelector("#play").textContent.trim()
       };
     });
-    assert.equal(initial.presetName, "Binary star and a planet");
+    assert.equal(initial.presetName, "Solar System (24 Dec 2026)");
     assert.equal(initial.physicsModel, "newtonian");
-    assert.equal(initial.bodyCount, 3);
+    assert.equal(initial.bodyCount, 64);
     assert.equal(initial.elapsedSimulationTime, 0);
     assert.equal(initial.playLabel, "Play", "The preview should start paused.");
 
