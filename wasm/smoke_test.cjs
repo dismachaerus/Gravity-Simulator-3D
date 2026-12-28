@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const createGravityWasm = require("./dist/gravity-core.js");
+const createGravityWasm = require(process.env.WASM_MODULE || "./dist/gravity-core.js");
 
 function almostEqual(actual, expected, tolerance, message) {
   assert.ok(
