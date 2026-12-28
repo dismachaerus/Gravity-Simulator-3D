@@ -16,7 +16,7 @@
         simulatorUnitsPerAU: 5000,
         secondsPerDay: 86400
       },
-      physics: { model: "newtonian", G: 1, softening: 0 },
+      physics: { model: "newtonian", G: 1, softening: 0, zonalHarmonics: true },
       integration: { method: "leapfrogKDK", timeStep: 0.01, substeps: 4 },
       collision: { model: "mergeOverlap", massRadiusScale: 1.2, addedBodyRadiusMode: "physical" },
       addedBodyDensityKgM3: 5514,
@@ -107,6 +107,45 @@
           moonHueByName[source.name] = (moonIndex++ * 137.50776405003785 + 12) % 360;
         }
       });
+      /* Planetary zonal gravity in the preset's J2000 ecliptic inertial frame.
+         Pole directions are transformed from IAU/IAG J2000 equatorial pole coordinates
+         at the preset epoch (2026-12-24). Jn values are dimensionless and use the
+         listed harmonic reference radius, not the visual body radius. */
+      var planetaryGravity = {
+        Mercury: {
+          referenceRadiusKm: 2440.53, J2: 50.3e-6, J4: 0, J6: 0,
+          rotationPeriodDays: 58.6462, spinAxis: [0.0912054109,-0.0810456995,0.9925286735]
+        },
+        Venus: {
+          referenceRadiusKm: 6051.8, J2: 4.458e-6, J4: 0, J6: 0,
+          rotationPeriodDays: -243.018, spinAxis: [0.0186908142,0.0108725229,0.9997661935]
+        },
+        Earth: {
+          referenceRadiusKm: 6378.1366, J2: 1.08262617385222e-3, J4: -1.61989759991697e-6, J6: 5.406812e-7,
+          rotationPeriodDays: 0.99726968, spinAxis: [0.0026227498,0.3977685248,0.9174820553]
+        },
+        Mars: {
+          referenceRadiusKm: 3396.19, J2: 1.96045e-3, J4: 0, J6: 0,
+          rotationPeriodDays: 1.02595676, spinAxis: [0.4461247070,-0.0559262161,0.8932216994]
+        },
+        Jupiter: {
+          referenceRadiusKm: 71492, J2: 14.69562e-3, J4: -591.31e-6, J6: 20.78e-6,
+          rotationPeriodDays: 0.41354, spinAxis: [-0.0145935238,-0.0357896971,0.9992527842]
+        },
+        Saturn: {
+          /* The published Jn set is normalized to its 60,330 km reference radius. */
+          referenceRadiusKm: 60330, J2: 16.29071e-3, J4: -935.83e-6, J6: 86.14e-6,
+          rotationPeriodDays: 0.44401, spinAxis: [0.0855054595,0.4624387087,0.8825187007]
+        },
+        Uranus: {
+          referenceRadiusKm: 25559, J2: 3.34343e-3, J4: -34.17e-6, J6: 0,
+          rotationPeriodDays: -0.71833, spinAxis: [-0.2119995815,-0.9679890019,0.1343632006]
+        },
+        Neptune: {
+          referenceRadiusKm: 24764, J2: 3.40843e-3, J4: -33.40e-6, J6: 0,
+          rotationPeriodDays: 0.67125, spinAxis: [0.3604206721,-0.3132666926,0.8786130652]
+        }
+      };
       var solarBodyColors = {
         Sun:      { hue: 50,  saturation: "100%", lightness: "50%" }, /* yellow */
         Mercury:  { hue: 350, saturation: "90%",  lightness: "56%" }, /* red */
@@ -135,6 +174,17 @@
           body.hue = solarColor.hue;
           body.colorSaturation = solarColor.saturation;
           body.colorLightness = solarColor.lightness;
+        }
+        var gravityField = planetaryGravity[source.name];
+        if (gravityField) {
+          body.zonalGravity = {
+            referenceRadius: gravityField.referenceRadiusKm / definition.settings.units.kilometresPerLengthUnit,
+            J2: gravityField.J2,
+            J4: gravityField.J4,
+            J6: gravityField.J6,
+            spinAxis: gravityField.spinAxis.slice(),
+            rotationPeriodDays: gravityField.rotationPeriodDays
+          };
         }
         if (source.kind === "planet") body.planet = true;
         if (source.kind === "star") body.star = true;
