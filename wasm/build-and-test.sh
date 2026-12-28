@@ -33,5 +33,5 @@ for variant in scalar simd; do
   echo "=== Testing ${variant} WebAssembly build ==="
   WASM_MODULE="$module" node smoke_test.cjs
   WASM_MODULE="$module" node adapter_test.cjs
-  WASM_MODULE="$module" node benchmark_64body.cjs
+  WASM_MODULE="$module" WASM_VARIANT="$variant" node benchmark_64body.cjs
 done
