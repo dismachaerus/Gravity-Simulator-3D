@@ -312,8 +312,13 @@ extern "C" int32_t gravity_eih1pn_zonal_rk4_step(
   if (!std::isfinite(time_step) || time_step <= 0.0 ||
       body_count < 0 ||
       !next_positions_xyz || !next_velocities_xyz ||
-      !next_accelerations_xyz) return kInvalidArgument;
+      !next_accelerations_xyz ||
+      (include_zonal != 0 && include_zonal != 1)) return kInvalidArgument;
   if (body_count == 0) return kOk;
+  if (!masses || !positions_xyz || !velocities_xyz ||
+      (include_zonal != 0 &&
+       (!zonal_reference_radii || !zonal_j2 || !zonal_j4 ||
+        !zonal_j6 || !spin_axes_xyz))) return kInvalidArgument;
 
   try {
     const std::size_t n = static_cast<std::size_t>(body_count);
