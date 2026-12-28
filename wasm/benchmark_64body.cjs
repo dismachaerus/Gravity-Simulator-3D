@@ -94,8 +94,7 @@ function cloneBodies() {
   });
 }
 
-function jsOuterStep(engine, bodies, timeStep, substeps) {
-  let accelerationValid = false;
+function jsOuterStep(engine, bodies, timeStep, substeps, cache) {
   function computeAccelerations() {
     engine.model.computeAccelerations({
       bodies,
@@ -104,7 +103,7 @@ function jsOuterStep(engine, bodies, timeStep, substeps) {
       settings:{zonalHarmonics:true},
       units
     });
-    accelerationValid = true;
+    cache.valid = true;
   }
   engine.integrator.advance({
     bodies,
@@ -112,13 +111,12 @@ function jsOuterStep(engine, bodies, timeStep, substeps) {
     timeStep,
     substeps,
     computeAccelerations,
-    accelerationIsValid:() => accelerationValid,
+    accelerationIsValid:() => cache.valid,
     collide:() => {}
   });
 }
 
-function wasmOuterStep(engine, bridge, bodies, timeStep, substeps) {
-  let accelerationValid = false;
+function wasmOuterStep(engine, bridge, bodies, timeStep, substeps, cache) {
   const dt = timeStep / substeps;
   for (let k = 0; k < substeps; k++) {
     const options = {
@@ -127,7 +125,7 @@ function wasmOuterStep(engine, bridge, bodies, timeStep, substeps) {
       G:1,
       softening:0,
       zonalHarmonics:true,
-      accelerationIsValid:accelerationValid
+      accelerationIsValid:cache.valid
     };
     if (engine === "eih") {
       options.speedOfLight = speedOfLight;
@@ -135,7 +133,7 @@ function wasmOuterStep(engine, bridge, bodies, timeStep, substeps) {
     } else {
       bridge.advanceNewtonianSubstep(options);
     }
-    accelerationValid = true;
+    cache.valid = true;
   }
 }
 
@@ -161,21 +159,23 @@ function timedRun(backend, engineName, bridge, settings) {
 
   /* Warm up the JS JIT or the WebAssembly function before timing. */
   let warmBodies = cloneBodies();
+  const warmCache = {valid:false};
   for (let i=0;i<settings.warmupSteps;i++) {
     if (backend === "javascript") {
-      jsOuterStep(engine,warmBodies,settings.timeStep,settings.substeps);
+      jsOuterStep(engine,warmBodies,settings.timeStep,settings.substeps,warmCache);
     } else {
-      wasmOuterStep(engineName,bridge,warmBodies,settings.timeStep,settings.substeps);
+      wasmOuterStep(engineName,bridge,warmBodies,settings.timeStep,settings.substeps,warmCache);
     }
   }
 
   const bodies = cloneBodies();
+  const cache = {valid:false};
   const start = process.hrtime.bigint();
   for (let i=0;i<settings.outerSteps;i++) {
     if (backend === "javascript") {
-      jsOuterStep(engine,bodies,settings.timeStep,settings.substeps);
+      jsOuterStep(engine,bodies,settings.timeStep,settings.substeps,cache);
     } else {
-      wasmOuterStep(engineName,bridge,bodies,settings.timeStep,settings.substeps);
+      wasmOuterStep(engineName,bridge,bodies,settings.timeStep,settings.substeps,cache);
     }
     if ((i & 63) === 0) {
       for (const body of bodies) {
