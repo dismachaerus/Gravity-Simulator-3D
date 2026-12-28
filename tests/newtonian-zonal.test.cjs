@@ -108,6 +108,9 @@ function pair(source,target,settings){
   assert(field.spinAxis&&field.spinAxis.length===3,name+" has no 3D pole direction");
   close(Math.hypot(...field.spinAxis),1,2e-9,name+" pole unit vector");
   assert(Number.isFinite(field.rotationPeriodDays),name+" has no rotation period");
+  assert(Number.isFinite(field.poleRA) && Number.isFinite(field.poleDec),name+" has no documented pole coordinates");
+  assert.strictEqual(field.referenceFrame,"J2000 ecliptic",name+" pole frame does not match the ephemeris");
+  assert(field.poleModel,name+" has no pole-model provenance");
   assert(field.J2!==0,name+" has no J2 coefficient");
  }
  assert.strictEqual(byName.Sun.zonalGravity,undefined,"Sun remains point-mass in this experiment");
