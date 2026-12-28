@@ -191,8 +191,9 @@ function timedRun(backend, engineName, bridge, settings) {
 }
 
 (async function main() {
-  const Module = await require("./dist/gravity-core.js")();
+  const Module = await require(process.env.WASM_MODULE || "./dist/gravity-core.js")();
   const bridge = require("./bridge.js")(Module);
+  console.log("WebAssembly variant: " + (process.env.WASM_VARIANT || "scalar"));
   const settings = {
     outerSteps:Number(process.env.BENCH_OUTER_STEPS || 200),
     warmupSteps:Number(process.env.BENCH_WARMUP_STEPS || 20),
