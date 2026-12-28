@@ -69,6 +69,8 @@ function almostEqual(actual, expected, tolerance, message) {
       f64(data.j4),
       f64(data.j6),
       f64(data.axes),
+      f64(data.initialAccelerations || new Array(n * 3).fill(0)),
+      data.accelerationIsValid ? 1 : 0,
       nextPositions,
       nextVelocities,
       nextAccelerations,
