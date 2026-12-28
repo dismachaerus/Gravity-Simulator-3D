@@ -244,7 +244,8 @@ See the full [Universe Studio guide](docs/user-presets.md), or open the [browser
 - [ ] Add a committed automated numerical regression-test suite.
 - [ ] Add energy, angular-momentum, and momentum diagnostics to the interface.
 - [ ] Add selectable integration methods and timestep refinement tools.
-- [ ] Add save/load and numerical data export.
+- [x] Add save/load for user-created universe presets, including JSON backup and import.
+- [ ] Add numerical data export for body states and trajectory samples.
 - [ ] Profile performance and evaluate scalable methods for larger N-body systems.
 
 ## Acknowledgement
