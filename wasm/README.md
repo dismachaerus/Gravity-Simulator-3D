@@ -68,18 +68,18 @@ The Emscripten Docker image is a development/build dependency. Simulator users w
 
 ## Interactive browser test drive
 
-The isolated interactive page at [`wasm/test-drive.html`](test-drive.html) lets you run the engines on your own browser and computer. Choose Newtonian KDK, EIH KDK with two iterations, or EIH KDK with three iterations; select the scalar or SIMD build and 8, 16, 32 or 64 substeps; then compare measured JavaScript and WebAssembly runtimes and final-state differences.
+The isolated page at [`wasm/test-drive.html`](test-drive.html) is a playable copy of the actual Gravity Simulator 3D interface: the 3D canvas, presets, camera, trails, body editing, collision controls and the existing user-facing tools are retained. Its test-only numerical-backend selector switches between the JavaScript reference engines and the C++/WebAssembly KDK engines.
 
-The test always uses all 64 Solar System bodies (Sun, 8 planets and all 55 moons), with all eight planetary J2/J4/J6 sources enabled. Warm-up steps are excluded from the reported engine timings. The page checks agreement between each Wasm implementation and the matching JavaScript scheme; it is not a JPL accuracy measurement.
+In WebAssembly mode, Newtonian gravity uses 64 KDK substeps by default. EIH 1PN uses the same KDK structure with two or three fixed-point iterations in the final kick. The SIMD and scalar builds are selectable. The Solar System preset starts with all 55 moons; its available planetary J2/J4/J6 corrections remain enabled according to the preset. The page runs the simulation itself; it is no longer a benchmark dashboard.
 
-The [downloadable test-drive workflow](../.github/workflows/wasm-test-drive.yml) builds both Wasm variants in the pinned Docker image and packages the page, its required physics data/scripts and a small Windows localhost server. After that workflow succeeds:
+The [downloadable simulator-test workflow](../.github/workflows/wasm-test-drive.yml) builds both Wasm variants in the pinned Docker image, runs numerical tests and opens the actual simulator in Chromium before packaging the complete page and its required assets. After that workflow succeeds:
 
 1. Open its GitHub Actions run and download the `gravity-simulator-wasm-test-drive` artifact.
-2. Extract the package to a normal folder on Windows.
-3. Double-click `wasm\Open-Test-Drive.cmd`. The browser opens the test page automatically.
-4. Close the PowerShell server window when you finish.
+2. Extract the ZIP to a normal folder.
+3. Double-click `wasm\\Open-Test-Drive.cmd`.
+4. The browser opens `http://127.0.0.1:8765/wasm/test-drive.html`.
 
-You do not need Docker, C++, Emscripten, Node.js or Python installed on your PC to use that packaged test. The helper server listens only on `127.0.0.1:8765`; it serves the local files so the browser can load WebAssembly with the correct MIME type. This test-drive bundle is separate from the production application and does not change its engine selector or defaults.
+You do not need Docker, C++, Emscripten, Node.js or Python installed on your PC to use the package. The helper server listens only on `127.0.0.1:8765`; it serves local files so the browser can load WebAssembly with the correct MIME type. This test copy is separate from the production application and does not change the live website or production defaults.
 
 ## Regression tests
 
