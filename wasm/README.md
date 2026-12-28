@@ -66,6 +66,21 @@ The build produces two variants:
 
 The Emscripten Docker image is a development/build dependency. Simulator users will not need C++, Docker, Emscripten or a separate installation when a validated WebAssembly build is eventually included in the browser application.
 
+## Interactive browser test drive
+
+The isolated interactive page at [`wasm/test-drive.html`](test-drive.html) lets you run the engines on your own browser and computer. Choose Newtonian KDK, EIH KDK with two iterations, or EIH KDK with three iterations; select the scalar or SIMD build and 8, 16, 32 or 64 substeps; then compare measured JavaScript and WebAssembly runtimes and final-state differences.
+
+The test always uses all 64 Solar System bodies (Sun, 8 planets and all 55 moons), with all eight planetary J2/J4/J6 sources enabled. Warm-up steps are excluded from the reported engine timings. The page checks agreement between each Wasm implementation and the matching JavaScript scheme; it is not a JPL accuracy measurement.
+
+The [downloadable test-drive workflow](../.github/workflows/wasm-test-drive.yml) builds both Wasm variants in the pinned Docker image and packages the page, its required physics data/scripts and a small Windows localhost server. After that workflow succeeds:
+
+1. Open its GitHub Actions run and download the `gravity-simulator-wasm-test-drive` artifact.
+2. Extract the package to a normal folder on Windows.
+3. Double-click `wasm\Open-Test-Drive.cmd`. The browser opens the test page automatically.
+4. Close the PowerShell server window when you finish.
+
+You do not need Docker, C++, Emscripten, Node.js or Python installed on your PC to use that packaged test. The helper server listens only on `127.0.0.1:8765`; it serves the local files so the browser can load WebAssembly with the correct MIME type. This test-drive bundle is separate from the production application and does not change its engine selector or defaults.
+
 ## Regression tests
 
 The CI workflow compiles both scalar and SIMD variants and tests the C++/WebAssembly bridge against JavaScript reference implementations using identical initial states and physical constants.
@@ -118,7 +133,7 @@ A separate five-year validation workflow has now been added for the C++/WebAssem
 
 Every case retains all 64 bodies: the Sun, all 8 planets and all 55 moons. The workflow builds the Wasm modules first, then runs the three five-year configurations as separate matrix jobs. It saves checkpoint-by-checkpoint progress, per-body position and velocity errors, and final summaries as workflow artifacts, including partial results if a long-running job is interrupted.
 
-**The five-year WebAssembly validation has been configured and launched, but it has not yet produced a completed five-year result.** Until all three runs complete and their JPL errors have been reviewed, this backend should be treated as experimental and should not replace the production JavaScript integrators.
+**No completed five-year JPL result is available yet.** The first C++/WebAssembly workflow successfully built and tested the scalar and SIMD modules, but the three validation jobs stopped before simulation because the shell-variable interpolation in the JPL reference-artifact URL was escaped, producing an invalid download URL. That workflow definition has now been corrected and the new run must complete before we can report any five-year errors. Until then, this backend remains experimental and must not replace the production JavaScript integrators.
 
 [Open the five-year WebAssembly KDK validation workflow](https://github.com/ifaac/Gravity-Simulator-3D/actions/runs/52363265365).
 
