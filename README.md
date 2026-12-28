@@ -176,14 +176,32 @@ The camera can follow the centre of mass, but this is a viewing choice and does 
 
 ## Selectable physics models and limitations
 
-The Simulation panel offers two force models:
+The current browser application exposes two selectable physics models. Both continue to use the production JavaScript engines; the separate C++/WebAssembly KDK backend described below is still an isolated prototype and is not yet connected to the application controls.
 
-- **Newtonian gravity (default):** the existing pairwise Newtonian model, retaining each preset’s softening and KDK leapfrog integration. In the Solar System preset, an optional planetary zonal-gravity correction adds measured rotational oblateness terms without changing the EIH model.
-- **Relativistic gravity — EIH 1PN:** the full N-body Einstein–Infeld–Hoffmann point-mass equations through first post-Newtonian order in harmonic barycentric coordinates. This includes leading weak-field, slow-motion relativistic corrections and velocity-dependent terms. It is an approximation to General Relativity, not an exact relativistic spacetime solver.
+### Production browser engines
 
-EIH 1PN uses a fourth-order Runge–Kutta integrator because its acceleration depends on velocity as well as position. Unlike the Newtonian KDK method, classical RK4 is not symplectic; long integrations should be checked for timestep convergence and conservation drift. The EIH force is also more computationally expensive than Newtonian gravity. Performance depends on body count and hardware and should be benchmarked for the intended system.
+- **Newtonian gravity (default):** pairwise Newtonian gravity with the preset's softening convention and the kick-drift-kick (KDK) leapfrog integrator. In the Solar System preset, the optional planetary zonal-gravity setting adds the supported Newtonian-order J2/J4/J6 terms.
+- **Relativistic gravity — EIH 1PN:** the N-body Einstein–Infeld–Hoffmann point-mass equations through first post-Newtonian order in harmonic barycentric coordinates. The current browser implementation uses classical fourth-order Runge–Kutta (RK4), evaluating the velocity-dependent EIH acceleration at the RK4 stages.
 
-EIH uses unsoftened point-mass forces. The Newtonian softening parameter is not applied in EIH mode, and close approaches or overlapping point masses can make the approximation inaccurate or singular. EIH remains a point-mass model in this experiment; planetary zonal harmonics are applied only in Newtonian mode. The 1PN model is intended for weak gravitational fields and speeds small compared with the speed of light; it does not include strong-field effects, gravitational radiation, spin, or extended-body structure. Collision merging remains the simulator's separate simplified collision option, not a relativistic collision model.
+EIH 1PN is a weak-field, slow-motion approximation to General Relativity, not an exact relativistic spacetime solver. The current browser EIH path uses unsoftened point-mass forces. The Newtonian softening parameter is not applied in EIH mode, so close approaches or overlapping point masses can make the approximation inaccurate or singular. The current browser UI exposes planetary rotational gravity with the Newtonian model; the separate WebAssembly prototype also implements an experimental EIH-plus-zonal hybrid path for testing.
+
+Classical RK4 is not symplectic. Long integrations should be checked for timestep convergence and conservation drift. EIH is more computationally expensive than Newtonian gravity; performance depends on body count and hardware.
+
+### Experimental C++/WebAssembly KDK backend
+
+The development branch contains a separate C++17 physics core compiled to WebAssembly using float64 arithmetic. It implements two KDK calculation paths:
+
+- **Newtonian KDK:** the velocity-Verlet/leapfrog kick-drift-kick update, including the Newtonian-order planetary J2/J4/J6 correction.
+- **EIH 1PN KDK:** the same first half-kick and position drift, followed by an implicit, velocity-dependent second half-kick. The final velocity is solved using either two or three fixed-point (Picard) iterations, followed by an acceleration refresh at the accepted state.
+- Both paths can use the prototype's J2/J4/J6 multipole increments. The EIH-plus-harmonics combination is a hybrid approximation: EIH 1PN point-mass equations plus Newtonian-order planetary multipoles. It does not include post-Newtonian multipole coupling terms.
+
+The prototype's current benchmark and planned JPL validation use **64 KDK substeps per outer timestep** and retain the complete production Solar System system: the Sun, eight planets and all 55 moons. This is a prototype validation configuration, not a claim that the public browser application has already switched to 64 substeps or to WebAssembly.
+
+The WebAssembly bridge transfers body-state arrays to the C++ core once per integration substep. JavaScript continues to own the body objects, user interface, collision orchestration and rendering. The C++/WebAssembly backend has not yet been wired into the production engine selector; the existing JavaScript Newtonian and EIH engines remain the live application paths and fallback.
+
+The Emscripten/Docker toolchain is used to build and test the prototype. End users will not need to install C++, Docker or Emscripten when a validated WebAssembly build is eventually served by the browser application. No separate user installation is part of the current application.
+
+See [the WebAssembly prototype README](wasm/README.md) for implementation details, regression results, the 64-substep browser benchmark and the five-year JPL validation workflow.
 
 ### Experimental Newtonian planetary rotational gravity
 
@@ -265,7 +283,10 @@ See the full [Universe Studio guide](docs/user-presets.md), or open the [browser
 - [x] Preserve the existing planar presets as planar special cases.
 - [x] Add automated analytic-force and browser regression tests for the selectable physics models.
 - [ ] Add energy, angular-momentum, and momentum diagnostics to the interface.
-- [x] Add selectable Newtonian and EIH 1PN force models with model-appropriate integrators.
+- [x] Add selectable Newtonian and EIH 1PN force models with model-appropriate JavaScript integrators.
+- [x] Build an isolated C++/WebAssembly prototype with Newtonian KDK and implicit EIH KDK (two- or three-iteration final kick).
+- [ ] Complete five-year JPL validation of the 64-substep WebAssembly KDK configurations and assess numerical convergence.
+- [ ] Integrate a validated WebAssembly backend into the browser engine dispatcher while retaining the JavaScript fallback.
 - [ ] Add adaptive timesteps and timestep-refinement tools.
 - [x] Add save/load for user-created universe presets, including JSON backup and import.
 - [ ] Add numerical data export for body states and trajectory samples.

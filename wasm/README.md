@@ -1,126 +1,133 @@
-# WebAssembly physics-core prototype
+# C++ / WebAssembly physics-core prototype
 
-This is an isolated prototype for moving numerical calculations into C++
-compiled to WebAssembly. It does not modify the simulator interface, the
-production JavaScript physics engines, or the engine dispatcher.
+This directory contains an isolated C++17 physics core compiled to WebAssembly. It is a development prototype for accelerating the simulator's numerical integration paths. It does **not** modify the production simulator interface, the production JavaScript physics engines, or the engine dispatcher.
 
-## Implemented calculation paths
+The live browser application continues to use its existing JavaScript engines: Newtonian KDK and EIH 1PN RK4. The C++/WebAssembly paths below are implemented and tested through a standalone JavaScript bridge, but have not yet been connected to the application's engine selector.
 
-- Newtonian pairwise point-mass gravity, including the production softening
-  convention when zonal gravity is disabled.
-- Newtonian-order exterior planetary J2/J4/J6 multipole acceleration with the
-  same reference radii, coefficients, inertial spin axes, and source reaction
-  used by the current JavaScript implementation.
-- EIH 1PN point-mass acceleration plus the same Newtonian-order J2/J4/J6
-  increments. This is the current hybrid approximation, not a complete
-  post-Newtonian treatment of extended multipole sources.
-- Newtonian velocity-Verlet / leapfrog KDK with the 64-substep configuration
-  used by the current prototype benchmark.
-- A velocity-dependent EIH 1PN KDK step with an implicit final half-kick:
-  v_next = v_half + (h/2) a(q_next, v_next). The final kick is solved with
-  either two or three fixed-point iterations, followed by an acceleration
-  refresh at the accepted state.
-- The previous classical EIH RK4 path remains available as a reference and
-  comparison implementation; it has not been replaced in the simulator.
-- Reusable WebAssembly linear-memory buffers in the JavaScript bridge. The
-  bridge transfers whole body arrays and makes one Wasm call per integration
-  substep; JavaScript retains body objects and collision orchestration.
-- Reusable C++ force/integrator scratch buffers. The EIH calculation caches
-  pair geometry and potentials in a single pass, then evaluates both directed
-  1PN accelerations from each unordered pair.
+## Implemented force and integration paths
 
-The implementation uses C++17 and double precision (float64 / WebAssembly
-f64). Builds disable unsafe fast-math and floating-point contraction to make
-numerical comparison with JavaScript clearer.
+### Newtonian KDK
 
-## Docker build
+- Pairwise Newtonian point-mass gravity.
+- The production softening convention when zonal gravity is disabled.
+- Newtonian-order exterior planetary J2/J4/J6 multipole acceleration, using the same reference radii, coefficients, inertial spin axes and source reaction as the JavaScript implementation.
+- Velocity-Verlet / leapfrog kick-drift-kick integration.
+
+### EIH 1PN KDK
+
+The C++ core implements the velocity-dependent EIH 1PN point-mass acceleration and an implicit KDK second half-kick. For one substep of duration (h):
+
+```text
+v_half = v_n + (h/2) a(q_n, v_n)
+q_next = q_n + h v_half
+v_next = v_half + (h/2) a(q_next, v_next)
+```
+
+The last equation is implicit because the acceleration depends on the unknown final velocity. The prototype solves it with either **two or three fixed-point (Picard) iterations**, then refreshes acceleration at the accepted end state so the cache is consistent for the next substep.
+
+The previous classical EIH RK4 path remains available inside the core as a reference and comparison implementation. It has not replaced the production JavaScript EIH RK4 engine.
+
+### Planetary harmonics and model scope
+
+Both KDK paths can include the same Newtonian-order planetary J2/J4/J6 multipole increments. The combined EIH-plus-harmonics path is a **hybrid approximation**: EIH through 1PN for point-mass sources plus Newtonian-order axisymmetric planetary multipoles. It is not a complete post-Newtonian treatment of extended rotating bodies.
+
+The model does not include post-Newtonian multipole coupling, spin-torque exchange, spin or pole precession, non-axisymmetric gravity, ring self-gravity or tides. The Newtonian multipole expansion is applied outside each source's reference radius and requires zero softening.
+
+## Precision, memory and browser boundary
+
+The implementation uses C++17 and double precision (float64 / WebAssembly f64). Builds disable unsafe fast-math and floating-point contraction to make numerical comparison with JavaScript clearer.
+
+The JavaScript bridge in `wasm/bridge.js`:
+
+- Exposes `advanceNewtonianSubstep` for one complete Newtonian KDK substep.
+- Exposes `advanceEihKdkSubstep` for one complete implicit EIH KDK substep, accepting two or three fixed-point iterations.
+- Retains `advanceEihSubstep` as the earlier EIH RK4 comparison path.
+- Reuses allocated WebAssembly linear-memory buffers and updates existing JavaScript body objects in place.
+- Leaves collision handling, the application interface and rendering to JavaScript.
+
+The intended boundary is one WebAssembly call per integration substep, not one call per force pair. JavaScript continues to orchestrate the application around the numerical kernel.
+
+## Build and test
 
 Run from the repository root:
 
-~~~sh
+```sh
 docker build -t gravity-simulator-wasm ./wasm
 docker run --rm \
   -v "$PWD:/workspace" \
   -w /workspace/wasm \
   gravity-simulator-wasm bash ./build-and-test.sh
-~~~
+```
 
-The build creates two experimental variants:
+The build produces two variants:
 
-- Scalar fallback: wasm/dist/gravity-core.js and gravity-core.wasm.
-- SIMD candidate: wasm/dist-simd/gravity-core.js and gravity-core.wasm.
+- Scalar fallback: `wasm/dist/gravity-core.js` and `gravity-core.wasm`.
+- SIMD candidate: `wasm/dist-simd/gravity-core.js` and `gravity-core.wasm`.
 
-The Emscripten Docker image is a development/build dependency only. Simulator
-users do not need C++, Docker, Emscripten, or any separate installation.
+The Emscripten Docker image is a development/build dependency. Simulator users will not need C++, Docker, Emscripten or a separate installation when a validated WebAssembly build is eventually included in the browser application.
 
-## JavaScript bridge
+## Regression tests
 
-wasm/bridge.js exposes two UI-independent calls:
+The CI workflow compiles both scalar and SIMD variants and tests the C++/WebAssembly bridge against JavaScript reference implementations using identical initial states and physical constants.
 
-- advanceNewtonianSubstep: one complete Newtonian/KDK substep.
-- advanceEihKdkSubstep: one complete implicit EIH/KDK substep, accepting two
-  or three Picard iterations for its velocity-dependent final kick.
-- advanceEihSubstep: the earlier EIH/RK4 comparison path.
+Coverage includes:
 
-Both methods reuse allocated WebAssembly buffers, preserve valid acceleration
-caches between substeps, update existing JavaScript body objects in place, and
-leave collision handling and rendering to JavaScript.
+- Newtonian point-mass and Newtonian + J2/J4/J6 force paths.
+- Newtonian KDK compared with the production JavaScript leapfrog KDK at 64 substeps.
+- EIH point-mass RK4 as a retained comparison path.
+- EIH KDK with two and three Picard iterations, each tested both with and without J2/J4/J6.
+- Buffer reuse, acceleration-cache handling and invalid-input checks.
 
-## Regression tests and measured comparison
+For the EIH KDK configurations, the adapter regression tests match the JavaScript orchestration of the same implicit final-kick scheme to the tested floating-point tolerance. These tests demonstrate agreement between two implementations of the same numerical scheme; they do not establish long-term accuracy against JPL or prove convergence.
 
-The Docker workflow runs direct C++/WebAssembly tests and comparisons against
-the actual, unchanged production JavaScript engines:
+## 64-substep benchmark
 
-- Newtonian point-mass and Newtonian + J2/J4/J6 using production leapfrog KDK.
-- EIH point-mass and EIH + J2/J4/J6 using production RK4.
-- The Newtonian KDK comparison uses 64 substeps.
-- The EIH KDK comparison checks both two- and three-iteration final kicks.
-- All comparisons use the same initial body states and coefficients.
-- A separate 64-body Solar System timing run with 8 planets, all 55 moons, and
-  all eight zonal-gravity sources.
+A real-Chromium benchmark was completed on a GitHub-hosted Linux runner using headless Chromium 161. It used the full 64-body production Solar System configuration (Sun, 8 planets and all 55 moons), all eight planetary harmonic sources, 1,000 outer steps, 100 warm-up outer steps, an outer timestep of 0.01 and **64 KDK substeps**.
 
-On the latest 1,000-outer-step Node.js CI benchmark (100 warm-up outer steps,
-four integration substeps), measured ratios were:
+Measured WebAssembly speed ratios relative to the JavaScript implementation of the same scheme:
 
-| Model | Scalar Wasm speed ratio | SIMD Wasm speed ratio |
+| Model | Scalar Wasm | SIMD Wasm |
 |---|---:|---:|
-| Newtonian + J2/J4/J6 | 1.70x | 1.64x |
-| EIH + J2/J4/J6 | 1.86x | 1.88x |
+| Newtonian KDK + J2/J4/J6 | 1.58× | 1.63× |
+| EIH KDK, 2 Picard iterations + J2/J4/J6 | 2.16× | 2.19× |
+| EIH KDK, 3 Picard iterations + J2/J4/J6 | 2.18× | 2.14× |
 
-After those 1,000 steps, the maximum JavaScript/Wasm final-state difference
-was 6.880e-7 absolute (5.174e-8 relative) for Newtonian and 3.553e-15
-absolute (4.146e-16 relative) for EIH, in simulator state units.
+For the same 1,000-step benchmark, the maximum JavaScript/WebAssembly final-state differences were:
 
-A headless Chromium 161 benchmark then measured the same 64-body, 55-moon
-system for 1,000 outer steps after 100 warm-up steps (four integration
-substeps). Results from that run:
-
-| Model | Scalar Wasm speed ratio | SIMD Wasm speed ratio |
+| Model | Maximum absolute difference | Maximum relative difference |
 |---|---:|---:|
-| Newtonian + J2/J4/J6 | 1.62x | 1.35x |
-| EIH + J2/J4/J6 | 2.21x | 2.26x |
+| Newtonian KDK | 1.361e-6 | 5.734e-8 |
+| EIH KDK (2 iterations) | 7.105e-15 | 5.600e-16 |
+| EIH KDK (3 iterations) | 7.105e-15 | 5.600e-16 |
 
-The browser run produced the same JavaScript/Wasm state differences as the
-Node.js run: 6.880e-7 absolute (5.174e-8 relative) for Newtonian and
-3.553e-15 absolute (4.146e-16 relative) for EIH. The Newtonian JavaScript
-timing varied noticeably between the two variants, so its ratio should be
-treated as a rough range. The EIH result was more consistent.
+Differences are in simulator state units, not kilometres. The comparison checks that the WebAssembly implementation reproduces the same JavaScript KDK scheme; it is **not** a JPL accuracy measurement.
 
-The browser measurements use headless Chromium on a GitHub-hosted Linux
-runner, not the user's computer. SIMD's EIH gain over scalar was small and
-should be rechecked on additional hardware. The 10x target remains an
-aspiration, not a result.
+These are single-run CI measurements, not guaranteed speedups on a user's computer. The runner's CPU, browser build, operating system, thermal state and background load affect timings. Representative desktop hardware still needs to be benchmarked before choosing a default WebAssembly variant. SIMD performance should also be checked on more than one device.
 
-## Scope and next validation
+The 8-versus-64 comparison is included as a timestep-resolution sensitivity measurement. It should not be mistaken for an error against an external ephemeris or a proof that either resolution has converged.
 
-- No production code is switched to WebAssembly in this prototype.
-- The application interface and existing JavaScript engines remain untouched.
-- The production JavaScript implementation remains the reference and fallback.
-- Full 64-body, 55-moon, five-year validation against the immutable JPL
-  checkpoints has not yet been completed on this WebAssembly core.
-- A real-Chromium benchmark exists, but measurements on representative user
-  hardware are still required before deciding which Wasm variant, if either,
-  should be offered to users.
-- The combined EIH + J2/J4/J6 model includes no post-Newtonian multipole
-  coupling terms, spin torque exchange, spin precession, non-axisymmetric
-  fields, ring self-gravity, or tides.
+[View the completed 64-substep Chromium benchmark and CI logs](https://github.com/ifaac/Gravity-Simulator-3D/actions/runs/52361578635).
+
+## Five-year JPL validation
+
+A separate five-year validation workflow has now been added for the C++/WebAssembly KDK engine. It uses the immutable JPL Horizons / NAIF reference checkpoints from the existing five-year validation dataset and runs three independent full-system configurations:
+
+1. Newtonian KDK, 64 substeps, with J2/J4/J6.
+2. EIH 1PN KDK, 64 substeps, with two Picard iterations and J2/J4/J6.
+3. EIH 1PN KDK, 64 substeps, with three Picard iterations and J2/J4/J6.
+
+Every case retains all 64 bodies: the Sun, all 8 planets and all 55 moons. The workflow builds the Wasm modules first, then runs the three five-year configurations as separate matrix jobs. It saves checkpoint-by-checkpoint progress, per-body position and velocity errors, and final summaries as workflow artifacts, including partial results if a long-running job is interrupted.
+
+**The five-year WebAssembly validation has been configured and launched, but it has not yet produced a completed five-year result.** Until all three runs complete and their JPL errors have been reviewed, this backend should be treated as experimental and should not replace the production JavaScript integrators.
+
+[Open the five-year WebAssembly KDK validation workflow](https://github.com/ifaac/Gravity-Simulator-3D/actions/runs/52363265365).
+
+## Current status and next steps
+
+- The C++/WebAssembly numerical kernels and JavaScript bridge are implemented.
+- Scalar and SIMD builds and the adapter regression tests have passed in CI.
+- The 64-substep Chromium benchmark has completed for the full 64-body, 55-moon system.
+- The five-year JPL workflow is configured for Newtonian KDK and EIH KDK with both supported iteration counts; final results are still pending.
+- The production app continues to use JavaScript. No production engine selector, rendering, collision or user-interface behavior has been changed by this prototype.
+- The EIH + J2/J4/J6 path remains a hybrid approximation without PN multipole coupling or spin evolution.
+- The 10× speed target remains an aspiration, not a measured result.
