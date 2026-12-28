@@ -1,7 +1,19 @@
 name: Optional five-year JPL validation - EIH KDK (8 substeps)
 
 on:
-  workflow_dispatch:
+  push:
+    branches:
+      - wasm/emscripten-physics-core
+    paths:
+      - 'physics/**'
+      - 'integrators/**'
+      - 'engine/**'
+      - 'wasm/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'bootstrap.js'
+      - 'index.html'
+      - '!wasm-kdk-five-year-jpl.yml'
 
 permissions:
   contents: read
