@@ -37,7 +37,7 @@
   }
 
   models.eih1pn = {
-    integrator: "rungeKutta4",
+    integrator: "eihKDK",
     centerOfMass: function (bodies) { return newtonian.centerOfMass(bodies); },
     removeBulkVelocity: function (bodies) { return newtonian.removeBulkVelocity(bodies); },
     createCircularOrbit: function (q) { return newtonian.createCircularOrbit(q); },
