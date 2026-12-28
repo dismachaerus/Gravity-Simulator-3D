@@ -16,7 +16,6 @@ function loadSource(file) {
 
 loadSource("physics/newtonian.js");
 loadSource("physics/eih-1pn.js");
-loadSource("integrators/runge-kutta-4.js");
 loadSource("integrators/leapfrog-kdk.js");
 loadSource("presets/solar-system-ephemeris.js");
 
@@ -36,25 +35,11 @@ global.registerGravityPreset = function (definition) {
 loadSource("presets/solar-system.js");
 
 const payload = global.SOLAR_SYSTEM_EPHEMERIS;
-assert(payload && payload.bodies.length === 64, "Expected the production 64-body ephemeris.");
+assert(payload && payload.bodies.length === 64, "Expected the production 64-body Solar System.");
 assert.equal(payload.bodies.filter(b => b.kind === "moon").length, 55,
-  "All 55 moons must be present in the benchmark.");
+  "All 55 moons must be included.");
 assert.equal(payload.bodies.filter(b => b.kind === "planet").length, 8,
-  "All eight planets must be present in the benchmark.");
-
-const preset = global.GravitySimulatorPresets["Solar System (24 Dec 2026)"];
-assert(preset, "Production Solar System preset did not register.");
-const presetBodies = preset.createBodies({
-  mk:function(name,m,x,y,vx,vy,hue,z,vz,visualRadius) {
-    return {name,m,x,y,z,vx,vy,vz,visualRadius};
-  }
-});
-const zonalByName = Object.create(null);
-for (const body of presetBodies) {
-  if (body.zonalGravity) zonalByName[body.name] = body.zonalGravity;
-}
-assert.equal(Object.keys(zonalByName).length, 8,
-  "Expected zonal metadata for all eight planets.");
+  "All eight planets must be included.");
 
 const AU_KM = 149597870.7;
 const secondsPerDay = 86400;
@@ -71,20 +56,32 @@ const units = {
   simulatorUnitsPerAU:unitsPerAU,
   secondsPerDay
 };
-const eihModel = global.GravityPhysicsModels.eih1pn;
+
+const preset = global.GravitySimulatorPresets["Solar System (24 Dec 2026)"];
+assert(preset, "Production Solar System preset did not register.");
+const presetBodies = preset.createBodies({
+  mk:function(name,m,x,y,vx,vy,hue,z,vz,visualRadius) {
+    return {name,m,x,y,z,vx,vy,vz,visualRadius};
+  }
+});
+const zonalByName = Object.create(null);
+for (const body of presetBodies) {
+  if (body.zonalGravity) zonalByName[body.name] = body.zonalGravity;
+}
+assert.equal(Object.keys(zonalByName).length, 8,
+  "Expected harmonic metadata for all eight planets.");
+
 const newtonianModel = global.GravityPhysicsModels.newtonian;
-const eihIntegrator = global.GravityIntegrators.rungeKutta4;
+const eihModel = global.GravityPhysicsModels.eih1pn;
 const newtonianIntegrator = global.GravityIntegrators.leapfrogKDK;
-assert(eihModel && newtonianModel && eihIntegrator && newtonianIntegrator,
-  "Production physics models and integrators must load.");
+assert(newtonianModel && eihModel && newtonianIntegrator,
+  "Production physics model/integrator modules must load.");
 const speedOfLight = eihModel.speedOfLightFor({settings:{},units});
 
 function cloneBodies() {
   return payload.bodies.map(src => {
     const body = {
-      name:src.name,
-      kind:src.kind,
-      m:src.massUnits,
+      name:src.name,kind:src.kind,m:src.massUnits,
       x:src.x,y:src.y,z:src.z,
       vx:src.vx,vy:src.vy,vz:src.vz,
       ax:0,ay:0,az:0
@@ -94,144 +91,196 @@ function cloneBodies() {
   });
 }
 
-function jsOuterStep(engine, bodies, timeStep, substeps, cache) {
+function jsNewtonianOuterStep(bodies, settings, cache) {
   function computeAccelerations() {
-    engine.model.computeAccelerations({
-      bodies,
-      G:1,
-      softening:0,
-      settings:{zonalHarmonics:true},
-      units
+    newtonianModel.computeAccelerations({
+      bodies,G:1,softening:0,
+      settings:{zonalHarmonics:true},units
     });
     cache.valid = true;
   }
-  engine.integrator.advance({
-    bodies,
-    getBodies:() => bodies,
-    timeStep,
-    substeps,
+  newtonianIntegrator.advance({
+    bodies,timeStep:settings.timeStep,substeps:settings.substeps,
     computeAccelerations,
     accelerationIsValid:() => cache.valid,
     collide:() => {}
   });
 }
 
-function wasmOuterStep(engine, bridge, bodies, timeStep, substeps, cache) {
-  const dt = timeStep / substeps;
-  for (let k = 0; k < substeps; k++) {
+/* JavaScript reference for the same implicit EIH KDK scheme as the C++ core. */
+function createJsEihKdkStepper(bodies, settings, fixedPointIterations) {
+  const halfVelocities = new Float64Array(bodies.length * 3);
+  const half = settings.timeStep / settings.substeps * 0.5;
+  const dt = settings.timeStep / settings.substeps;
+  const forceSettings = {
+    speedOfLight,
+    zonalHarmonics:true
+  };
+  function computeAccelerations() {
+    eihModel.computeAccelerations({
+      bodies,G:1,softening:0,
+      settings:forceSettings,units
+    });
+  }
+  return function step(cache) {
+    for (let substep=0;substep<settings.substeps;substep++) {
+      if (!cache.valid) {
+        computeAccelerations();
+        cache.valid = true;
+      }
+
+      for (let i=0;i<bodies.length;i++) {
+        const body = bodies[i], k=3*i;
+        const vx = body.vx + half * body.ax;
+        const vy = body.vy + half * body.ay;
+        const vz = body.vz + half * body.az;
+        halfVelocities[k]=vx;
+        halfVelocities[k+1]=vy;
+        halfVelocities[k+2]=vz;
+        body.vx=vx; body.vy=vy; body.vz=vz;
+        body.x += dt * vx;
+        body.y += dt * vy;
+        body.z += dt * vz;
+      }
+
+      for (let iteration=0;iteration<fixedPointIterations;iteration++) {
+        computeAccelerations();
+        for (let i=0;i<bodies.length;i++) {
+          const body=bodies[i], k=3*i;
+          body.vx=halfVelocities[k]+half*body.ax;
+          body.vy=halfVelocities[k+1]+half*body.ay;
+          body.vz=halfVelocities[k+2]+half*body.az;
+        }
+      }
+
+      /* End-state acceleration cache must correspond to the accepted velocity. */
+      computeAccelerations();
+      cache.valid=true;
+    }
+  };
+}
+
+function wasmOuterStep(engineName, bridge, bodies, settings, cache, iterations) {
+  const dt = settings.timeStep / settings.substeps;
+  for (let substep=0;substep<settings.substeps;substep++) {
     const options = {
-      bodies,
-      timeStep:dt,
-      G:1,
-      softening:0,
+      bodies,timeStep:dt,G:1,softening:0,
       zonalHarmonics:true,
       accelerationIsValid:cache.valid
     };
-    if (engine === "eih") {
-      options.speedOfLight = speedOfLight;
-      bridge.advanceEihSubstep(options);
-    } else {
+    if (engineName === "newtonian") {
       bridge.advanceNewtonianSubstep(options);
+    } else {
+      options.speedOfLight=speedOfLight;
+      options.fixedPointIterations=iterations;
+      bridge.advanceEihKdkSubstep(options);
     }
-    cache.valid = true;
+    cache.valid=true;
   }
 }
 
-function stateDifference(a,b) {
-  const fields = ["x","y","z","vx","vy","vz","ax","ay","az"];
-  let maxAbsolute = 0;
-  let maxRelative = 0;
-  for (let i=0;i<a.length;i++) {
-    for (const field of fields) {
-      const delta = Math.abs(a[i][field] - b[i][field]);
-      maxAbsolute = Math.max(maxAbsolute,delta);
-      maxRelative = Math.max(maxRelative,
-        delta / Math.max(1,Math.abs(a[i][field])));
+function stateDifference(actual,expected) {
+  const fields=["x","y","z","vx","vy","vz","ax","ay","az"];
+  let maxAbsolute=0,maxRelative=0;
+  for(let i=0;i<actual.length;i++) {
+    for(const field of fields) {
+      const delta=Math.abs(actual[i][field]-expected[i][field]);
+      maxAbsolute=Math.max(maxAbsolute,delta);
+      maxRelative=Math.max(maxRelative,
+        delta/Math.max(1,Math.abs(expected[i][field])));
     }
   }
   return {maxAbsolute,maxRelative};
 }
 
-function timedRun(backend, engineName, bridge, settings) {
-  const engine = engineName === "eih"
-    ? {model:eihModel,integrator:eihIntegrator}
-    : {model:newtonianModel,integrator:newtonianIntegrator};
+function timedRun(backend,engineName,bridge,settings,iterations) {
+  let warmBodies=cloneBodies();
+  let warmCache={valid:false};
+  let jsStepper=backend==="javascript" && engineName!=="newtonian"
+    ? createJsEihKdkStepper(warmBodies,settings,iterations) : null;
 
-  /* Warm up the JS JIT or the WebAssembly function before timing. */
-  let warmBodies = cloneBodies();
-  const warmCache = {valid:false};
-  for (let i=0;i<settings.warmupSteps;i++) {
-    if (backend === "javascript") {
-      jsOuterStep(engine,warmBodies,settings.timeStep,settings.substeps,warmCache);
+  for(let i=0;i<settings.warmupSteps;i++) {
+    if(backend==="javascript") {
+      if(engineName==="newtonian") jsNewtonianOuterStep(warmBodies,settings,warmCache);
+      else jsStepper(warmCache);
     } else {
-      wasmOuterStep(engineName,bridge,warmBodies,settings.timeStep,settings.substeps,warmCache);
+      wasmOuterStep(engineName,bridge,warmBodies,settings,warmCache,iterations);
     }
   }
 
-  const bodies = cloneBodies();
-  const cache = {valid:false};
-  const start = process.hrtime.bigint();
-  for (let i=0;i<settings.outerSteps;i++) {
-    if (backend === "javascript") {
-      jsOuterStep(engine,bodies,settings.timeStep,settings.substeps,cache);
+  const bodies=cloneBodies();
+  const cache={valid:false};
+  jsStepper=backend==="javascript" && engineName!=="newtonian"
+    ? createJsEihKdkStepper(bodies,settings,iterations) : null;
+  const start=process.hrtime.bigint();
+
+  for(let i=0;i<settings.outerSteps;i++) {
+    if(backend==="javascript") {
+      if(engineName==="newtonian") jsNewtonianOuterStep(bodies,settings,cache);
+      else jsStepper(cache);
     } else {
-      wasmOuterStep(engineName,bridge,bodies,settings.timeStep,settings.substeps,cache);
+      wasmOuterStep(engineName,bridge,bodies,settings,cache,iterations);
     }
-    if ((i & 63) === 0) {
-      for (const body of bodies) {
-        if (![body.x,body.y,body.z,body.vx,body.vy,body.vz].every(Number.isFinite)) {
-          throw new Error(engineName + " " + backend +
-            " produced non-finite state at outer step " + i + " for " + body.name);
+    if((i&63)===0) {
+      for(const body of bodies) {
+        if(![body.x,body.y,body.z,body.vx,body.vy,body.vz].every(Number.isFinite)) {
+          throw new Error(engineName+" "+backend+
+            " produced non-finite state at step "+i+" for "+body.name);
         }
       }
     }
   }
-  const elapsedMs = Number(process.hrtime.bigint() - start) / 1e6;
-  return {bodies,elapsedMs};
+  return {
+    bodies,
+    elapsedMs:Number(process.hrtime.bigint()-start)/1e6
+  };
 }
 
 (async function main() {
-  const Module = await require(process.env.WASM_MODULE || "./dist/gravity-core.js")();
-  const bridge = require("./bridge.js")(Module);
-  console.log("WebAssembly variant: " + (process.env.WASM_VARIANT || "scalar"));
-  const settings = {
-    outerSteps:Number(process.env.BENCH_OUTER_STEPS || 1000),
-    warmupSteps:Number(process.env.BENCH_WARMUP_STEPS || 100),
-    substeps:Number(process.env.BENCH_SUBSTEPS || 4),
+  const Module=await require(process.env.WASM_MODULE||"./dist/gravity-core.js")();
+  const bridge=require("./bridge.js")(Module);
+  const settings={
+    outerSteps:Number(process.env.BENCH_OUTER_STEPS||1000),
+    warmupSteps:Number(process.env.BENCH_WARMUP_STEPS||100),
+    substeps:Number(process.env.BENCH_SUBSTEPS||64),
     timeStep:0.01
   };
-  assert(Number.isInteger(settings.outerSteps) && settings.outerSteps > 0);
-  assert(Number.isInteger(settings.warmupSteps) && settings.warmupSteps >= 0);
-  assert(Number.isInteger(settings.substeps) && settings.substeps > 0);
+  assert(Number.isInteger(settings.outerSteps)&&settings.outerSteps>0);
+  assert(Number.isInteger(settings.warmupSteps)&&settings.warmupSteps>=0);
+  assert(Number.isInteger(settings.substeps)&&settings.substeps>0);
 
   try {
-    console.log("64-body Solar System benchmark: 8 planets + all 55 moons; J2/J4/J6 enabled.");
-    console.log("Outer steps: " + settings.outerSteps +
-      "; integrator substeps: " + settings.substeps +
-      "; warm-up steps: " + settings.warmupSteps + ".");
+    console.log("64-body Solar System: 8 planets + all 55 moons; J2/J4/J6 enabled.");
+    console.log("Outer steps: "+settings.outerSteps+
+      "; KDK substeps: "+settings.substeps+
+      "; warm-up steps: "+settings.warmupSteps+".");
 
-    for (const engine of ["newtonian","eih"]) {
-      const js = timedRun("javascript",engine,bridge,settings);
-      const wasm = timedRun("wasm",engine,bridge,settings);
-      const difference = stateDifference(wasm.bodies,js.bodies);
-      const speedup = js.elapsedMs / wasm.elapsedMs;
+    const cases=[
+      {name:"newtonian",iterations:0,label:"Newtonian KDK"},
+      {name:"eih",iterations:2,label:"EIH KDK (2 Picard iterations)"},
+      {name:"eih",iterations:3,label:"EIH KDK (3 Picard iterations)"}
+    ];
+
+    for(const test of cases) {
+      const js=timedRun("javascript",test.name,bridge,settings,test.iterations);
+      const wasm=timedRun("wasm",test.name,bridge,settings,test.iterations);
+      const difference=stateDifference(wasm.bodies,js.bodies);
       console.log(
-        engine.toUpperCase() + " + planetary harmonics: JS " +
-        js.elapsedMs.toFixed(2) + " ms; Wasm " +
-        wasm.elapsedMs.toFixed(2) + " ms; " +
-        speedup.toFixed(2) + "x speed ratio."
+        test.label+": JS "+js.elapsedMs.toFixed(2)+" ms; Wasm "+
+        wasm.elapsedMs.toFixed(2)+" ms; "+
+        (js.elapsedMs/wasm.elapsedMs).toFixed(2)+"x speed ratio."
       );
       console.log(
-        engine.toUpperCase() + " JS/Wasm final-state difference: max absolute " +
-        difference.maxAbsolute.toExponential(3) +
-        "; max relative " + difference.maxRelative.toExponential(3) + "."
+        test.label+" JS/Wasm final-state difference: max absolute "+
+        difference.maxAbsolute.toExponential(3)+
+        "; max relative "+difference.maxRelative.toExponential(3)+"."
       );
     }
-    console.log("64-body performance smoke benchmark completed.");
+    console.log("64-body 64-substep KDK benchmark completed.");
   } finally {
     bridge.dispose();
   }
-})().catch(error => {
+})().catch(error=>{
   console.error(error);
-  process.exitCode = 1;
+  process.exitCode=1;
 });
