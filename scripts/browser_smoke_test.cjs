@@ -77,6 +77,20 @@ const EXPECTED_PRESETS = [
         hud && hud.textContent.includes("64 bodies");
     }, null, { timeout: 30000 });
 
+    // Verify that the in-app Universe Studio guide really serves the selected-body
+    // dragging instructions, not merely that the simulator canvas starts.
+    await page.locator("#myPresetsToggle").click();
+    const moveGuide = page.locator("#myPresetsPanel");
+    await moveGuide.waitFor({ state: "visible", timeout: 10000 });
+    const moveGuideText = await moveGuide.textContent();
+    assert(moveGuideText.includes("Move selected body by dragging"),
+      "Universe Studio guide is missing the selected-body drag option.");
+    assert(moveGuideText.includes("z comes from the z box"),
+      "Universe Studio guide does not explain the z-box behaviour.");
+    assert(moveGuideText.includes("mass and velocity stay unchanged"),
+      "Universe Studio guide does not explain which body properties are preserved.");
+    await page.locator("#myPresetsClose").click();
+
     const startup = await page.evaluate(() => ({
       canvas: {
         width: document.querySelector("#c")?.width || 0,
