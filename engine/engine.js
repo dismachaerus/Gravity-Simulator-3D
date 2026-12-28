@@ -151,7 +151,7 @@ function startEmpty(baseName){
  var chosenDefinitionModel=window.GravityPhysicsModels[chosenModel];
  if(chosenDefinitionModel.integrator&&!window.GravityIntegrators[chosenDefinitionModel.integrator])throw new Error("Unavailable physics-model integrator: "+chosenDefinitionModel.integrator);
  selectedPhysicsModel=chosenModel;
- selectedZonalHarmonics=activePhysicsSettings().zonalHarmonics===true;
+ selectedZonalHarmonics=(name===currentPreset?activePhysicsSettings().zonalHarmonics:physics.zonalHarmonics)===true;
  currentPreset=d.name||name;loadedDefinition=d;isEmptySpace=true;colorIndex=0;
  syncPhysicsModelUI();
  window.GravityTrails.reset();bodies=[];resetAddedBodyPalette();t=0;sel=null;followed=null;accOK=false;running=false;$("play").textContent="Play";
