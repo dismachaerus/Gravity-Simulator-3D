@@ -120,10 +120,12 @@ extern "C" int32_t gravity_eih1pn_zonal(
   try {
     const std::size_t n = static_cast<std::size_t>(body_count);
     const double inv_c2 = 1.0 / (speed_of_light * speed_of_light);
-    std::vector<double> ax(n, 0.0), ay(n, 0.0), az(n, 0.0);
-    std::vector<double> cx(n, 0.0), cy(n, 0.0), cz(n, 0.0);
-    std::vector<double> nx(n, 0.0), ny(n, 0.0), nz(n, 0.0);
-    std::vector<double> potential(n, 0.0);
+    static ForceWorkspace workspace;
+    workspace.reset(n);
+    auto& ax = workspace.ax; auto& ay = workspace.ay; auto& az = workspace.az;
+    auto& cx = workspace.cx; auto& cy = workspace.cy; auto& cz = workspace.cz;
+    auto& nx = workspace.nx; auto& ny = workspace.ny; auto& nz = workspace.nz;
+    auto& potential = workspace.potential;
 
     for (std::size_t i = 0; i < n; ++i) {
       if (!std::isfinite(masses[i]) || masses[i] < 0.0 ||
@@ -227,8 +229,8 @@ extern "C" int32_t gravity_eih1pn_zonal(
     }
 
     if (include_zonal != 0) {
-      std::vector<double> zx(n, 0.0), zy(n, 0.0), zz(n, 0.0);
-      std::vector<double> zcx(n, 0.0), zcy(n, 0.0), zcz(n, 0.0);
+      auto& zx = workspace.zx; auto& zy = workspace.zy; auto& zz = workspace.zz;
+      auto& zcx = workspace.zcx; auto& zcy = workspace.zcy; auto& zcz = workspace.zcz;
 
       /* Validate all source metadata before accumulating multipole terms. */
       for (std::size_t i = 0; i < n; ++i) {
