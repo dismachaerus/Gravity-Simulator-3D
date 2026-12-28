@@ -19,6 +19,8 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
   "ui/preset-file-storage.js",
   "ui/user-presets.js",
   "ui/preset-file-ui.js",
+  "engine/frame-clock.js",
+  "engine/trail-sampling.js",
   "engine/engine.js"
 ];
 
@@ -27,7 +29,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
   var files = root.GRAVITY_SIMULATOR_SCRIPT_FILES;
   var currentScript = document.currentScript;
   var baseUrl = currentScript && currentScript.src ? currentScript.src : document.baseURI;
-  var assetVersion = "20261228-universe-studio-19";
+  var assetVersion = "20261228-trail-limit-1";
 
   function showLoadError(path) {
     var hud = document.getElementById("hud");

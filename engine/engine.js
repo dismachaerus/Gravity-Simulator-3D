@@ -112,7 +112,7 @@ function load(k){
   running=true;$("play").textContent="Pause";
  followOffset={x:0,y:0,z:0};view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;
  camera.yaw=-25;camera.pitch=60;camera.roll=0;
- recordTrailSamples();syncCameraUI();fit();clearForm();info();
+ window.GravityTrails.reset();recordTrailSamples();syncCameraUI();fit();clearForm();info();
 }
 function startEmpty(baseName){
  var name=baseName||currentPreset||(loadedDefinition&&loadedDefinition.name);
@@ -122,7 +122,7 @@ function startEmpty(baseName){
  if(!physics.model||!window.GravityPhysicsModels[physics.model])throw new Error("Unavailable physics model: "+physics.model);
  if(!integration.method||!window.GravityIntegrators[integration.method])throw new Error("Unavailable integrator: "+integration.method);
  currentPreset=d.name||name;loadedDefinition=d;isEmptySpace=true;colorIndex=0;
- bodies=[];resetAddedBodyPalette();t=0;sel=null;followed=null;accOK=false;running=false;$("play").textContent="Play";
+ window.GravityTrails.reset();bodies=[];resetAddedBodyPalette();t=0;sel=null;followed=null;accOK=false;running=false;$("play").textContent="Play";
  $("follow").value="none";followOffset={x:0,y:0,z:0};
  view.cx=0;view.cy=0;view.cz=0;view.s=1;panReferenceScale=1;
  backgroundPanX=0;backgroundPanY=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;
@@ -263,8 +263,8 @@ $("yawVal").textContent=Math.round(camera.yaw)+"°";$("pitchVal").textContent=Ma
 }
 function resetCamera(top){if(top)setCamera(0,90,0);else setCamera(-25,60,0);
 var f=$("follow").value,c=(f==="sel"&&fsel())?fsel():com();view.cx=c.x;view.cy=c.y;view.cz=c.z;followOffset={x:0,y:0,z:0}}
-function recordTrailSamples(){var c=com();bodies.forEach(function(b){if(!b.tr)b.tr=[];b.tr.push([b.x,b.y,b.z,c.x,c.y,c.z])})}
-function clearTrailHistory(){var c=com();bodies.forEach(function(b){b.tr=[[b.x,b.y,b.z,c.x,c.y,c.z]];b.anchor=null})}
+function recordTrailSamples(){window.GravityTrails.record(bodies,com())}
+function clearTrailHistory(){window.GravityTrails.reset();var c=com();bodies.forEach(function(b){b.tr=[[b.x,b.y,b.z,c.x,c.y,c.z]];b.anchor=null})}
 /* Trail sample i of body b, expressed in the frame the camera is following. */
 function trailPoint(b,i){
 var p=b.tr[i],f=$("follow").value;
@@ -518,7 +518,7 @@ function syncSpeedUI(){$("speedVal").textContent=(+$("speed").value).toFixed(1)+
 
 /* ---------- loop ---------- */
 var frame=0;
-function loop(){if(running){var n=+$("speed").value;/* Check collisions after every fixed integration step. */for(var i=0;i<n;i++){step();collide()}frame++}
+function loop(now){var n=window.GravityFrameClock.steps(now,+$("speed").value,running);if(running){/* Check collisions after every fixed integration step. */for(var i=0;i<n;i++){step();collide()}frame++}
 var f=$("follow").value;if(f==="com"){var c=com();view.cx=c.x+followOffset.x;view.cy=c.y+followOffset.y;view.cz=c.z+followOffset.z}else if(f==="sel"&&fsel()){var fb=fsel();view.cx=fb.x+followOffset.x;view.cy=fb.y+followOffset.y;view.cz=fb.z+followOffset.z}
 draw();if(frame%3===0||!running)info();requestAnimationFrame(loop)}
 
@@ -604,6 +604,7 @@ function addBody(x,y,z,vx,vy,vz){
   holdCamera(before);
   var c=com();
   /* The new body has no past. Only as a viewpoint do earlier times count from where it appears. */
+  window.GravityTrails.commit();
   b.tr=[[x,y,z,c.x,c.y,c.z]];
   b.anchor={until:0,at:[x,y,z]};
   sel=b;
@@ -641,6 +642,7 @@ if(!positionOnly)["vx","vy","vz"].forEach(function(k){if(edited(k))sel[k]=+$(k).
 accOK=false;holdCamera(before);
 if(moved||massChanged){
  /* Follow selected: view all earlier history from the new position, as Add does. */
+ window.GravityTrails.commit();
  if(moved)sel.anchor={until:sel.tr.length,at:[sel.x,sel.y,sel.z]};
  /* Barycentre view: move the stored barycentres with the jump so old trails stay attached. */
  var after=com(),jx=after.x-before.x,jy=after.y-before.y,jz=after.z-before.z;
