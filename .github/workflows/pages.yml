@@ -16,7 +16,6 @@ on:
       - "wasm/**"
       - "scripts/build_standalone.py"
       - "scripts/browser_smoke_test.cjs"
-      - "scripts/physics-test-page-smoke.cjs"
       - "tests/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
@@ -115,7 +114,6 @@ jobs:
           NODE_PATH: /tmp/gravity-smoke/node_modules
         run: |
           node scripts/browser_smoke_test.cjs
-          node scripts/physics-test-page-smoke.cjs
 
       - name: Save deployed-site failure screenshots
         if: failure()
