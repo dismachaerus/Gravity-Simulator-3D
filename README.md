@@ -284,7 +284,7 @@ See the full [Universe Studio guide](docs/user-presets.md), or open the [browser
 - [x] Add automated analytic-force and browser regression tests for the selectable physics models.
 - [ ] Add energy, angular-momentum, and momentum diagnostics to the interface.
 - [x] Add selectable Newtonian and EIH 1PN force models with model-appropriate JavaScript integrators.
-- [x] Build an isolated C++/WebAssembly prototype with Newtonian KDK and implicit EIH KDK (two- or three-iteration final kick).
+- [x] Build an isolated C++/WebAssembly prototype with Newtonian KDK and implicit EIH KDK (8 substeps; exactly two final-kick iterations).
 - [ ] Optional five-year JPL validation of EIH KDK at 8 substeps (two Picard iterations); deferred and manual-only.
 - [ ] Integrate a validated WebAssembly backend into the browser engine dispatcher while retaining the JavaScript fallback.
 - [ ] Add adaptive timesteps and timestep-refinement tools.
