@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Fetch one common-epoch Solar System state from NASA/JPL Horizons.
+"""Build a common-epoch Solar System state from consistent JPL references.
 
-The generated JavaScript is consumed by Gravity Simulator 3D.  All target
-vectors are queried relative to the Solar System barycentre in the J2000
-ecliptic plane, then shifted together into the centre-of-mass frame used by
-the simulator.  Physical masses and orbital distances are not visually scaled;
-only rendered radii are enlarged by the same factor used by the
-Earth-Moon-Sun preset.
+Each planetary-system barycentre is fetched directly from Horizons (IDs 1–8).
+Each modelled moon is fetched relative to its physical host-planet centre.
+The host planet's physical centre state is then reconstructed from the system
+barycentre and the mass-weighted moon-relative states. This makes the initial
+planet-plus-included-moons barycentre equal the direct JPL system barycentre,
+without changing any moon's planet-relative position or velocity.
+
+All vectors use geometric J2000 ecliptic coordinates. Physical masses and
+orbital distances are not visually scaled; only rendered radii are enlarged.
 """
 from __future__ import annotations
 
@@ -39,6 +42,20 @@ VISUAL_RADIUS_FACTOR = 20.0
 SAT415_SPK_URL = "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/satellites/sat415.bsp"
 SAT415_LSK_URL = "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/lsk/naif0012.tls"
 SAT415_TARGETS = {"Janus": "610", "Epimetheus": "611", "Atlas": "615", "Prometheus": "616", "Pandora": "617", "Pan": "618"}
+
+# JPL planetary-system barycentre IDs and physical planet-centre IDs.
+SYSTEM_BARYCENTRE_IDS = {
+    "Mercury": "1", "Venus": "2", "Earth": "3", "Mars": "4",
+    "Jupiter": "5", "Saturn": "6", "Uranus": "7", "Neptune": "8",
+}
+PLANET_CENTRE_IDS = {
+    "Mercury": "199", "Venus": "299", "Earth": "399", "Mars": "499",
+    "Jupiter": "599", "Saturn": "699", "Uranus": "799", "Neptune": "899",
+}
+SYSTEM_HOST_BY_ID_PREFIX = {
+    "3": "Earth", "4": "Mars", "5": "Jupiter", "6": "Saturn",
+    "7": "Uranus", "8": "Neptune",
+}
 
 # Horizons target IDs, standard gravitational parameters (km^3/s^2),
 # mean radii (km), display hue, and body class.
@@ -144,14 +161,25 @@ RINGS = {
 }
 
 
-def fetch_vector(target: dict) -> tuple[dict, tuple[float, ...]]:
+def host_for_moon(target: dict) -> str:
+    """Resolve the JPL satellite-ID prefix to its physical host planet."""
+    if target.get("kind") != "moon":
+        raise ValueError(f"{target.get('name')} is not a moon target")
+    host = SYSTEM_HOST_BY_ID_PREFIX.get(str(target["id"])[0])
+    if host is None:
+        raise ValueError(f"No planetary system is mapped for moon {target['name']} ({target['id']})")
+    return host
+
+
+def fetch_vector(target: dict, center: str = "@0") -> tuple[dict, tuple[float, ...]]:
+    """Fetch one geometric Cartesian state in J2000 ecliptic axes."""
     params = {
         "format": "json",
         "COMMAND": f"'{target['id']}'",
         "OBJ_DATA": "'NO'",
         "MAKE_EPHEM": "'YES'",
         "EPHEM_TYPE": "'VECTORS'",
-        "CENTER": "'@0'",
+        "CENTER": f"'{center}'",
         "TLIST": f"'{EPOCH_UTC}'",
         "TLIST_TYPE": "'CAL'",
         "TIME_TYPE": "'UT'",
@@ -217,8 +245,8 @@ def fetch_vector(target: dict) -> tuple[dict, tuple[float, ...]]:
     raise RuntimeError(f"Horizons vector request failed for {target['name']} (ID {target['id']}): {last_error}")
 
 
-def fetch_sat415_satellite_states(states: dict[str, tuple[float, ...]]) -> None:
-    """Attach Janus and Epimetheus to the Horizons Saturn state using SAT415 relative vectors."""
+def fetch_sat415_satellite_states(relative_states: dict[str, tuple[float, ...]]) -> None:
+    """Fetch six Saturnian satellite planet-relative states from NAIF SAT415."""
     import spiceypy as spice
 
     with tempfile.TemporaryDirectory() as td:
@@ -240,7 +268,6 @@ def fetch_sat415_satellite_states(states: dict[str, tuple[float, ...]]) -> None:
         spice.furnsh(str(spk))
         try:
             et = spice.utc2et("2026 DEC 24 14:24:55 UTC")
-            saturn_state = states["Saturn"]
             for name, target in SAT415_TARGETS.items():
                 coverage = spice.cell_double(2000)
                 spice.spkcov(str(spk), int(target), coverage)
@@ -255,11 +282,7 @@ def fetch_sat415_satellite_states(states: dict[str, tuple[float, ...]]) -> None:
                 relative_velocity_au_day = [
                     float(v) * 86400.0 / AU_KM for v in state[3:]
                 ]
-                states[name] = tuple(
-                    saturn_state[i] + relative_position_au[i] for i in range(3)
-                ) + tuple(
-                    saturn_state[i + 3] + relative_velocity_au_day[i] for i in range(3)
-                )
+                relative_states[name] = tuple(relative_position_au) + tuple(relative_velocity_au_day)
                 print(
                     f"Fetched {name} from NAIF SAT415 at {EPOCH_ISO}; "
                     f"Saturn-relative position (km): {[round(float(v), 6) for v in state[:3]]}"
@@ -268,7 +291,74 @@ def fetch_sat415_satellite_states(states: dict[str, tuple[float, ...]]) -> None:
             spice.kclear()
 
 
-def build_payload(states: dict[str, tuple[float, ...]]) -> dict:
+def construct_body_states(
+    system_barycentre_states: dict[str, tuple[float, ...]],
+    moon_relative_states: dict[str, tuple[float, ...]],
+) -> dict[str, tuple[float, ...]]:
+    """Reconstruct planet centres and absolute moon states from system COMs.
+
+    A moon's relative state is always measured from the physical planet centre.
+    For each system, the planet state is selected so the mass-weighted
+    barycentre of the planet plus all included moons equals the direct JPL
+    planetary-system barycentre at the initial epoch.
+    """
+    target_by_name = {item["name"]: item for item in TARGETS}
+    moons_by_host: dict[str, list[dict]] = {host: [] for host in SYSTEM_BARYCENTRE_IDS}
+    for item in TARGETS:
+        if item["kind"] == "moon":
+            moons_by_host[host_for_moon(item)].append(item)
+
+    states: dict[str, tuple[float, ...]] = {}
+    for host, barycentre in system_barycentre_states.items():
+        if host not in SYSTEM_BARYCENTRE_IDS:
+            raise ValueError(f"Unknown planetary-system barycentre: {host}")
+        if len(barycentre) != 6 or not all(math.isfinite(x) for x in barycentre):
+            raise ValueError(f"Invalid barycentre state for {host}")
+        moons = moons_by_host[host]
+        total_gm = math.fsum([target_by_name[host]["gm"]] + [moon["gm"] for moon in moons])
+        weighted_relative = [0.0] * 6
+        for moon in moons:
+            relative = moon_relative_states.get(moon["name"])
+            if relative is None or len(relative) != 6 or not all(math.isfinite(x) for x in relative):
+                raise ValueError(f"Missing or invalid planet-relative state for {moon['name']}")
+            for axis in range(6):
+                weighted_relative[axis] += moon["gm"] * relative[axis]
+        planet_state = tuple(
+            barycentre[axis] - weighted_relative[axis] / total_gm
+            for axis in range(6)
+        )
+        states[host] = planet_state
+        for moon in moons:
+            relative = moon_relative_states[moon["name"]]
+            states[moon["name"]] = tuple(
+                planet_state[axis] + relative[axis] for axis in range(6)
+            )
+
+        # Guard the defining invariant before serializing any ephemeris.
+        for axis in range(6):
+            reconstructed = math.fsum(
+                target_by_name[name]["gm"] * states[name][axis]
+                for name in [host] + [moon["name"] for moon in moons]
+            ) / total_gm
+            tolerance = 2e-13 if axis < 3 else 2e-14
+            if abs(reconstructed - barycentre[axis]) > tolerance:
+                raise RuntimeError(
+                    f"{host} system barycentre reconstruction failed on component {axis}: "
+                    f"{reconstructed} vs {barycentre[axis]}"
+                )
+
+    expected_names = {item["name"] for item in TARGETS if item["name"] != "Sun"}
+    if set(states) != expected_names:
+        missing = sorted(expected_names - set(states))
+        extra = sorted(set(states) - expected_names)
+        raise RuntimeError(f"Planetary state construction mismatch; missing={missing}, extra={extra}")
+    return states
+
+
+def build_payload(
+    states: dict[str, tuple[float, ...]],
+    system_barycentre_states: dict[str, tuple[float, ...]],
+) -> dict:
     total_mass = sum(item["gm"] for item in TARGETS)
     com_position = [
         sum(item["gm"] * states[item["name"]][axis] for item in TARGETS) / total_mass
@@ -282,7 +372,7 @@ def build_payload(states: dict[str, tuple[float, ...]]) -> dict:
     bodies = []
     for item in TARGETS:
         x, y, z, vx, vy, vz = states[item["name"]]
-        bodies.append({
+        body = {
             "name": item["name"],
             "kind": item["kind"],
             "massUnits": item["gm"] / GM_SUN_KM3_S2 * 8000000.0,
@@ -296,7 +386,25 @@ def build_payload(states: dict[str, tuple[float, ...]]) -> dict:
             "hue": item["hue"],
             "massEstimated": bool(item.get("massEstimated", False)),
             "massEstimateNote": item.get("massEstimateNote", ""),
-        })
+        }
+        if item["kind"] == "moon":
+            body["parent"] = host_for_moon(item)
+        bodies.append(body)
+
+    system_barycentres = {
+        host: {
+            "targetId": SYSTEM_BARYCENTRE_IDS[host],
+            "positionAU": [
+                system_barycentre_states[host][axis] - com_position[axis]
+                for axis in range(3)
+            ],
+            "velocityAUPerDay": [
+                system_barycentre_states[host][axis + 3] - com_velocity[axis]
+                for axis in range(3)
+            ],
+        }
+        for host in SYSTEM_BARYCENTRE_IDS
+    }
 
     rings = {}
     for name, ring in RINGS.items():
@@ -321,7 +429,8 @@ def build_payload(states: dict[str, tuple[float, ...]]) -> dict:
         "epochGeneva": EPOCH_GENEVA,
         "center": "Solar System barycentre (500@0)",
         "referenceFrame": "J2000 ecliptic",
-        "source": "NASA/JPL Horizons geometric vectors; previously adopted JPL Planetary Satellite Physical Parameters GMs preserved where defined, with remaining satellite GMs retained from the ephemeris catalogue (including NAIF SAT415 and French et al. 2024 inputs); estimated masses used for Nereid and Hippocamp from NASA/NSSDC fact-sheet values, and for Elara, Caliban and Sycorax from adopted radii with assumed bulk density 1.0 g/cm^3; estimated masses are flagged per body",
+        "source": "Direct NASA/JPL Horizons planetary-system barycentre vectors (IDs 1-8) plus geometric planet-relative moon vectors in J2000 ecliptic axes; six Saturnian moon-relative state vectors from NAIF SAT415 (Janus, Epimetheus, Atlas, Prometheus, Pandora and Pan). Planet physical-centre states are derived once at the epoch using the adopted planetary and included-satellite GMs. Satellite GMs preserve previously adopted JPL Planetary Satellite Physical Parameters where defined; remaining satellite GMs use the ephemeris catalogue, French et al. 2024 inputs, or flagged density-based estimates.",
+        "systemBarycentres": system_barycentres,
         "positionUnits": "simulator units; 5000 per AU",
         "velocityUnits": "simulator units per G=1 time unit",
         "massUnits": "8,000,000 units per solar GM",
@@ -336,31 +445,67 @@ def build_payload(states: dict[str, tuple[float, ...]]) -> dict:
 
 def main() -> None:
     output = Path(sys.argv[1] if len(sys.argv) > 1 else "presets/solar-system-ephemeris.js")
-    states: dict[str, tuple[float, ...]] = {}
+    system_barycentre_states: dict[str, tuple[float, ...]] = {}
+    moon_relative_states: dict[str, tuple[float, ...]] = {}
     failures = []
-    targets_to_fetch = [item for item in TARGETS if item["name"] not in SAT415_TARGETS]
+
+    barycentre_targets = [
+        {"name": host, "id": target_id}
+        for host, target_id in SYSTEM_BARYCENTRE_IDS.items()
+    ]
+    moon_targets = [
+        item for item in TARGETS
+        if item["kind"] == "moon" and item["name"] not in SAT415_TARGETS
+    ]
+
+    # Fetch direct system barycentres from the SSB and every other satellite
+    # directly from its physical host-planet centre.
+    sun_target = next(item for item in TARGETS if item["name"] == "Sun")
+    sun_state: dict[str, tuple[float, ...]] = {}
+
+    requests = [(sun_target, "@0", sun_state)]
+    requests.extend(
+        (target, "@0", system_barycentre_states)
+        for target in barycentre_targets
+    )
+    requests.extend(
+        (
+            target,
+            f"500@{PLANET_CENTRE_IDS[host_for_moon(target)]}",
+            moon_relative_states,
+        )
+        for target in moon_targets
+    )
+
     with ThreadPoolExecutor(max_workers=1) as pool:
-        futures = {pool.submit(fetch_vector, target): target for target in targets_to_fetch}
+        futures = {
+            pool.submit(fetch_vector, target, center): (target, destination)
+            for target, center, destination in requests
+        }
         for future in as_completed(futures):
-            target = futures[future]
+            target, destination = futures[future]
             try:
                 item, vector = future.result()
-                states[item["name"]] = vector
+                destination[item["name"]] = vector
                 print(f"Fetched {item['name']} ({item['id']})")
             except Exception as exc:  # noqa: BLE001
                 failures.append(str(exc))
     if failures:
         raise SystemExit("\n".join(failures))
-    if len(states) != len(targets_to_fetch):
-        raise SystemExit(
-            f"Expected {len(targets_to_fetch)} Horizons states, received {len(states)}"
-        )
+    if set(system_barycentre_states) != set(SYSTEM_BARYCENTRE_IDS):
+        raise SystemExit("Did not receive all eight JPL planetary-system barycentres.")
 
-    fetch_sat415_satellite_states(states)
-    if len(states) != len(TARGETS):
-        raise SystemExit(f"Expected {len(TARGETS)} total bodies, received {len(states)}")
+    fetch_sat415_satellite_states(moon_relative_states)
+    expected_moons = {item["name"] for item in TARGETS if item["kind"] == "moon"}
+    if set(moon_relative_states) != expected_moons:
+        missing = sorted(expected_moons - set(moon_relative_states))
+        raise SystemExit(f"Missing planet-relative moon states: {missing}")
 
-    payload = build_payload(states)
+    if set(sun_state) != {"Sun"}:
+        raise SystemExit("Did not receive the Sun's SSB state.")
+    states = construct_body_states(system_barycentre_states, moon_relative_states)
+    states["Sun"] = sun_state["Sun"]
+    payload = build_payload(states, system_barycentre_states)
     encoded = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
     generated_js = (
         "/* Generated from NASA/JPL Horizons. Do not edit by hand. */\n"

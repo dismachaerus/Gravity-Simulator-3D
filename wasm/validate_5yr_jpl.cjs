@@ -85,10 +85,13 @@ if (ENGINE === "eih") {
 }
 
 const referenceFile = path.join(REF_DIR, "reference_vectors.json");
+const directSystemReferenceFile = path.join(REF_DIR, "direct_system_barycentre_reference_vectors.json");
 const checkpointsFile = path.join(REF_DIR, "checkpoints.txt");
-assert(fs.existsSync(referenceFile), "Missing immutable JPL reference_vectors.json.");
+assert(fs.existsSync(referenceFile), "Missing immutable JPL body reference_vectors.json.");
+assert(fs.existsSync(directSystemReferenceFile), "Missing direct DE441 system-barycentre references.");
 assert(fs.existsSync(checkpointsFile), "Missing immutable JPL checkpoints.txt.");
 const references = JSON.parse(fs.readFileSync(referenceFile, "utf8"));
+const directSystemReferences = JSON.parse(fs.readFileSync(directSystemReferenceFile, "utf8"));
 const checkpoints = fs.readFileSync(checkpointsFile, "utf8")
   .trim().split(/\s+/).map(Number);
 assert.equal(checkpoints[0], 0, "JPL checkpoints must begin at step zero.");
@@ -100,6 +103,19 @@ for (const body of payload.bodies) {
   assert.equal(references[body.name].length, checkpoints.length,
     "JPL reference count mismatch for " + body.name);
 }
+const planetarySystemMembers = Object.create(null);
+for (const planet of payload.bodies.filter(body => body.kind === "planet")) {
+  assert(Array.isArray(directSystemReferences[planet.name]),
+    "Missing direct DE441 barycentre vectors for " + planet.name);
+  assert.equal(directSystemReferences[planet.name].length, checkpoints.length,
+    "Direct DE441 reference count mismatch for " + planet.name);
+  const moons = payload.bodies.filter(body => body.kind === "moon" && body.parent === planet.name);
+  planetarySystemMembers[planet.name] = [planet.name,...moons.map(body => body.name)];
+}
+assert.equal(Object.keys(planetarySystemMembers).length, 8,
+  "Every planet must have a direct JPL system-barycentre reference.");
+assert.equal(Object.values(planetarySystemMembers).reduce((sum,members)=>sum+members.length-1,0),55,
+  "Every modelled moon must be assigned to exactly one physical host.");
 
 const preset = global.GravitySimulatorPresets["Solar System (24 Dec 2026)"];
 assert(preset, "Production Solar System preset did not register.");
@@ -161,7 +177,7 @@ if (ENGINE === "eih") {
 function cloneBodies() {
   return payload.bodies.map(src => {
     const body = {
-      name:src.name,kind:src.kind,m:src.massUnits,
+      name:src.name,kind:src.kind,parent:src.parent,m:src.massUnits,
       x:src.x,y:src.y,z:src.z,
       vx:src.vx,vy:src.vy,vz:src.vz,
       ax:0,ay:0,az:0
@@ -190,6 +206,22 @@ function velocityError(body, ref) {
   ) * AU_KM / SECONDS_PER_DAY;
 }
 
+function relativePositionError(body, host, refBody, refHost) {
+  return Math.hypot(
+    (body.x - host.x) / unitsPerAU - (refBody[0] - refHost[0]),
+    (body.y - host.y) / unitsPerAU - (refBody[1] - refHost[1]),
+    (body.z - host.z) / unitsPerAU - (refBody[2] - refHost[2])
+  ) * AU_KM;
+}
+
+function relativeVelocityError(body, host, refBody, refHost) {
+  return Math.hypot(
+    (body.vx - host.vx) / simVelocityToAUPerDay - (refBody[3] - refHost[3]),
+    (body.vy - host.vy) / simVelocityToAUPerDay - (refBody[4] - refHost[4]),
+    (body.vz - host.vz) / simVelocityToAUPerDay - (refBody[5] - refHost[5])
+  ) * AU_KM / SECONDS_PER_DAY;
+}
+
 function median(values) {
   const sorted = values.slice().sort((a,b) => a-b);
   if (!sorted.length) return 0;
@@ -214,6 +246,21 @@ function summarize(rows, key) {
 }
 
 const bodies = cloneBodies();
+const bodyByName = new Map(bodies.map(body => [body.name,body]));
+
+function systemBarycentreState(host) {
+  const members = planetarySystemMembers[host].map(name => bodyByName.get(name));
+  const totalMass = members.reduce((sum,body)=>sum+body.m,0);
+  const state = {};
+  for (const [positionKey,velocityKey] of [
+    ["x","vx"],["y","vy"],["z","vz"]
+  ]) {
+    state[positionKey] = members.reduce((sum,body)=>sum+body.m*body[positionKey],0)/totalMass;
+    state[velocityKey] = members.reduce((sum,body)=>sum+body.m*body[velocityKey],0)/totalMass;
+  }
+  return state;
+}
+
 const moduleFactory = require(path.resolve(WASM_MODULE));
 const modulePromise = moduleFactory();
 const createGravityWasmBridge = require(path.join(__dirname,"bridge.js"));
@@ -245,8 +292,11 @@ function groupSummary(rows) {
 function currentReport(status,errorMessage) {
   const perBody = payload.bodies.map(src => {
     const item = metrics[src.name];
-    return item ? {name:src.name,kind:src.kind,...item} : {
-      name:src.name,kind:src.kind,samples:0,
+    const comparisonBasis = src.kind === "planet"
+      ? "planetary-system-barycentre"
+      : src.kind === "moon" ? "planetocentric-relative-state" : "SSB-centre";
+    return item ? {name:src.name,kind:src.kind,comparisonBasis,...item} : {
+      name:src.name,kind:src.kind,comparisonBasis,samples:0,
       initialPositionErrorKm:null,finalPositionErrorKm:null,
       maxPositionErrorKm:null,maxPositionErrorDay:null,
       initialVelocityErrorKmS:null,finalVelocityErrorKmS:null,
@@ -285,8 +335,13 @@ function currentReport(status,errorMessage) {
       ? "Newtonian point masses plus planetary J2/J4/J6"
       : "EIH 1PN point masses plus Newtonian-order planetary J2/J4/J6",
     modelScope:"Hybrid approximation: EIH through 1PN for point-mass sources plus Newtonian-order axisymmetric planetary multipoles. PN multipole couplings, spin evolution, pole precession, non-axisymmetric terms, ring self-gravity and tides are not included.",
-    reference:"Immutable JPL Horizons / NAIF SAT415 Cartesian checkpoints, translated into the same initial COM inertial frame as the production ephemeris.",
-    initialConditions:"Production Solar System ephemeris, identical initial state, Sun + 8 planets + all 55 moons.",
+    reference:"Direct JPL DE441 system-barycentre checkpoints for each planet; raw JPL Horizons/NAIF body checkpoints are differenced to provide planet-relative moon reference states.",
+    comparisonBasis:{
+      planets:"Mass-weighted planet-plus-included-moons barycentre versus direct DE441 target IDs 1-8.",
+      moons:"Moon-to-physical-planet relative position and velocity versus the corresponding JPL body-vector difference.",
+      sun:"Solar System barycentric position and velocity versus the JPL Sun-centre vector."
+    },
+    initialConditions:"Production Solar System ephemeris anchored at the direct JPL system barycentres, with all 55 moon positions and velocities expressed relative to their physical host planets.",
     zonalSources:Object.keys(zonalByName),
     speedOfLightSimulatorUnits:speedOfLight,
     softening:0,
@@ -306,9 +361,9 @@ function writeProgress(status,errorMessage) {
   const report = currentReport(status,errorMessage);
   fs.writeFileSync(path.join(OUTPUT,"progress.json"),JSON.stringify(report,null,2));
   if (checkpointRows.length) {
-    const header = "checkpoint,step,day,name,kind,positionErrorKm,velocityErrorKmS";
+    const header = "checkpoint,step,day,name,kind,comparisonBasis,positionErrorKm,velocityErrorKmS";
     const rows = checkpointRows.map(row => [
-      row.checkpoint,row.step,row.day.toFixed(6),row.name,row.kind,
+      row.checkpoint,row.step,row.day.toFixed(6),row.name,row.kind,row.comparisonBasis,
       row.positionErrorKm.toPrecision(12),row.velocityErrorKmS.toPrecision(12)
     ].join(","));
     fs.writeFileSync(path.join(OUTPUT,"checkpoint-errors.csv"),
@@ -354,14 +409,33 @@ function writeProgress(status,errorMessage) {
 function recordCheckpoint(step) {
   const day = totalDays(step);
   for (const body of bodies) {
-    const ref = references[body.name][checkpointIndex];
-    const p = positionError(body,ref,day);
-    const v = velocityError(body,ref);
+    let p, v, comparisonBasis;
+    if (body.kind === "planet") {
+      const state = systemBarycentreState(body.name);
+      const ref = directSystemReferences[body.name][checkpointIndex];
+      p = positionError(state,ref,day);
+      v = velocityError(state,ref);
+      comparisonBasis = "planetary-system-barycentre";
+    } else if (body.kind === "moon") {
+      const host = bodyByName.get(body.parent);
+      assert(host, "Missing physical host for moon " + body.name);
+      const refBody = references[body.name][checkpointIndex];
+      const refHost = references[body.parent][checkpointIndex];
+      p = relativePositionError(body,host,refBody,refHost);
+      v = relativeVelocityError(body,host,refBody,refHost);
+      comparisonBasis = "planetocentric-relative-state";
+    } else {
+      const ref = references[body.name][checkpointIndex];
+      p = positionError(body,ref,day);
+      v = velocityError(body,ref);
+      comparisonBasis = "SSB-centre";
+    }
     assert(Number.isFinite(p) && Number.isFinite(v),
       "Non-finite JPL error for " + body.name + " at checkpoint " + checkpointIndex);
     let item = metrics[body.name];
     if (!item) {
       item = metrics[body.name] = {
+        comparisonBasis,
         samples:0,
         initialPositionErrorKm:p,finalPositionErrorKm:p,
         maxPositionErrorKm:p,maxPositionErrorDay:day,
@@ -378,7 +452,7 @@ function recordCheckpoint(step) {
     item.maxVelocityErrorKmS = Math.max(item.maxVelocityErrorKmS,v);
     item.samples++;
     checkpointRows.push({
-      checkpoint:checkpointIndex,step,day,name:body.name,kind:body.kind,
+      checkpoint:checkpointIndex,step,day,name:body.name,kind:body.kind,comparisonBasis,
       positionErrorKm:p,velocityErrorKmS:v
     });
   }
@@ -399,12 +473,12 @@ function finalise() {
   const report = writeProgress("completed");
   fs.writeFileSync(path.join(OUTPUT,"results.json"),JSON.stringify(report,null,2));
   const bodyHeader = [
-    "name","kind","samples","initialPositionErrorKm","finalPositionErrorKm",
+    "name","kind","comparisonBasis","samples","initialPositionErrorKm","finalPositionErrorKm",
     "maxPositionErrorKm","maxPositionErrorDay","initialVelocityErrorKmS",
     "finalVelocityErrorKmS","maxVelocityErrorKmS"
   ].join(",");
   const bodyRows = report.perBody.map(row => [
-    row.name,row.kind,row.samples,row.initialPositionErrorKm,
+    row.name,row.kind,row.comparisonBasis,row.samples,row.initialPositionErrorKm,
     row.finalPositionErrorKm,row.maxPositionErrorKm,row.maxPositionErrorDay,
     row.initialVelocityErrorKmS,row.finalVelocityErrorKmS,row.maxVelocityErrorKmS
   ].join(","));
@@ -445,7 +519,7 @@ function finalise() {
         row.maximumPosition.maximum.toFixed(3) + " |";
     }),
     "",
-    "## Planet-by-planet final position errors",
+    "## Planetary-system barycentre final position errors",
     "",
     "| Planet | Final error (km) | Maximum sampled error (km) | Day of maximum |",
     "|---|---:|---:|---:|",
@@ -456,7 +530,7 @@ function finalise() {
         row.maxPositionErrorKm.toFixed(3) + " | " +
         row.maxPositionErrorDay.toFixed(3) + " |"),
     "",
-    "## Largest final moon position errors",
+    "## Largest final planet-relative moon position errors",
     "",
     "| Moon | Final error (km) | Maximum sampled error (km) |",
     "|---|---:|---:|",
@@ -482,6 +556,8 @@ function finalise() {
     "## Scientific scope and limitations",
     "",
     report.modelScope,
+    "",
+    "Position/velocity comparison basis: each planet row is the mass-weighted centre of that planet plus the moons included in the model, compared with the direct DE441 planetary-system barycentre. Each moon row compares its simulated state relative to its physical host planet with the difference of the corresponding JPL Horizons/NAIF absolute vectors. No state is adjusted during the integration.",
     "",
     "The J2/J4/J6 multipole increments are Newtonian-order terms. The model does not include post-Newtonian multipole coupling, spin torque exchange, spin or pole precession, non-axisymmetric gravity, ring self-gravity, or tides. This comparison measures agreement with the supplied fixed JPL/NAIF checkpoints; it is not a proof of convergence or a complete relativistic gravity model."
   ].join("\n") + "\n";

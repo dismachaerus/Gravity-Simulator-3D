@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the common-epoch Horizons states for Janus and Epimetheus against NAIF SAT415."""
+"""Validate six Saturnian satellite states against NAIF SAT415."""
 from __future__ import annotations
 
 import json
