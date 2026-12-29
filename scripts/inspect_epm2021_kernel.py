@@ -107,10 +107,11 @@ def inspect(output: Path) -> None:
     spice.furnsh(str(bsp))
     try:
         et = float(spice.str2et(EPOCH_UTC))
-        object_cell = spice.spkobj(str(bsp))
-        object_ids = sorted(
-            int(object_cell[index]) for index in range(spice.card(object_cell))
-        )
+        object_cell = spice.cell_int(1000)
+        spice.spkobj(str(bsp), object_cell)
+        object_ids = sorted(int(value) for value in object_cell)
+        if not object_ids:
+            raise RuntimeError("The EPM2021 SPK contains no indexed objects.")
         report["epochET"] = et
         report["spkObjects"] = object_ids
 
@@ -132,10 +133,10 @@ def inspect(output: Path) -> None:
                 _, descriptor, segment_id, found = spice.spksfs(body_id, et, 80)
                 segment = None
                 if found:
-                    integer_components, _ = spice.spkuds(descriptor)
-                    target, center, frame_id, data_type = [
-                        int(value) for value in integer_components[:4]
-                    ]
+                    (
+                        target, center, frame_id, data_type,
+                        first_et, last_et, begin_address, end_address,
+                    ) = spice.spkuds(descriptor)
                     segment = {
                         "segmentId": segment_id.strip(),
                         "target": target,
