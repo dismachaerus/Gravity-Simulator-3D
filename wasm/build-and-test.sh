@@ -36,5 +36,9 @@ for variant in scalar simd; do
   WASM_MODULE="$module" node smoke_test.cjs
   WASM_MODULE="$module" node adapter_test.cjs
   WASM_MODULE="$module" WASM_FOLDER="$folder" node worker_test.cjs
-  WASM_MODULE="$module" WASM_VARIANT="$variant" node benchmark_64body.cjs
+  if [[ "${RUN_BENCHMARKS:-1}" == "1" ]]; then
+    WASM_MODULE="$module" WASM_VARIANT="$variant" node benchmark_64body.cjs
+  else
+    echo "Skipping optional 64-body performance benchmark."
+  fi
 done
