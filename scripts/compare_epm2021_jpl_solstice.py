@@ -141,6 +141,14 @@ def fetch_sat415_relative_states() -> dict[str, tuple[float, ...]]:
     return relative
 
 
+def spice_km_km_s_to_au_au_day(state) -> tuple[float, ...]:
+    """Convert SPICE's default km and km/s state to AU and AU/day."""
+    return tuple(
+        [float(value) / AU_KM for value in state[:3]]
+        + [float(value) * SECONDS_PER_DAY / AU_KM for value in state[3:]]
+    )
+
+
 def add_vectors(a: tuple[float, ...], b: tuple[float, ...]) -> tuple[float, ...]:
     return tuple(x + y for x, y in zip(a, b))
 
@@ -215,7 +223,7 @@ def main() -> None:
             for host, text_id in EPHEMERIS.SYSTEM_BARYCENTRE_IDS.items():
                 body_id = int(text_id)
                 state, _ = spice.spkezr(str(body_id), et, "ECLIPJ2000", "NONE", "0")
-                epm_barycentres[host] = tuple(float(v) for v in state)
+                epm_barycentres[host] = spice_km_km_s_to_au_au_day(state)
                 try:
                     dimension, values = spice.bodvcd(body_id, "GM", 1)
                     epm_gm[host] = float(values[0]) if dimension else None
@@ -226,7 +234,7 @@ def main() -> None:
             for body_id in (399, 301):
                 try:
                     state, _ = spice.spkezr(str(body_id), et, "ECLIPJ2000", "NONE", "0")
-                    epm_earth[str(body_id)] = tuple(float(v) for v in state)
+                    epm_earth[str(body_id)] = spice_km_km_s_to_au_au_day(state)
                 except Exception:
                     epm_earth[str(body_id)] = None
         finally:
@@ -276,7 +284,7 @@ def main() -> None:
         "epochUTC": EPOCH_ISO,
         "epochDefinition": "Exact same UTC epoch supplied to EPM SPICE and JPL Horizons",
         "frame": "J2000 ecliptic / ECLIPJ2000",
-        "corrections": "Geometric states (NONE); no light-time or stellar-aberration correction",
+        "corrections": "Geometric states (NONE); no light-time or stellar-aberration correction. SPICE km/km-s states converted to AU/AU-day before comparison with Horizons.",
         "epmSource": EPM_BASE,
         "epmKernelHashes": hashes,
         "counts": {"planetarySystemBarycentres": 8, "physicalPlanetCentres": 8, "moonRelativeVectors": 55},
