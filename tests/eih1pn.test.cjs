@@ -70,8 +70,8 @@ assert(valid,"RK4 did not leave the acceleration cache valid");
 
 assert(valid,"RK4 did not leave the acceleration cache valid");
 
-// EIH KDK is the model-selected production integrator. Check both supported
-// fixed-point iteration counts over the intended eight substeps.
+// EIH KDK is the model-selected production integrator. It uses exactly
+// two fixed-point iterations over the intended eight substeps.
 assert.strictEqual(E.integrator,"eihKDK","Production EIH must select implicit KDK.");
 function runProductionEihKdk(iterations){
  const state=[body(1,0,0,0,0,0,0),body(1e-6,2,0,0,0,0.7,0.1)];
@@ -95,7 +95,7 @@ function runProductionEihKdk(iterations){
   assert(Number.isFinite(b[key]),"EIH KDK generated non-finite "+key+" with "+iterations+" iterations.");
 }
 runProductionEihKdk(2);
-runProductionEihKdk(3);
+assert.throws(()=>runProductionEihKdk(3),/exactly 2/);
 
 // EIH can add the same planetary zonal acceleration increment as Newtonian.
 // This is an explicitly hybrid 1PN point-mass + Newtonian J2/J4/J6 model.
