@@ -32,11 +32,7 @@
   }
 
   function selectedIterations() {
-    var value = Number($("wasmIterations").value);
-    if (value !== 2) {
-      throw new Error("EIH uses exactly 2 fixed-point iterations.");
-    }
-    return value;
+    return 2;
   }
 
   function bodiesFor(q) {
@@ -670,7 +666,6 @@
       if ($("physicsModel").value !== "eih1pn") newtonianSubsteps = Number(this.value) || 64;
       syncTestPanel();
     });
-    $("wasmIterations").addEventListener("change", syncTestPanel);
     $("physicsModel").addEventListener("change", syncTestPanel);
     $("compareBackends").addEventListener("click", compareBackends);
     syncTestPanel();
