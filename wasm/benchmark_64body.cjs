@@ -259,25 +259,21 @@ function timedRun(backend,engineName,bridge,settings,iterations) {
 
     const cases=[
       {name:"newtonian",iterations:0,label:"Newtonian KDK"},
-      {name:"eih",iterations:2,label:"EIH KDK (2 Picard iterations)"},
-      {name:"eih",iterations:3,label:"EIH KDK (3 Picard iterations)"}
+      {name:"eih",iterations:2,label:"EIH KDK (2 Picard iterations)"}
     ];
     const results=Object.create(null);
-    const eihResults=Object.create(null);
 
     for(const substeps of settings.substepCounts) {
       const runSettings={...settings,substeps};
-      eihResults[substeps]=Object.create(null);
       console.log("\\n--- "+substeps+" KDK substeps ---");
       for(const test of cases) {
+        // EIH is never benchmarked at 64: its supported production setting is 8.
+        if(test.name==="eih" && substeps!==8) continue;
         const js=timedRun("javascript",test.name,bridge,runSettings,test.iterations);
         const wasm=timedRun("wasm",test.name,bridge,runSettings,test.iterations);
         const difference=stateDifference(wasm.bodies,js.bodies);
         const key=test.name+"-"+test.iterations+"-"+substeps;
         results[key]={javascript:js,wasm:wasm};
-        if(test.name==="eih") {
-          eihResults[substeps][test.iterations]={javascript:js.bodies,wasm:wasm.bodies};
-        }
         console.log(
           test.label+" / "+substeps+" substeps: JS "+js.elapsedMs.toFixed(2)+
           " ms; Wasm "+wasm.elapsedMs.toFixed(2)+" ms; "+
@@ -289,35 +285,17 @@ function timedRun(backend,engineName,bridge,settings,iterations) {
           "; max relative "+difference.maxRelative.toExponential(3)+"."
         );
       }
-      const jsIterationSensitivity=stateDifference(
-        eihResults[substeps][2].javascript,eihResults[substeps][3].javascript
-      );
-      const wasmIterationSensitivity=stateDifference(
-        eihResults[substeps][2].wasm,eihResults[substeps][3].wasm
-      );
-      console.log(
-        "EIH 2-vs-3 iteration change / "+substeps+
-        " (JS): max absolute "+jsIterationSensitivity.maxAbsolute.toExponential(3)+
-        "; max relative "+jsIterationSensitivity.maxRelative.toExponential(3)+"."
-      );
-      console.log(
-        "EIH 2-vs-3 iteration change / "+substeps+
-        " (Wasm): max absolute "+wasmIterationSensitivity.maxAbsolute.toExponential(3)+
-        "; max relative "+wasmIterationSensitivity.maxRelative.toExponential(3)+"."
-      );
     }
 
     if(settings.substepCounts.includes(8)&&settings.substepCounts.includes(64)) {
-      for(const test of cases) {
-        const a=results[test.name+"-"+test.iterations+"-8"].wasm.bodies;
-        const b=results[test.name+"-"+test.iterations+"-64"].wasm.bodies;
-        const resolutionChange=stateDifference(a,b);
-        console.log(
-          test.label+" / 8-vs-64 substep final-state change: max absolute "+
-          resolutionChange.maxAbsolute.toExponential(3)+
-          "; max relative "+resolutionChange.maxRelative.toExponential(3)+"."
-        );
-      }
+      const a=results["newtonian-0-8"].wasm.bodies;
+      const b=results["newtonian-0-64"].wasm.bodies;
+      const resolutionChange=stateDifference(a,b);
+      console.log(
+        "Newtonian / 8-vs-64 substep final-state change: max absolute "+
+        resolutionChange.maxAbsolute.toExponential(3)+
+        "; max relative "+resolutionChange.maxRelative.toExponential(3)+"."
+      );
     }
     console.log("64-body KDK substep comparison completed.");
   } finally {
