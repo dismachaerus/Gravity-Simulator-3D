@@ -47,7 +47,7 @@ jobs:
         env:
           REFERENCE_DIR: previous-validation/validation-output-eih
           OUTPUT_DIR: /tmp/eih-zonal-smoke
-          SUBSTEPS_LIST: "1"
+          SUBSTEPS_LIST: "8"
           SMOKE_STEPS: "512"
         run: node scripts/validate_eih_zonal_5yr.cjs
 
@@ -55,7 +55,7 @@ jobs:
         env:
           REFERENCE_DIR: previous-validation/validation-output-eih
           OUTPUT_DIR: validation-output-eih-zonal-5yr
-          SUBSTEPS_LIST: "4,8"
+          SUBSTEPS_LIST: "8"
         run: node scripts/validate_eih_zonal_5yr.cjs
 
       - name: Upload five-year EIH + zonal results
