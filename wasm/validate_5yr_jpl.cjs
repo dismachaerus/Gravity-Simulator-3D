@@ -4,7 +4,7 @@
 /*
  * Five-year JPL validation for the C++/WebAssembly KDK prototype.
  * One workflow job runs one configuration:
- *   EIH 1PN KDK + J2/J4/J6, exactly 8 substeps and 2 Picard iterations
+ *   EIH 1PN KDK + J2/J4/J6, exactly 64 substeps and 2 Picard iterations
  *
  * The legacy Newtonian mode remains available for isolated tooling, but is
  * intentionally excluded from the current five-year validation workflow.
@@ -29,7 +29,7 @@ const OUTPUT = process.env.OUTPUT_DIR ||
   path.join(ROOT, "validation-results", "wasm-kdk");
 const ENGINE = process.env.VALIDATION_ENGINE || "eih";
 const ITERATIONS = Number(process.env.VALIDATION_ITERATIONS || (ENGINE === "eih" ? 2 : 0));
-const SUBSTEPS = Number(process.env.VALIDATION_SUBSTEPS || (ENGINE === "eih" ? 8 : 64));
+const SUBSTEPS = Number(process.env.VALIDATION_SUBSTEPS || 64);
 const WASM_MODULE = process.env.WASM_MODULE ||
   path.join(__dirname, "dist-simd", "gravity-core.js");
 
@@ -73,9 +73,9 @@ assert.equal(payload.bodies.filter(b => b.kind === "moon").length, 55,
 assert(["newtonian","eih"].includes(ENGINE),
   "VALIDATION_ENGINE must be newtonian or eih.");
 assert(Number.isInteger(SUBSTEPS) &&
-  (ENGINE === "eih" ? SUBSTEPS === 8 : SUBSTEPS === 64),
+  SUBSTEPS === 64,
   ENGINE === "eih"
-    ? "Five-year EIH validation is configured for 8 KDK substeps."
+    ? "Five-year EIH validation is configured for 64 KDK substeps."
     : "Legacy Newtonian validation is configured for 64 KDK substeps.");
 if (ENGINE === "eih") {
   assert.equal(ITERATIONS, 2, "EIH validation uses exactly 2 fixed-point iterations.");

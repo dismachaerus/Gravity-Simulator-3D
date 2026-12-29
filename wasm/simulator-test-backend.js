@@ -23,7 +23,7 @@
   }
 
   function selectedSubsteps(modelName) {
-    if ((modelName || $("physicsModel").value) === "eih1pn") return 8;
+    if ((modelName || $("physicsModel").value) === "eih1pn") return 64;
     var value = Number($("wasmSubsteps").value);
     if (!Number.isInteger(value) || value < 1) {
       throw new Error("Choose a positive integer KDK substep count.");
@@ -340,7 +340,7 @@
       newtonianSubsteps = Number(substepControl.value) || newtonianSubsteps;
     }
     substepControl.disabled = eih;
-    substepControl.value = eih ? "8" : String(newtonianSubsteps);
+    substepControl.value = eih ? "64" : String(newtonianSubsteps);
     var substeps = selectedSubsteps(eih ? "eih1pn" : "newtonian");
     var iterations = selectedIterations();
     $("wasmIterationsWrap").style.display = eih ? "" : "none";

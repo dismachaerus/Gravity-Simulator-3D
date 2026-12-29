@@ -124,8 +124,8 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
       const snapshot = window.GravitySimulator.snapshot();
       return {method:snapshot.integrationMethod,substeps:snapshot.integrationSubsteps,iterations:snapshot.fixedPointIterations};
     });
-    assert.deepEqual(eihConfiguration, {method:"eihKDK",substeps:8,iterations:2},
-      "Production EIH must use implicit KDK with eight substeps and two fixed-point iterations by default.");
+    assert.deepEqual(eihConfiguration, {method:"eihKDK",substeps:64,iterations:2},
+      "Production EIH must use implicit KDK with 64 substeps and two fixed-point iterations by default.");
     assert.equal(switched.elapsedSimulationTime, initial.elapsedSimulationTime,
       "Changing engines must not reset or advance time.");
     assert.deepEqual(switched.bodies, initial.bodies,
@@ -149,7 +149,7 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
     });
     assert.equal(stepped.physicsModel, "eih1pn");
     assert.equal(stepped.integrationMethod, "eihKDK");
-    assert.equal(stepped.integrationSubsteps, 8);
+    assert.equal(stepped.integrationSubsteps, 64);
     assert.equal(stepped.fixedPointIterations, 2);
     assert(stepped.elapsedSimulationTime > 0, "EIH Step did not advance simulation time.");
     for (const body of stepped.bodies) {
@@ -174,7 +174,7 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
     });
     assert.equal(reset.physicsModel, "eih1pn", "Reset must retain the selected engine.");
     assert.equal(reset.integrationMethod, "eihKDK");
-    assert.equal(reset.integrationSubsteps, 8);
+    assert.equal(reset.integrationSubsteps, 64);
     assert.equal(reset.zonalHarmonics, true, "Reset must retain the selected Newtonian zonal-gravity selection.");
     assert.equal(reset.elapsedSimulationTime, 0, "Reset must restore the preset's initial time.");
     assert.equal(reset.presetName, "Solar System (24 Dec 2026)");

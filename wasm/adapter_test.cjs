@@ -289,7 +289,7 @@ function compareBodies(actual, expected, label) {
           speedOfLight:1000,
           softening:0,
           timeStep:0.0004,
-          substeps:8,
+          substeps:64,
           fixedPointIterations,
           zonalHarmonics
         };

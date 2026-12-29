@@ -25,7 +25,7 @@ function syncPhysicsModelUI(){
  if(zonalInput)zonalInput.checked=selectedZonalHarmonics;
  if(zonalHint){zonalHint.hidden=!showZonalControl;zonalHint.style.display=showZonalControl?"":"none"}
  if(hint)hint.textContent=model==="eih1pn"
-  ?"Full N-body EIH 1PN point-mass gravity. Uses unsoftened implicit KDK with exactly 8 substeps and 2 final-kick iterations; this is not exact General Relativity."
+  ?"Full N-body EIH 1PN point-mass gravity. Uses unsoftened implicit KDK with exactly 64 substeps and 2 final-kick iterations; this is not exact General Relativity."
   :(zonalAvailable&&selectedZonalHarmonics
     ?"Newtonian gravity with planetary oblateness and fixed spin-axis zonal harmonics (J2/J4/J6 where available), using the existing KDK integrator."
     :"Newtonian point-mass gravity with the preset’s existing softening and KDK integration.");
@@ -35,7 +35,7 @@ function activeIntegratorConfiguration(){
  var physics=activePhysicsSettings(),model=window.GravityPhysicsModels[physics.model],isEih=physics.model==="eih1pn";
  return {
   method:model&&model.integrator||activeIntegrationSettings().method,
-  substeps:isEih?8:64,
+  substeps:64,
   fixedPointIterations:isEih?2:0
  };
 }

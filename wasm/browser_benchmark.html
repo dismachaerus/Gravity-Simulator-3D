@@ -43,7 +43,7 @@
     const outerSteps = Number(params.get("steps") || 1000);
     const warmupSteps = Number(params.get("warmup") || 100);
     const newtonianSubsteps = Number(params.get("substeps") || 64);
-    const eihSubsteps = 8;
+    const eihSubsteps = 64;
     const timeStep = 0.01;
     window.__BENCH_DONE = false;
 

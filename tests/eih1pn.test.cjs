@@ -71,7 +71,7 @@ assert(valid,"RK4 did not leave the acceleration cache valid");
 assert(valid,"RK4 did not leave the acceleration cache valid");
 
 // EIH KDK is the model-selected production integrator. It uses exactly
-// two fixed-point iterations over the intended eight substeps.
+// two fixed-point iterations over the intended 64 substeps.
 assert.strictEqual(E.integrator,"eihKDK","Production EIH must select implicit KDK.");
 function runProductionEihKdk(iterations){
  const state=[body(1,0,0,0,0,0,0),body(1e-6,2,0,0,0,0.7,0.1)];
@@ -82,7 +82,7 @@ function runProductionEihKdk(iterations){
   accelerationValid=true;
  }
  GravityIntegrators.eihKDK.advance({
-  bodies:state,getBodies:()=>state,timeStep:1e-4,substeps:8,
+  bodies:state,getBodies:()=>state,timeStep:1e-4,substeps:64,
   fixedPointIterations:iterations,
   computeAccelerations:compute,accelerationIsValid:()=>accelerationValid,collide:()=>{}
  });
@@ -97,9 +97,9 @@ function runProductionEihKdk(iterations){
 runProductionEihKdk(2);
 assert.throws(()=>runProductionEihKdk(3),/exactly 2/);
 assert.throws(()=>GravityIntegrators.eihKDK.advance({
- bodies:[],timeStep:1e-4,substeps:64,
+ bodies:[],timeStep:1e-4,substeps:8,
  computeAccelerations:()=>{},accelerationIsValid:()=>true
-}),/exactly 8 substeps/);
+}),/exactly 64 substeps/);
 
 // EIH can add the same planetary zonal acceleration increment as Newtonian.
 // This is an explicitly hybrid 1PN point-mass + Newtonian J2/J4/J6 model.

@@ -1,4 +1,4 @@
-name: Optional five-year JPL validation - EIH KDK (8 substeps, 2 iterations)
+name: Optional five-year JPL validation - EIH KDK (64 substeps, 2 iterations)
 
 on:
   push:
@@ -52,7 +52,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: eih-kdk-8-two-iterations
+          - name: eih-kdk-64-two-iterations
             engine: eih
             iterations: 2
 
@@ -94,7 +94,7 @@ jobs:
           OUTPUT_DIR: validation-results/${{ matrix.name }}
           VALIDATION_ENGINE: ${{ matrix.engine }}
           VALIDATION_ITERATIONS: ${{ matrix.iterations }}
-          VALIDATION_SUBSTEPS: "8"
+          VALIDATION_SUBSTEPS: "64"
         run: node wasm/validate_5yr_jpl.cjs
 
       - name: Preserve full or partial validation results

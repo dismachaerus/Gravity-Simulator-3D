@@ -267,8 +267,8 @@ function timedRun(backend,engineName,bridge,settings,iterations) {
       const runSettings={...settings,substeps};
       console.log("\\n--- "+substeps+" KDK substeps ---");
       for(const test of cases) {
-        // EIH is never benchmarked at 64: its supported production setting is 8.
-        if(test.name==="eih" && substeps!==8) continue;
+        // EIH is benchmarked only at its supported production setting of 64 substeps.
+        if(test.name==="eih" && substeps!==64) continue;
         const js=timedRun("javascript",test.name,bridge,runSettings,test.iterations);
         const wasm=timedRun("wasm",test.name,bridge,runSettings,test.iterations);
         const difference=stateDifference(wasm.bodies,js.bodies);
