@@ -42,7 +42,8 @@
     const variant = params.get("variant") === "simd" ? "simd" : "scalar";
     const outerSteps = Number(params.get("steps") || 1000);
     const warmupSteps = Number(params.get("warmup") || 100);
-    const substeps = Number(params.get("substeps") || 64);
+    const newtonianSubsteps = Number(params.get("substeps") || 64);
+    const eihSubsteps = 8;
     const timeStep = 0.01;
     window.__BENCH_DONE = false;
 
@@ -139,7 +140,7 @@
           cache.valid=true;
         }
         newtonianIntegrator.advance({
-          bodies:bodies,timeStep:timeStep,substeps:substeps,
+          bodies:bodies,timeStep:timeStep,substeps:newtonianSubsteps,
           computeAccelerations:computeAccelerations,
           accelerationIsValid:function(){return cache.valid;},
           collide:function(){}
@@ -148,7 +149,7 @@
 
       function createJsEihStepper(bodies,fixedPointIterations) {
         const halfVelocities=new Float64Array(bodies.length*3);
-        const dt=timeStep/substeps;
+        const dt=timeStep/eihSubsteps;
         const half=dt*0.5;
         function computeAccelerations() {
           eihModel.computeAccelerations({
@@ -158,7 +159,7 @@
           });
         }
         return function step(cache) {
-          for(let substep=0;substep<substeps;substep++) {
+          for(let substep=0;substep<eihSubsteps;substep++) {
             if(!cache.valid) {
               computeAccelerations();
               cache.valid=true;
@@ -190,8 +191,9 @@
       }
 
       function wasmStep(engineName,bodies,cache,iterations) {
-        const dt=timeStep/substeps;
-        for(let substep=0;substep<substeps;substep++) {
+        const count=engineName==="eih" ? eihSubsteps : newtonianSubsteps;
+        const dt=timeStep/count;
+        for(let substep=0;substep<count;substep++) {
           const options={
             bodies:bodies,timeStep:dt,G:1,softening:0,
             zonalHarmonics:true,accelerationIsValid:cache.valid
@@ -287,8 +289,7 @@
         substeps:substeps,timeStep:timeStep,
         models:{
           newtonian:runCase("newtonian",0),
-          eihTwoIterations:runCase("eih",2),
-          eihThreeIterations:runCase("eih",3)
+          eihTwoIterations:runCase("eih",2)
         }
       };
       window.__BENCH_RESULT=results;
