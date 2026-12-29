@@ -13,10 +13,13 @@ const assert = require("node:assert/strict");
     page.on("requestfailed", request => {
       const url = request.url();
       const error = request.failure()?.errorText || "request failed";
-      // The test intentionally reloads its simulator iframe during playback.
-      // Chromium reports cancellation of the old iframe's Worker script as
-      // ERR_ABORTED; this is teardown during navigation, not a failed fetch.
-      if (error === "net::ERR_ABORTED" && url.endsWith("/wasm/physics-worker.js")) return;
+      // The test intentionally reloads its simulator iframe several times.
+      // Chromium may report cancellation of the old iframe's Worker or a
+      // startup script as ERR_ABORTED while that document is torn down.
+      // Ignore only these known navigation-cancellation requests.
+      if (error === "net::ERR_ABORTED" &&
+          (url.endsWith("/wasm/physics-worker.js") ||
+           url.endsWith("/physics/merge-overlap.js"))) return;
       failedRequests.push({ url, error });
     });
 
