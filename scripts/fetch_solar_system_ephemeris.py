@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Build a common-epoch Solar System state from consistent JPL references.
+"""Build the 64-body Solar System state from direct JPL physical centres.
 
-Each planetary-system barycentre is fetched directly from Horizons (IDs 1–8).
-Each modelled moon is fetched relative to its physical host-planet centre.
-The host planet's physical centre state is then reconstructed from the system
-barycentre and the mass-weighted moon-relative states. This makes the initial
-planet-plus-included-moons barycentre equal the direct JPL system barycentre,
-without changing any moon's planet-relative position or velocity.
+The Sun and all eight physical planet centres are fetched directly from JPL
+Horizons in the Solar-System-barycentric frame. Every modelled moon is fetched
+relative to its physical host-planet centre. The absolute moon state is formed
+by adding that relative state to the directly fetched physical planet-centre
+state. No planetary-system barycentre is used to reconstruct or shift a planet.
+
+After all 64 physical states are assembled, one common translation and boost
+places the complete model in its global centre-of-mass inertial frame.
 
 All vectors use geometric J2000 ecliptic coordinates. Physical masses and
 orbital distances are not visually scaled; only rendered radii are enlarged.
@@ -292,80 +294,90 @@ def fetch_sat415_satellite_states(relative_states: dict[str, tuple[float, ...]])
 
 
 def construct_body_states(
-    system_barycentre_states: dict[str, tuple[float, ...]],
+    planet_centre_states: dict[str, tuple[float, ...]],
     moon_relative_states: dict[str, tuple[float, ...]],
 ) -> dict[str, tuple[float, ...]]:
-    """Reconstruct planet centres and absolute moon states from system COMs.
+    """Use direct JPL planet centres and add each moon's host-relative state."""
+    expected_planets = {
+        item["name"] for item in TARGETS if item["kind"] == "planet"
+    }
+    if set(planet_centre_states) != expected_planets:
+        missing = sorted(expected_planets - set(planet_centre_states))
+        extra = sorted(set(planet_centre_states) - expected_planets)
+        raise ValueError(
+            f"Direct JPL planet-centre set mismatch; missing={missing}, extra={extra}"
+        )
 
-    A moon's relative state is always measured from the physical planet centre.
-    For each system, the planet state is selected so the mass-weighted
-    barycentre of the planet plus all included moons equals the direct JPL
-    planetary-system barycentre at the initial epoch.
-    """
-    target_by_name = {item["name"]: item for item in TARGETS}
-    moons_by_host: dict[str, list[dict]] = {host: [] for host in SYSTEM_BARYCENTRE_IDS}
-    for item in TARGETS:
-        if item["kind"] == "moon":
-            moons_by_host[host_for_moon(item)].append(item)
+    expected_moons = {
+        item["name"] for item in TARGETS if item["kind"] == "moon"
+    }
+    if set(moon_relative_states) != expected_moons:
+        missing = sorted(expected_moons - set(moon_relative_states))
+        extra = sorted(set(moon_relative_states) - expected_moons)
+        raise ValueError(
+            f"Planet-relative moon-state set mismatch; missing={missing}, extra={extra}"
+        )
 
     states: dict[str, tuple[float, ...]] = {}
-    for host, barycentre in system_barycentre_states.items():
-        if host not in SYSTEM_BARYCENTRE_IDS:
-            raise ValueError(f"Unknown planetary-system barycentre: {host}")
-        if len(barycentre) != 6 or not all(math.isfinite(x) for x in barycentre):
-            raise ValueError(f"Invalid barycentre state for {host}")
-        moons = moons_by_host[host]
-        total_gm = math.fsum([target_by_name[host]["gm"]] + [moon["gm"] for moon in moons])
-        weighted_relative = [0.0] * 6
-        for moon in moons:
-            relative = moon_relative_states.get(moon["name"])
-            if relative is None or len(relative) != 6 or not all(math.isfinite(x) for x in relative):
-                raise ValueError(f"Missing or invalid planet-relative state for {moon['name']}")
-            for axis in range(6):
-                weighted_relative[axis] += moon["gm"] * relative[axis]
-        planet_state = tuple(
-            barycentre[axis] - weighted_relative[axis] / total_gm
-            for axis in range(6)
-        )
-        states[host] = planet_state
-        for moon in moons:
-            relative = moon_relative_states[moon["name"]]
-            states[moon["name"]] = tuple(
-                planet_state[axis] + relative[axis] for axis in range(6)
-            )
+    for planet in TARGETS:
+        if planet["kind"] != "planet":
+            continue
+        name = planet["name"]
+        direct = planet_centre_states[name]
+        if len(direct) != 6 or not all(math.isfinite(x) for x in direct):
+            raise ValueError(f"Invalid direct JPL physical-centre state for {name}")
+        # Preserve the physical planet-centre vector exactly as fetched.
+        states[name] = tuple(direct)
 
-        # Guard the defining invariant before serializing any ephemeris.
+    for moon in TARGETS:
+        if moon["kind"] != "moon":
+            continue
+        name = moon["name"]
+        host = host_for_moon(moon)
+        relative = moon_relative_states[name]
+        if len(relative) != 6 or not all(math.isfinite(x) for x in relative):
+            raise ValueError(f"Invalid planet-relative state for {name}")
+        states[name] = tuple(
+            states[host][axis] + relative[axis] for axis in range(6)
+        )
+
         for axis in range(6):
-            reconstructed = math.fsum(
-                target_by_name[name]["gm"] * states[name][axis]
-                for name in [host] + [moon["name"] for moon in moons]
-            ) / total_gm
-            tolerance = 2e-13 if axis < 3 else 2e-14
-            if abs(reconstructed - barycentre[axis]) > tolerance:
+            reconstructed_relative = states[name][axis] - states[host][axis]
+            if not math.isclose(
+                reconstructed_relative, relative[axis], rel_tol=0.0, abs_tol=2e-14
+            ):
                 raise RuntimeError(
-                    f"{host} system barycentre reconstruction failed on component {axis}: "
-                    f"{reconstructed} vs {barycentre[axis]}"
+                    f"{name} host-relative state was not preserved on component {axis}"
                 )
 
     expected_names = {item["name"] for item in TARGETS if item["name"] != "Sun"}
     if set(states) != expected_names:
         missing = sorted(expected_names - set(states))
         extra = sorted(set(states) - expected_names)
-        raise RuntimeError(f"Planetary state construction mismatch; missing={missing}, extra={extra}")
+        raise RuntimeError(
+            f"Planetary state construction mismatch; missing={missing}, extra={extra}"
+        )
     return states
 
 
-def build_payload(
-    states: dict[str, tuple[float, ...]],
-    system_barycentre_states: dict[str, tuple[float, ...]],
-) -> dict:
-    total_mass = sum(item["gm"] for item in TARGETS)
+def build_payload(states: dict[str, tuple[float, ...]]) -> dict:
+    expected_names = {item["name"] for item in TARGETS}
+    if set(states) != expected_names:
+        missing = sorted(expected_names - set(states))
+        extra = sorted(set(states) - expected_names)
+        raise ValueError(f"64-body state mismatch; missing={missing}, extra={extra}")
+
+    total_mass = math.fsum(item["gm"] for item in TARGETS)
     com_position = [
-        sum(item["gm"] * states[item["name"]][axis] for item in TARGETS) / total_mass
+        math.fsum(
+            item["gm"] * states[item["name"]][axis] for item in TARGETS
+        ) / total_mass
         for axis in range(3)
     ]
     com_velocity = [
-        sum(item["gm"] * states[item["name"]][axis + 3] for item in TARGETS) / total_mass
+        math.fsum(
+            item["gm"] * states[item["name"]][axis + 3] for item in TARGETS
+        ) / total_mass
         for axis in range(3)
     ]
 
@@ -391,21 +403,6 @@ def build_payload(
             body["parent"] = host_for_moon(item)
         bodies.append(body)
 
-    system_barycentres = {
-        host: {
-            "targetId": SYSTEM_BARYCENTRE_IDS[host],
-            "positionAU": [
-                system_barycentre_states[host][axis] - com_position[axis]
-                for axis in range(3)
-            ],
-            "velocityAUPerDay": [
-                system_barycentre_states[host][axis + 3] - com_velocity[axis]
-                for axis in range(3)
-            ],
-        }
-        for host in SYSTEM_BARYCENTRE_IDS
-    }
-
     rings = {}
     for name, ring in RINGS.items():
         rings[name] = {
@@ -415,29 +412,48 @@ def build_payload(
             "color": ring["color"],
         }
 
-    # Numerical consistency check after the full barycentric translation.
-    m_sum = sum(body["massUnits"] for body in bodies)
-    residual_momentum = [
-        sum(body["massUnits"] * body[key] for body in bodies) / m_sum
+    # The single common transform must put the complete 64-body state at rest
+    # in its own initial global-COM frame.
+    mass_sum = math.fsum(body["massUnits"] for body in bodies)
+    residual_com_position = [
+        math.fsum(body["massUnits"] * body[key] for body in bodies) / mass_sum
+        for key in ("x", "y", "z")
+    ]
+    residual_com_velocity = [
+        math.fsum(body["massUnits"] * body[key] for body in bodies) / mass_sum
         for key in ("vx", "vy", "vz")
     ]
-    if max(abs(x) for x in residual_momentum) > 1e-8:
-        raise RuntimeError(f"COM velocity correction failed: {residual_momentum}")
+    if max(abs(x) for x in residual_com_position) > 1e-8:
+        raise RuntimeError(f"Global COM position correction failed: {residual_com_position}")
+    if max(abs(x) for x in residual_com_velocity) > 1e-8:
+        raise RuntimeError(f"Global COM velocity correction failed: {residual_com_velocity}")
 
     return {
         "epochUTC": EPOCH_ISO,
         "epochGeneva": EPOCH_GENEVA,
-        "center": "Solar System barycentre (500@0)",
+        "center": "Global centre of mass of the 64-body model",
         "referenceFrame": "J2000 ecliptic",
-        "source": "Direct NASA/JPL Horizons planetary-system barycentre vectors (IDs 1-8) plus geometric planet-relative moon vectors in J2000 ecliptic axes; six Saturnian moon-relative state vectors from NAIF SAT415 (Janus, Epimetheus, Atlas, Prometheus, Pandora and Pan). Planet physical-centre states are derived once at the epoch using the adopted planetary and included-satellite GMs. Satellite GMs preserve previously adopted JPL Planetary Satellite Physical Parameters where defined; remaining satellite GMs use the ephemeris catalogue, French et al. 2024 inputs, or flagged density-based estimates.",
-        "systemBarycentres": system_barycentres,
+        "source": (
+            "Sun and all eight physical planet-centre states fetched directly "
+            "from NASA/JPL Horizons as geometric Solar-System-barycentric vectors "
+            "(planet IDs 199, 299, 399, 499, 599, 699, 799 and 899); all 55 moons "
+            "constructed from geometric planet-relative Horizons vectors plus "
+            "the directly fetched physical host-centre state, with six Saturnian "
+            "moon-relative states from NAIF SAT415. No planetary-system "
+            "barycentre is used to construct or adjust a physical planet centre. "
+            "One common 64-body global-COM translation and boost is applied."
+        ),
+        "planetCentreReferenceIds": {
+            name: target_id for name, target_id in PLANET_CENTRE_IDS.items()
+        },
         "positionUnits": "simulator units; 5000 per AU",
         "velocityUnits": "simulator units per G=1 time unit",
         "massUnits": "8,000,000 units per solar GM",
         "visualRadiusFactor": VISUAL_RADIUS_FACTOR,
         "comPositionAU": com_position,
         "comVelocityAUPerDay": com_velocity,
-        "residualCOMVelocity": residual_momentum,
+        "residualCOMPosition": residual_com_position,
+        "residualCOMVelocity": residual_com_velocity,
         "bodies": bodies,
         "rings": rings,
     }
@@ -445,28 +461,26 @@ def build_payload(
 
 def main() -> None:
     output = Path(sys.argv[1] if len(sys.argv) > 1 else "presets/solar-system-ephemeris.js")
-    system_barycentre_states: dict[str, tuple[float, ...]] = {}
+    planet_centre_states: dict[str, tuple[float, ...]] = {}
     moon_relative_states: dict[str, tuple[float, ...]] = {}
+    sun_state: dict[str, tuple[float, ...]] = {}
     failures = []
 
-    barycentre_targets = [
-        {"name": host, "id": target_id}
-        for host, target_id in SYSTEM_BARYCENTRE_IDS.items()
+    planet_targets = [
+        item for item in TARGETS if item["kind"] == "planet"
     ]
     moon_targets = [
         item for item in TARGETS
         if item["kind"] == "moon" and item["name"] not in SAT415_TARGETS
     ]
 
-    # Fetch direct system barycentres from the SSB and every other satellite
-    # directly from its physical host-planet centre.
+    # Fetch the Sun and each physical planet centre directly from the SSB.
+    # Fetch ordinary moons relative to their actual physical host centres.
     sun_target = next(item for item in TARGETS if item["name"] == "Sun")
-    sun_state: dict[str, tuple[float, ...]] = {}
-
     requests = [(sun_target, "@0", sun_state)]
     requests.extend(
-        (target, "@0", system_barycentre_states)
-        for target in barycentre_targets
+        (target, "@0", planet_centre_states)
+        for target in planet_targets
     )
     requests.extend(
         (
@@ -492,8 +506,11 @@ def main() -> None:
                 failures.append(str(exc))
     if failures:
         raise SystemExit("\n".join(failures))
-    if set(system_barycentre_states) != set(SYSTEM_BARYCENTRE_IDS):
-        raise SystemExit("Did not receive all eight JPL planetary-system barycentres.")
+
+    expected_planets = {item["name"] for item in planet_targets}
+    if set(planet_centre_states) != expected_planets:
+        missing = sorted(expected_planets - set(planet_centre_states))
+        raise SystemExit(f"Missing direct JPL physical planet centres: {missing}")
 
     fetch_sat415_satellite_states(moon_relative_states)
     expected_moons = {item["name"] for item in TARGETS if item["kind"] == "moon"}
@@ -502,10 +519,11 @@ def main() -> None:
         raise SystemExit(f"Missing planet-relative moon states: {missing}")
 
     if set(sun_state) != {"Sun"}:
-        raise SystemExit("Did not receive the Sun's SSB state.")
-    states = construct_body_states(system_barycentre_states, moon_relative_states)
+        raise SystemExit("Did not receive the Sun's direct SSB state.")
+
+    states = construct_body_states(planet_centre_states, moon_relative_states)
     states["Sun"] = sun_state["Sun"]
-    payload = build_payload(states, system_barycentre_states)
+    payload = build_payload(states)
     encoded = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
     generated_js = (
         "/* Generated from NASA/JPL Horizons. Do not edit by hand. */\n"
@@ -514,9 +532,13 @@ def main() -> None:
     output.write_text(generated_js, encoding="utf-8")
 
     print(f"Wrote {len(payload['bodies'])} bodies to {output}")
-
+    print("Physical planet centres: direct JPL Horizons targets 199, 299, 399, 499, 599, 699, 799 and 899.")
+    print("Moon states: direct physical-host-relative vectors; no system-barycentre reconstruction.")
     print("Epoch:", payload["epochGeneva"], "(Geneva) /", payload["epochUTC"], "(UTC)")
-    print("COM velocity residual:", payload["residualCOMVelocity"])
+    print("Global COM position (AU):", payload["comPositionAU"])
+    print("Global COM velocity (AU/day):", payload["comVelocityAUPerDay"])
+    print("Residual COM position (simulator units):", payload["residualCOMPosition"])
+    print("Residual COM velocity (simulator units):", payload["residualCOMVelocity"])
 
 
 if __name__ == "__main__":

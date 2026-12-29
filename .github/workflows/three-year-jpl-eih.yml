@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - 'validation/**'
+      - 'scripts/fetch_solar_system_ephemeris.py'
+      - 'tests/test_solar_system_ephemeris.py'
       - 'physics/**'
       - 'integrators/**'
       - 'wasm/**'
@@ -75,7 +77,9 @@ jobs:
       - name: Check validation script syntax
         run: |
           node --check validation/run_three_year_eih.cjs
-          python -m py_compile validation/prepare_three_year_jpl_reference.py
+          node --check validation/run_one_year_eih.cjs
+          python -m py_compile scripts/fetch_solar_system_ephemeris.py validation/prepare_three_year_jpl_reference.py tests/test_solar_system_ephemeris.py
+          python tests/test_solar_system_ephemeris.py
 
       - name: Download compiled WebAssembly modules
         uses: actions/download-artifact@v4

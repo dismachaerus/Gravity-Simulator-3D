@@ -270,6 +270,31 @@ function summarize(rows, key) {
 
 const bodies = cloneBodies();
 const bodyByName = new Map(bodies.map(body=>[body.name,body]));
+const INITIAL_PLANET_POSITION_TOLERANCE_KM = 1e-6;
+const INITIAL_PLANET_VELOCITY_TOLERANCE_KM_S = 1e-9;
+const initialPlanetCentreVerification = payload.bodies
+  .filter(source => source.kind === "planet")
+  .map(source => {
+    const model = bodyByName.get(source.name);
+    const series = references[source.name];
+    assert(Array.isArray(series) && Array.isArray(series[0]) && series[0].length === 6,
+      "Missing day-zero direct JPL physical-centre vector for " + source.name);
+    const positionErrorKm = positionError(model,series[0],0);
+    const velocityErrorKmS = velocityError(model,series[0],0);
+    assert(Number.isFinite(positionErrorKm) && Number.isFinite(velocityErrorKmS),
+      "Non-finite day-zero physical-centre discrepancy for " + source.name);
+    assert(positionErrorKm <= INITIAL_PLANET_POSITION_TOLERANCE_KM,
+      source.name + " day-zero physical-centre mismatch: " +
+      positionErrorKm + " km exceeds " +
+      INITIAL_PLANET_POSITION_TOLERANCE_KM + " km; integration is blocked.");
+    assert(velocityErrorKmS <= INITIAL_PLANET_VELOCITY_TOLERANCE_KM_S,
+      source.name + " day-zero physical-centre velocity mismatch: " +
+      velocityErrorKmS + " km/s exceeds " +
+      INITIAL_PLANET_VELOCITY_TOLERANCE_KM_S + " km/s; integration is blocked.");
+    return {name:source.name,positionErrorKm,velocityErrorKmS};
+  });
+assert.equal(initialPlanetCentreVerification.length,8,
+  "Initial physical-centre gate must verify all eight planets.");
 function systemBarycentreState(host) {
   const members = planetarySystemMembers[host].map(name=>bodyByName.get(name));
   const totalMass = members.reduce((sum,body)=>sum+body.m,0);
@@ -376,7 +401,7 @@ function currentReport(status,errorMessage) {
     planetCount:planets.length,
     moonCount:moons.length,
     otherBodyCount:other.length,
-    reference:"JPL Horizons geometric barycentric vectors and NAIF SAT415 states; direct JPL Horizons planetary-system barycentres.",
+    reference:"JPL Horizons geometric SSB vectors for the Sun and eight physical planet centres, 55 host-relative moon states, and NAIF SAT415; independent planetary-system barycentres are diagnostics only.",
     jplReferenceFrameCorrection:{
       sourceFrame:"JPL Solar System barycentric J2000 ecliptic frame",
       comparisonFrame:"Initial 64-body global centre-of-mass inertial frame",
@@ -390,9 +415,16 @@ function currentReport(status,errorMessage) {
     },
     comparisonBasis:{
       individualBodies:"The untouched integrated COM-frame state of each physical body (Sun, eight physical planet centres, and all 55 moons) is compared with its corresponding JPL/NAIF reference vector translated into the same initial COM frame.",
-      planetarySystemBarycentres:"The mass-weighted COM-frame centre of each planet plus its included moons is compared with the direct JPL system-barycentre reference translated into that same frame."
+      planetarySystemBarycentres:"Optional independent diagnostic only; never used to construct, translate, or accept a physical planet centre."
     },
-    initialConditions:"Committed production 64-body Solar System ephemeris; physical planet centres reconstructed from JPL planetary-system barycentres and mass-weighted included-moon relative states; all 55 moons retained.",
+    initialPlanetCentreVerification:{
+      method:"Direct JPL physical planet-centre vectors compared at day zero in the initial global-COM frame, before integration.",
+      positionToleranceKm:INITIAL_PLANET_POSITION_TOLERANCE_KM,
+      velocityToleranceKmS:INITIAL_PLANET_VELOCITY_TOLERANCE_KM_S,
+      verified:true,
+      planets:initialPlanetCentreVerification
+    },
+    initialConditions:"Sun and all eight physical planet centres are direct JPL Horizons SSB states; 55 moons retain their JPL/NAIF host-relative states; only one common translation and boost places the complete 64-body system in its initial global-COM frame.",
     forceModel:"EIH 1PN point masses plus Newtonian-order planetary J2/J4/J6",
     modelScope:"Hybrid approximation: EIH through 1PN for point-mass sources plus Newtonian-order axisymmetric planetary multipoles. PN multipole couplings, spin evolution, pole precession, non-axisymmetric terms, ring self-gravity and tides are not included.",
     zonalSources:Object.keys(zonalByName),
@@ -586,7 +618,7 @@ function finalise() {
     "- Estimated acceleration evaluations: " + estimatedForceEvaluations.toLocaleString("en-US"),
     "- Runtime: " + report.elapsedSeconds.toFixed(1) + " seconds",
     "- Force model: " + report.forceModel,
-    "- JPL reference: Horizons geometric SSB vectors plus NAIF SAT415; direct Horizons planetary-system barycentre targets 1-8",
+    "- JPL reference: direct Horizons physical centres for the Sun and eight planets, 55 host-relative moon states, and NAIF SAT415; system barycentres are independent diagnostics only",
     "",
     "## Final and maximum sampled absolute position errors vs JPL/NAIF",
     "",
@@ -650,7 +682,10 @@ async function main() {
   console.log("Outer steps " + outerSteps.toLocaleString("en-US") +
     "; estimated acceleration evaluations " +
     estimatedForceEvaluations.toLocaleString("en-US") + ".");
-  console.log("Checkpoint comparison post-processes JPL reference vectors into the initial COM frame; integrated states remain untouched.");
+  console.log("Initial physical planet-centre gate passed for all eight planets: <= " +
+    INITIAL_PLANET_POSITION_TOLERANCE_KM + " km and <= " +
+    INITIAL_PLANET_VELOCITY_TOLERANCE_KM_S + " km/s.");
+  console.log("Checkpoint comparison translates only JPL reference vectors into the initial COM frame; integrated states remain untouched.");
 
   recordCheckpoint(0);
   try {
