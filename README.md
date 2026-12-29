@@ -176,26 +176,26 @@ The camera can follow the centre of mass, but this is a viewing choice and does 
 
 ## Selectable physics models and limitations
 
-The current browser application exposes two selectable physics models, both implemented in JavaScript. Newtonian gravity uses the production leapfrog KDK engine with 64 substeps per outer timestep. EIH 1PN uses an implicit KDK engine with 8 substeps and either two or three fixed-point iterations in the final kick. The separate C++/WebAssembly backend remains a development prototype and is not yet connected to the production engine selector.
+The current browser application exposes two selectable physics models, both implemented in JavaScript. Newtonian gravity uses the production leapfrog KDK engine with 64 substeps per outer timestep. EIH 1PN uses an implicit KDK engine with exactly 8 substeps and exactly two fixed-point iterations in the final kick. The separate C++/WebAssembly backend remains a development prototype and is not yet connected to the production engine selector.
 
 ### Production browser engines
 
 - **Newtonian gravity (default):** pairwise Newtonian gravity with the preset's softening convention and the kick-drift-kick (KDK) leapfrog integrator, using 64 substeps per outer timestep. In the Solar System preset, the optional planetary zonal-gravity setting adds the supported Newtonian-order J2/J4/J6 terms.
-- **Relativistic gravity — EIH 1PN:** the N-body Einstein–Infeld–Hoffmann point-mass equations through first post-Newtonian order in harmonic barycentric coordinates. The browser engine uses implicit kick-drift-kick (KDK) integration with 8 substeps per outer timestep. Because EIH acceleration depends on velocity, the final half-kick is solved with either two or three fixed-point (Picard) iterations, selectable in the Simulation panel.
+- **Relativistic gravity — EIH 1PN:** the N-body Einstein–Infeld–Hoffmann point-mass equations through first post-Newtonian order in harmonic barycentric coordinates. The browser engine uses implicit kick-drift-kick (KDK) integration with exactly 8 substeps per outer timestep. Because EIH acceleration depends on velocity, the final half-kick is solved with exactly two fixed-point (Picard) iterations; this is not user-selectable.
 
 EIH 1PN is a weak-field, slow-motion approximation to General Relativity, not an exact relativistic spacetime solver. The current browser EIH path uses unsoftened point-mass forces. The Newtonian softening parameter is not applied in EIH mode, so close approaches or overlapping point masses can make the approximation inaccurate or singular. The Solar System preset can retain its optional Newtonian-order planetary J2/J4/J6 corrections when switching to EIH. In EIH mode these multipoles are added to the 1PN point-mass field as a hybrid approximation; they do not include post-Newtonian multipole coupling terms.
 
-The EIH KDK step is an implicit approximation whose accuracy depends on timestep size and the selected two or three fixed-point iterations. Long integrations should be checked for timestep convergence against higher-resolution runs and for conservation drift. EIH is more computationally expensive than Newtonian gravity; performance depends on body count and hardware.
+The EIH KDK step is an implicit approximation whose accuracy depends on timestep size and the fixed two-iteration solve. Long integrations should be checked for timestep convergence against higher-resolution runs and for conservation drift. EIH is more computationally expensive than Newtonian gravity; performance depends on body count and hardware.
 
 ### Experimental C++/WebAssembly KDK backend
 
 The development branch contains a separate C++17 physics core compiled to WebAssembly using float64 arithmetic. It implements two KDK calculation paths:
 
 - **Newtonian KDK:** the velocity-Verlet/leapfrog kick-drift-kick update, including the Newtonian-order planetary J2/J4/J6 correction.
-- **EIH 1PN KDK:** the same first half-kick and position drift, followed by an implicit, velocity-dependent second half-kick. The final velocity is solved using either two or three fixed-point (Picard) iterations, followed by an acceleration refresh at the accepted state.
+- **EIH 1PN KDK:** the same first half-kick and position drift, followed by an implicit, velocity-dependent second half-kick. The final velocity is solved using exactly two fixed-point (Picard) iterations, followed by an acceleration refresh at the accepted state.
 - Both paths can use the prototype's J2/J4/J6 multipole increments. The EIH-plus-harmonics combination is a hybrid approximation: EIH 1PN point-mass equations plus Newtonian-order planetary multipoles. It does not include post-Newtonian multipole coupling terms.
 
-The completed historical C++/WebAssembly Chromium benchmark used **64 KDK substeps** as a high-resolution performance/parity test. It is not the live setting. The live engine uses 64 substeps for Newtonian and 8 for EIH. The optional five-year JPL workflow is now manual-only and configured for EIH KDK at 8 substeps with two or three final-kick iterations; it no longer includes a Newtonian comparison.
+The historical C++/WebAssembly benchmark included exploratory higher-resolution EIH runs, but those are not valid operating settings and are retired. The required configuration is 64 KDK substeps for Newtonian and exactly 8 for EIH; EIH uses exactly two final-kick Picard iterations. The optional five-year JPL workflow is manual-only and uses only that EIH configuration; it does not run EIH at 64 substeps or compare against Newtonian.
 
 The WebAssembly bridge transfers body-state arrays to the C++ core once per integration substep. JavaScript continues to own the body objects, user interface, collision orchestration and rendering. The C++/WebAssembly backend has not yet been wired into the production engine selector; the JavaScript Newtonian and EIH KDK engines remain the live application paths and fallback.
 
@@ -285,7 +285,7 @@ See the full [Universe Studio guide](docs/user-presets.md), or open the [browser
 - [ ] Add energy, angular-momentum, and momentum diagnostics to the interface.
 - [x] Add selectable Newtonian and EIH 1PN force models with model-appropriate JavaScript integrators.
 - [x] Build an isolated C++/WebAssembly prototype with Newtonian KDK and implicit EIH KDK (two- or three-iteration final kick).
-- [ ] Optional five-year JPL validation of EIH KDK at 8 substeps (two/three Picard iterations); deferred and manual-only.
+- [ ] Optional five-year JPL validation of EIH KDK at 8 substeps (two Picard iterations); deferred and manual-only.
 - [ ] Integrate a validated WebAssembly backend into the browser engine dispatcher while retaining the JavaScript fallback.
 - [ ] Add adaptive timesteps and timestep-refinement tools.
 - [x] Add save/load for user-created universe presets, including JSON backup and import.
