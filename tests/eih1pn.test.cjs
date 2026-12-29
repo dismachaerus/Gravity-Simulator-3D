@@ -86,7 +86,7 @@ function runProductionEihKdk(iterations){
   fixedPointIterations:iterations,
   computeAccelerations:compute,accelerationIsValid:()=>accelerationValid,collide:()=>{}
  });
- assert.strictEqual(forceCalls,1+8*(iterations+1),
+ assert.strictEqual(forceCalls,1+64*(iterations+1),
   "EIH KDK must evaluate each of its "+iterations+" implicit-kick iterations and refresh the accepted-state acceleration.");
  assert(accelerationValid,"EIH KDK did not leave the acceleration cache valid.");
  assert(state.some((b,i)=>i===1&&(b.x!==2||b.y!==0||b.z!==0)),
