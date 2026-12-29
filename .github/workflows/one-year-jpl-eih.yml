@@ -1,12 +1,6 @@
 name: One-year JPL validation - EIH KDK (64 substeps, 2 Picard iterations)
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'validation/**'
-      - '.github/workflows/one-year-jpl-eih.yml'
   workflow_dispatch:
 
 permissions:

@@ -6,13 +6,12 @@
  * using the C++/WebAssembly EIH 1PN KDK engine at exactly 64 substeps and
  * exactly two final-kick Picard iterations.
  *
- * The integrator runs in the production initial global-COM frame. For every
- * reported checkpoint, its states are transformed back to the original
- * JPL Solar-System-barycentric J2000 ecliptic frame before comparison:
- *   r_JPL(t) = r_model(t) + r_COM(0) + v_COM(0) * t
- *   v_JPL(t) = v_model(t) + v_COM(0)
- * This is reporting-coordinate reconstruction only; it never changes the
- * integrated states or feeds a correction into subsequent timesteps.
+ * The integrator evolves in the production initial global-COM frame. After
+ * integration, the JPL/NAIF reference vectors are translated into that same
+ * frame for comparison:
+ *   r_JPL,COM(t) = r_JPL,SSB(t) - r_COM(0) - v_COM(0) * t
+ *   v_JPL,COM(t) = v_JPL,SSB(t) - v_COM(0)
+ * The integrated model states are never translated or corrected.
  */
 
 const fs = require("node:fs");
@@ -376,18 +375,20 @@ function currentReport(status,errorMessage) {
     moonCount:moons.length,
     otherBodyCount:other.length,
     reference:"JPL Horizons geometric barycentric vectors and NAIF SAT415 states; direct JPL Horizons planetary-system barycentres.",
-    jplFrameRestoration:{
-      modelIntegrationFrame:"Initial 64-body global centre-of-mass inertial frame",
-      comparisonFrame:"Original JPL Solar System barycentric J2000 ecliptic frame",
-      positionTransform:"r_JPL(t) = r_model(t) + r_COM(0) + v_COM(0) * t",
-      velocityTransform:"v_JPL(t) = v_model(t) + v_COM(0)",
+    jplReferenceFrameCorrection:{
+      sourceFrame:"JPL Solar System barycentric J2000 ecliptic frame",
+      comparisonFrame:"Initial 64-body global centre-of-mass inertial frame",
+      positionTransform:"r_JPL,COM(t) = r_JPL,SSB(t) - r_COM(0) - v_COM(0) * t",
+      velocityTransform:"v_JPL,COM(t) = v_JPL,SSB(t) - v_COM(0)",
+      appliedTo:"JPL/NAIF reference vectors after integration, for checkpoint comparison only",
       comPositionAU:comPosition,
       comVelocityAUPerDay:comVelocity,
-      appliedDuringIntegration:false
+      appliedDuringIntegration:false,
+      integratedModelStatesModified:false
     },
     comparisonBasis:{
-      individualBodies:"Every physical body (Sun, eight physical planet centres, and all 55 moons) is transformed back to JPL SSB coordinates before its absolute position and velocity are compared with the corresponding JPL/NAIF vector.",
-      planetarySystemBarycentres:"The mass-weighted centre of each planet plus its included moons is independently compared with direct JPL system-barycentre targets 1-8."
+      individualBodies:"The untouched integrated COM-frame state of each physical body (Sun, eight physical planet centres, and all 55 moons) is compared with its corresponding JPL/NAIF reference vector translated into the same initial COM frame.",
+      planetarySystemBarycentres:"The mass-weighted COM-frame centre of each planet plus its included moons is compared with the direct JPL system-barycentre reference translated into that same frame."
     },
     initialConditions:"Committed production 64-body Solar System ephemeris; physical planet centres reconstructed from JPL planetary-system barycentres and mass-weighted included-moon relative states; all 55 moons retained.",
     forceModel:"EIH 1PN point masses plus Newtonian-order planetary J2/J4/J6",
@@ -471,7 +472,7 @@ function writeProgress(status,errorMessage) {
   ];
   if (report.groups.allBodies.count) {
     lines.push(
-      "## Current all-body absolute JPL-frame position errors",
+      "## Current all-body absolute position errors vs JPL/NAIF",
       "",
       "| Metric | Final error (km) | Maximum sampled error (km) |",
       "|---|---:|---:|",
@@ -585,7 +586,7 @@ function finalise() {
     "- Force model: " + report.forceModel,
     "- JPL reference: Horizons geometric SSB vectors plus NAIF SAT415; direct Horizons planetary-system barycentre targets 1-8",
     "",
-    "## Final and maximum sampled absolute JPL-frame position errors",
+    "## Final and maximum sampled absolute position errors vs JPL/NAIF",
     "",
     "| Group | Count | Final median (km) | Final p95 (km) | Final maximum (km) | Maximum sampled (km) |",
     "|---|---:|---:|---:|---:|---:|",
@@ -623,7 +624,7 @@ function finalise() {
         row.maxPositionErrorKm.toFixed(3)+" | "+
         row.finalVelocityErrorKmS.toExponential(6)+" |"),
     "",
-    "## JPL frame reconstruction",
+    "## JPL reference frame correction",
     "",
     "The integrator evolves in the initial 64-body global-COM inertial frame. After integration, each JPL/NAIF reference position is translated into that same frame using r_JPL,COM(t) = r_JPL,SSB(t) - r_COM(0) - v_COM(0) * t, and each reference velocity using v_JPL,COM(t) = v_JPL,SSB(t) - v_COM(0). The untouched model states are compared directly with these corrected reference states. Direct JPL planetary-system barycentre references receive the same post-processing before comparison with the mass-weighted model barycentres.",
     "",
