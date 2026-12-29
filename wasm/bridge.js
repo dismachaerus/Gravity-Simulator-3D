@@ -212,8 +212,8 @@
       if (state.n === 0) return;
       var iterations = options.fixedPointIterations == null
         ? 2 : options.fixedPointIterations;
-      if (iterations !== 2 && iterations !== 3) {
-        throw new Error("EIH KDK fixed-point iterations must be 2 or 3.");
+      if (iterations !== 2) {
+        throw new Error("EIH KDK uses exactly 2 fixed-point iterations.");
       }
       var status = Module._gravity_eih1pn_zonal_kdk_step(
         state.n, options.timeStep, options.G, options.speedOfLight, state.softening,
