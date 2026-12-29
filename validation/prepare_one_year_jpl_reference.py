@@ -218,7 +218,7 @@ def main() -> None:
 
     # Keep only the initial point and checkpoints through day 360.012, then append
     # the exact one-year endpoint. This avoids reading any reference after the run ends.
-    retained_count = len(eligible) + 1
+    retained_count = len(eligible)
     for name in body_references:
         body_references[name] = body_references[name][:retained_count] + [
             list(body_vectors[name])
