@@ -74,10 +74,7 @@ jobs:
       - name: Build scalar and SIMD WebAssembly modules for production browser smoke tests
         run: |
           docker build -t gravity-simulator-wasm ./wasm
-          docker run --rm -e RUN_BENCHMARKS=0 \
-            -v "$GITHUB_WORKSPACE:/workspace" \\
-            -w /workspace/wasm \\
-            gravity-simulator-wasm bash ./build-and-test.sh
+          docker run --rm -e RUN_BENCHMARKS=0 -v "$GITHUB_WORKSPACE:/workspace" -w /workspace/wasm gravity-simulator-wasm bash ./build-and-test.sh
 
       - name: Check modular JavaScript syntax
         run: |
