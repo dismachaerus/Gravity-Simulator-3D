@@ -94,6 +94,10 @@ assert.equal(referenceMetadata.bodyCount, 64,
   "One-year JPL reference must contain all 64 bodies.");
 assert.equal(referenceMetadata.planetarySystemBarycentreCount, 8,
   "One-year JPL reference must contain all eight system barycentres.");
+assert.deepEqual(checkpoints, referenceMetadata.checkpointSteps,
+  "Checkpoint file does not match the generated one-year JPL reference metadata.");
+assert(referenceMetadata.simulatedDays >= 365 && referenceMetadata.simulatedDays < 365.5,
+  "Reference preparation did not produce a full one-year integration span.");
 
 for (let index=0; index<checkpoints.length; index++) {
   assert(Number.isSafeInteger(checkpoints[index]) && checkpoints[index] >= 0,
