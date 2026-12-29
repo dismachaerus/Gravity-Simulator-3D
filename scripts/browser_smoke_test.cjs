@@ -322,7 +322,7 @@ const EXPECTED_PRESETS = [
     await page.waitForFunction(() => (document.querySelector("#hud")?.textContent || "").includes("29 bodies"));
     await captureCelestialColors("Light");
     await page.locator(".solar-system-moon-tiers button").nth(1).click();
-    await page.waitForFunction(() => (document.querySelector("#hud")?.textContent || "").includes("49 bodies"));
+    await page.waitForFunction(() => (document.querySelector("#hud")?.textContent || "").includes("54 bodies"));
     await captureCelestialColors("Medium");
     await page.locator(".solar-system-moon-tiers button").nth(2).click();
     await page.waitForFunction(() => (document.querySelector("#hud")?.textContent || "").includes("64 bodies"));
