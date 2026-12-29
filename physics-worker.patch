@@ -1,0 +1,241 @@
+diff --git a/.github/workflows/wasm-test-drive.yml b/.github/workflows/wasm-test-drive.yml
+index 928d99e..a418b7d 100644
+--- a/.github/workflows/wasm-test-drive.yml
++++ b/.github/workflows/wasm-test-drive.yml
+@@ -53,7 +53,7 @@ jobs:
+       - name: Assemble the self-contained playable simulator folder
+         run: |
+           mkdir -p test-drive-package/wasm/dist test-drive-package/wasm/dist-simd
+-          cp wasm/test-drive.html wasm/simulator-test-backend.js wasm/bridge.js \
++          cp wasm/test-drive.html wasm/simulator-test-backend.js wasm/bridge.js wasm/worker-client.js wasm/physics-worker.js \
+              wasm/serve-test-drive.ps1 wasm/Open-Test-Drive.cmd \
+              test-drive-package/wasm/
+           cp wasm/dist/gravity-core.js wasm/dist/gravity-core.wasm \
+diff --git a/bootstrap.js b/bootstrap.js
+index 1927964..f139161 100644
+--- a/bootstrap.js
++++ b/bootstrap.js
+@@ -32,7 +32,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
+   var files = root.GRAVITY_SIMULATOR_SCRIPT_FILES;
+   var currentScript = document.currentScript;
+   var baseUrl = currentScript && currentScript.src ? currentScript.src : document.baseURI;
+-  var assetVersion = "20261228-eih-kdk-1";
++  var assetVersion = "20261229-physics-worker-1";
+ 
+   function showLoadError(path) {
+     var hud = document.getElementById("hud");
+diff --git a/engine/engine.js b/engine/engine.js
+index de78ab0..3adce75 100644
+--- a/engine/engine.js
++++ b/engine/engine.js
+@@ -563,7 +563,7 @@ function syncSpeedUI(){$("speedVal").textContent=(+$("speed").value).toFixed(1)+
+ 
+ /* ---------- loop ---------- */
+ var frame=0;
+-function loop(now){var n=window.GravityFrameClock.steps(now,+$("speed").value,running);if(running){/* Check collisions after every fixed integration step. */for(var i=0;i<n;i++){step();collide()}frame++}
++function loop(now){var n=window.GravityFrameClock.steps(now,+$("speed").value,running);var ext=window.GravityStepper;if(running){/* Check collisions after every fixed integration step. */if(ext&&ext.active())ext.request(n);else for(var i=0;i<n;i++){step();collide()}frame++}
+ var f=$("follow").value;if(f==="com"){var c=com();view.cx=c.x+followOffset.x;view.cy=c.y+followOffset.y;view.cz=c.z+followOffset.z}else if(f==="sel"&&fsel()){var fb=fsel();view.cx=fb.x+followOffset.x;view.cy=fb.y+followOffset.y;view.cz=fb.z+followOffset.z}
+ draw();if(frame%3===0||!running)info();requestAnimationFrame(loop)}
+ 
+@@ -732,6 +732,12 @@ function refreshPresets(selected){
+   if(presets[keep])syncPresetSelection(keep);else pre.selectedIndex=-1;
+ }
+ window.GravitySimulator={
++  isRunning:function(){return running},
++  /* Accept one outer step computed elsewhere. False when a collision changed the bodies. */
++  applyStep:function(values,fields,timeStep){
++    var at=0;bodies.forEach(function(b){fields.forEach(function(k){b[k]=values[at++]})});
++    t+=timeStep;recordTrailSamples();var count=bodies.length;accOK=true;collide();return bodies.length===count;
++  },
+   snapshot:function(){var d=activePresetDefinition(),config=activeIntegratorConfiguration();return{baseId:d.baseId||d.id,presetName:d.name,emptySpace:isEmptySpace,physicsModel:activePhysicsSettings().model,zonalHarmonics:activePhysicsSettings().zonalHarmonics===true,integrationMethod:config.method,integrationSubsteps:config.substeps,fixedPointIterations:config.fixedPointIterations,elapsedSimulationTime:t,bodies:bodies}},
+   refreshPresets:refreshPresets,
+   loadPreset:function(name){load(name)},
+diff --git a/index.html b/index.html
+index 61bf297..6740466 100644
+--- a/index.html
++++ b/index.html
+@@ -225,6 +225,6 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
+ </div>
+ </aside>
+ </div>
+-<script src="bootstrap.js?v=20261228-eih-kdk-1"></script>
++<script src="bootstrap.js?v=20261229-physics-worker-1"></script>
+ </body>
+ </html>
+diff --git a/wasm/physics-worker.js b/wasm/physics-worker.js
+new file mode 100644
+index 0000000..df6175c
+--- /dev/null
++++ b/wasm/physics-worker.js
+@@ -0,0 +1,37 @@
++/* Runs the C++ core off the main thread. Request: bodies, step count and physics options.
++   Reply: x,y,z,vx,vy,vz,ax,ay,az of every body after each outer step. */
++/* global importScripts, createGravityWasm, createGravityWasmBridge */
++"use strict";
++var FIELDS = ["x", "y", "z", "vx", "vy", "vz", "ax", "ay", "az"], bridges = {};
++
++async function bridgeFor(folder) {
++  if (!bridges[folder]) {
++    importScripts("bridge.js", folder + "/gravity-core.js");
++    var module = await createGravityWasm({ locateFile: function (p) { return folder + "/" + p.split("/").pop(); } });
++    bridges[folder] = createGravityWasmBridge(module);
++  }
++  return bridges[folder];
++}
++
++self.onmessage = async function (event) {
++  var job = event.data;
++  try {
++    var bridge = await bridgeFor(job.folder), bodies = job.bodies, o = job.options;
++    var advance = o.model === "eih1pn" ? bridge.advanceEihKdkSubstep : bridge.advanceNewtonianSubstep;
++    var out = new Float64Array(job.steps * bodies.length * FIELDS.length), at = 0, valid = false;
++    var call = Object.assign({}, o, { bodies: bodies, timeStep: o.timeStep / o.substeps });
++    for (var step = 0; step < job.steps; step++) {
++      for (var k = 0; k < o.substeps; k++) {
++        call.accelerationIsValid = valid;
++        advance.call(bridge, call);
++        valid = true;
++      }
++      for (var i = 0; i < bodies.length; i++) {
++        for (var f = 0; f < FIELDS.length; f++) out[at++] = bodies[i][FIELDS[f]];
++      }
++    }
++    self.postMessage({ id: job.id, states: out }, [out.buffer]);
++  } catch (error) {
++    self.postMessage({ id: job.id, error: String(error && error.message || error) });
++  }
++};
+diff --git a/wasm/simulator-test-backend.js b/wasm/simulator-test-backend.js
+index 5f43138..6b3019d 100644
+--- a/wasm/simulator-test-backend.js
++++ b/wasm/simulator-test-backend.js
+@@ -125,7 +125,30 @@
+    * Both test backends use KDK. The production EIH RK4 integrator is
+    * intentionally not used as the JavaScript comparator for this KDK test.
+    */
++  var stepper = null;
++  /* Play runs in the worker when the WebAssembly backend is selected; Step stays synchronous. */
++  function useWorker(useWasm) {
++    if (!useWasm) { if (stepper) stepper.setActive(false); return; }
++    if (!stepper) {
++      var sim = root.GravitySimulator;
++      stepper = root.createGravityWorkerStepper({
++        sim: sim,
++        folder: function () { return $("wasmBuild").value === "simd" ? "dist-simd" : "dist"; },
++        options: function () {
++          var snapshot = sim.snapshot(), c = physicsContext(snapshot.bodies, snapshot);
++          return { model: snapshot.physicsModel, timeStep: c.timeStep, substeps: selectedSubsteps(snapshot.physicsModel),
++            fixedPointIterations: selectedIterations(), G: c.G, softening: c.softening,
++            speedOfLight: c.speedOfLight, zonalHarmonics: c.zonalHarmonics };
++        },
++        onError: function (message) { status("Physics worker stopped, using the main thread: " + message, true); }
++      });
++      root.GravityStepper = stepper;
++    }
++    stepper.setActive(true);
++  }
++
+   function setModelIntegrators(useWasm) {
++    useWorker(useWasm);
+     if (!models) return;
+     models.newtonian.integrator = useWasm ? "wasmNewtonianKDK" : "testNewtonianKDK";
+     models.eih1pn.integrator = useWasm ? "wasmEihKDK" : "testEihKDK";
+diff --git a/wasm/test-drive.html b/wasm/test-drive.html
+index 767e44c..e7e0d7c 100644
+--- a/wasm/test-drive.html
++++ b/wasm/test-drive.html
+@@ -253,7 +253,8 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
+ </div>
+ </aside>
+ </div>
+-<script src="../bootstrap.js?v=20261228-eih-kdk-1"></script>
+-<script src="simulator-test-backend.js?v=3"></script>
++<script src="../bootstrap.js?v=20261229-physics-worker-1"></script>
++<script src="worker-client.js?v=1"></script>
++<script src="simulator-test-backend.js?v=4"></script>
+ </body>
+ </html>
+diff --git a/wasm/worker-client.js b/wasm/worker-client.js
+new file mode 100644
+index 0000000..9a04c04
+--- /dev/null
++++ b/wasm/worker-client.js
+@@ -0,0 +1,46 @@
++/* Main-thread side of the physics worker. One request in flight; drawing never waits for it. */
++(function (root) {
++  "use strict";
++  var FIELDS = ["x", "y", "z", "vx", "vy", "vz", "ax", "ay", "az"], HISTORY = ["tr", "anchor"];
++
++  function signature(bodies, options) {
++    return JSON.stringify(options) + bodies.map(function (b) { return [b.id, b.m, b.x, b.y, b.z, b.vx, b.vy, b.vz].join(); }).join(";");
++  }
++  function bare(body) {
++    var out = {};
++    Object.keys(body).forEach(function (k) { if (HISTORY.indexOf(k) < 0) out[k] = body[k]; });
++    return out;
++  }
++
++  /* config: sim (window.GravitySimulator), options() -> physics options, folder(), onError(message) */
++  root.createGravityWorkerStepper = function (config) {
++    var worker = new Worker("physics-worker.js"), pending = null, id = 0, on = false;
++    function fail(message) { on = false; pending = null; config.onError(message); }
++    worker.onerror = function (e) { fail(e.message || "The physics worker could not start."); };
++    worker.onmessage = function (event) {
++      var reply = event.data, job = pending;
++      if (!job || reply.id !== job.id) return;
++      pending = null;
++      if (reply.error) return fail(reply.error);
++      var bodies = config.sim.snapshot().bodies;
++      /* Discard the result if anything was added, edited or reloaded while it was computed. */
++      if (!on || !config.sim.isRunning() || signature(bodies, config.options()) !== job.signature) return;
++      var size = bodies.length * FIELDS.length;
++      for (var step = 0; step < job.steps; step++) {
++        /* applyStep returns false when a collision changed the bodies: the rest is then stale. */
++        if (!config.sim.applyStep(reply.states.subarray(step * size, (step + 1) * size), FIELDS, job.timeStep)) break;
++      }
++    };
++    return {
++      active: function () { return on; },
++      setActive: function (value) { on = !!value; pending = null; },
++      request: function (steps) {
++        if (pending || steps < 1) return;
++        var bodies = config.sim.snapshot().bodies, options = config.options();
++        if (!bodies.length) return;
++        pending = { id: ++id, steps: steps, timeStep: options.timeStep, signature: signature(bodies, options) };
++        worker.postMessage({ id: id, steps: steps, options: options, folder: config.folder(), bodies: bodies.map(bare) });
++      }
++    };
++  };
++})(window);
+diff --git a/wasm/worker_test.cjs b/wasm/worker_test.cjs
+new file mode 100644
+index 0000000..486023a
+--- /dev/null
++++ b/wasm/worker_test.cjs
+@@ -0,0 +1,26 @@
++// Runs physics-worker.js in a Node thread and compares it with the bridge on this thread.
++const { Worker } = require("worker_threads"), path = require("path"), assert = require("assert");
++const shim = `const {parentPort}=require("worker_threads"),fs=require("fs"),vm=require("vm"),path=require("path");
++const dir=${JSON.stringify(__dirname)};global.self={postMessage:(m,t)=>parentPort.postMessage(m,t)};
++global.importScripts=(...f)=>f.forEach(x=>{const p=path.join(dir,x);global.module=undefined;global.exports=undefined;global.__dirname=path.dirname(p);global.__filename=p;global.require=require;vm.runInThisContext(fs.readFileSync(p,"utf8"),{filename:p})});
++vm.runInThisContext(fs.readFileSync(path.join(dir,"physics-worker.js"),"utf8"));parentPort.on("message",d=>self.onmessage({data:d}));`;
++const make = () => Array.from({ length: 64 }, (_, i) => ({ m: i ? 1 : 1e6, x: i * 100, y: 0, z: i % 3, vx: 0, vy: i ? Math.sqrt(1e4 / i) : 0, vz: 0 }));
++(async () => {
++  const factory = require("./dist/gravity-core.js"), createBridge = require("./bridge.js");
++  const bridge = createBridge(await factory());
++  for (const model of ["newtonian", "eih1pn"]) {
++    const options = { model, timeStep: 0.01, substeps: 8, fixedPointIterations: 2, G: 1, softening: 0, speedOfLight: 1e5, zonalHarmonics: false };
++    const bodies = make(), call = Object.assign({}, options, { bodies, timeStep: 0.01 / 8 });
++    const advance = model === "eih1pn" ? bridge.advanceEihKdkSubstep : bridge.advanceNewtonianSubstep;
++    for (let k = 0; k < 160; k++) { call.accelerationIsValid = k > 0; advance.call(bridge, call); }
++    const worker = new Worker(shim, { eval: true });
++    let ticks = 0; const timer = setInterval(() => ticks++, 1);
++    const reply = await new Promise((res, rej) => { worker.on("message", res); worker.on("error", rej); worker.postMessage({ id: 1, steps: 20, options, folder: "dist", bodies: make() }); });
++    clearInterval(timer); await worker.terminate();
++    assert.ifError(reply.error);
++    const last = reply.states.subarray(19 * 64 * 9);
++    bodies.forEach((b, i) => assert.strictEqual(last[i * 9], b.x));
++    assert.strictEqual(reply.states.length, 20 * 64 * 9);
++    console.log(model + ": worker matches the direct C++ calls; main thread timer ran " + ticks + " times meanwhile");
++  }
++})().catch(e => { console.error(e.message); process.exit(1); });
