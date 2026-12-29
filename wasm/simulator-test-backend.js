@@ -33,8 +33,8 @@
 
   function selectedIterations() {
     var value = Number($("wasmIterations").value);
-    if (value !== 2 && value !== 3) {
-      throw new Error("EIH fixed-point iterations must be 2 or 3.");
+    if (value !== 2) {
+      throw new Error("EIH uses exactly 2 fixed-point iterations.");
     }
     return value;
   }
@@ -243,7 +243,7 @@
 
   /*
    * JavaScript EIH 1PN KDK reference. This mirrors the C++ routine:
-   * explicit first kick + drift, then 2/3 Picard iterations of the implicit
+   * explicit first kick + drift, then exactly two Picard iterations of the implicit
    * final kick, followed by an acceleration refresh at the accepted state.
    */
   function javascriptEihKdkAdvance(q) {
