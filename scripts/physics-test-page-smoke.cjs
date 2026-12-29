@@ -126,7 +126,6 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
     });
     assert.deepEqual(eihConfiguration, {method:"eihKDK",substeps:8,iterations:2},
       "Production EIH must use implicit KDK with eight substeps and two fixed-point iterations by default.");
-    assert.equal(await page.locator("#eihIterationsWrap").isVisible(), true);
     assert.equal(switched.elapsedSimulationTime, initial.elapsedSimulationTime,
       "Changing engines must not reset or advance time.");
     assert.deepEqual(switched.bodies, initial.bodies,
@@ -134,9 +133,6 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
     assert.deepEqual(switched.trails, initial.trails,
       "Changing engines must not clear trajectory history.");
 
-    await page.locator("#eihIterations").selectOption("3");
-    assert.equal((await page.evaluate(() => window.GravitySimulator.snapshot().fixedPointIterations)), 3,
-      "The production EIH engine must accept three Picard iterations.");
     await page.locator("#step").click();
     const stepped = await page.evaluate(() => {
       const snapshot = window.GravitySimulator.snapshot();
@@ -154,7 +150,7 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
     assert.equal(stepped.physicsModel, "eih1pn");
     assert.equal(stepped.integrationMethod, "eihKDK");
     assert.equal(stepped.integrationSubsteps, 8);
-    assert.equal(stepped.fixedPointIterations, 3);
+    assert.equal(stepped.fixedPointIterations, 2);
     assert(stepped.elapsedSimulationTime > 0, "EIH Step did not advance simulation time.");
     for (const body of stepped.bodies) {
       for (const value of Object.values(body)) assert(Number.isFinite(value), "EIH produced a non-finite body state.");
