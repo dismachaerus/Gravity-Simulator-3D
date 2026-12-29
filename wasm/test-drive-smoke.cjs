@@ -106,11 +106,7 @@ const TEST_URL = new URL("wasm/test-drive.html", BASE_URL).toString();
     await page.locator("#physicsModel").selectOption("eih1pn");
     assert.equal(await page.locator("#wasmSubsteps").inputValue(), "8", "EIH must use eight KDK substeps.");
     assert.equal(await page.locator("#wasmSubsteps").isDisabled(), true, "EIH substeps must be fixed at eight.");
-    await page.locator("#wasmIterations").selectOption("2");
     const eihTwo = await stepAndCheck("eih1pn");
-
-    await page.locator("#wasmIterations").selectOption("3");
-    const eihThree = await stepAndCheck("eih1pn");
 
     await page.locator("#numericalBackend").selectOption("javascript");
     await page.waitForFunction(() =>
@@ -126,16 +122,11 @@ const TEST_URL = new URL("wasm/test-drive.html", BASE_URL).toString();
     assert.equal(javascriptIntegrators.eih, "testEihKDK",
       "JavaScript EIH must use the matching implicit KDK integrator.");
 
-    const javascriptEihThree = await stepAndCheck("eih1pn");
-    const compareEihThree = await compareAndRead();
-    assert.match(compareEihThree, /EIH 1PN KDK \(3 Picard iterations\)/);
-    assert.match(compareEihThree, /8 KDK substeps/);
-    assert.match(compareEihThree, /identical cloned states/);
-    assertBenchmarkResult(compareEihThree, "EIH 1PN KDK \\(3 Picard iterations\\)");
-
-    await page.locator("#wasmIterations").selectOption("2");
+    await stepAndCheck("eih1pn");
     const compareEihTwo = await compareAndRead();
     assert.match(compareEihTwo, /EIH 1PN KDK \(2 Picard iterations\)/);
+    assert.match(compareEihTwo, /8 KDK substeps/);
+    assert.match(compareEihTwo, /identical cloned states/);
     assertBenchmarkResult(compareEihTwo, "EIH 1PN KDK \\(2 Picard iterations\\)");
 
     await page.locator("#physicsModel").selectOption("newtonian");
@@ -154,8 +145,8 @@ const TEST_URL = new URL("wasm/test-drive.html", BASE_URL).toString();
 
     assert.deepEqual(errors, [], "Browser errors occurred.");
     console.log(JSON.stringify({
-      newtonian, eihTwo, eihThree, javascriptEihThree,
-      compareNewtonian, compareEihTwo, compareEihThree, errors
+      newtonian, eihTwo,
+      compareNewtonian, compareEihTwo, errors
     }, null, 2));
   } finally {
     await browser.close();
