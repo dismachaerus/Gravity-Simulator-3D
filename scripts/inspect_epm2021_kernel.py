@@ -157,10 +157,11 @@ def inspect(output: Path) -> None:
 
         for body_id in PROBE_IDS:
             try:
-                value = spice.bodvcd(body_id, "GM", 1)
-                report["systemGMKm3s2"][str(body_id)] = [
-                    float(x) for x in value
-                ]
+                dimension, values = spice.bodvcd(int(body_id), "GM", 1)
+                report["systemGMKm3s2"][str(body_id)] = {
+                    "dimension": int(dimension),
+                    "values": [float(x) for x in values[:dimension]],
+                }
             except Exception:
                 pass
 
