@@ -47,9 +47,9 @@ jobs:
       - name: Build scalar and SIMD WebAssembly physics engines
         run: |
           docker build -t gravity-simulator-wasm ./wasm
-          docker run --rm \\
-            -v "$GITHUB_WORKSPACE:/workspace" \\
-            -w /workspace/wasm \\
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace/wasm \
             gravity-simulator-wasm bash ./build-and-test.sh
 
       - name: Prepare site
