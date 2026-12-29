@@ -53,7 +53,7 @@ jobs:
       - name: Assemble the self-contained playable simulator folder
         run: |
           mkdir -p test-drive-package/wasm/dist test-drive-package/wasm/dist-simd
-          cp wasm/test-drive.html wasm/simulator-test-backend.js wasm/bridge.js \
+          cp wasm/test-drive.html wasm/simulator-test-backend.js wasm/bridge.js wasm/worker-client.js wasm/physics-worker.js \
              wasm/serve-test-drive.ps1 wasm/Open-Test-Drive.cmd \
              test-drive-package/wasm/
           cp wasm/dist/gravity-core.js wasm/dist/gravity-core.wasm \

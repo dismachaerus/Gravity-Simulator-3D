@@ -563,7 +563,7 @@ function syncSpeedUI(){$("speedVal").textContent=(+$("speed").value).toFixed(1)+
 
 /* ---------- loop ---------- */
 var frame=0;
-function loop(now){var n=window.GravityFrameClock.steps(now,+$("speed").value,running);if(running){/* Check collisions after every fixed integration step. */for(var i=0;i<n;i++){step();collide()}frame++}
+function loop(now){var n=window.GravityFrameClock.steps(now,+$("speed").value,running);var ext=window.GravityStepper;if(running){/* Check collisions after every fixed integration step. */if(ext&&ext.active())ext.request(n);else for(var i=0;i<n;i++){step();collide()}frame++}
 var f=$("follow").value;if(f==="com"){var c=com();view.cx=c.x+followOffset.x;view.cy=c.y+followOffset.y;view.cz=c.z+followOffset.z}else if(f==="sel"&&fsel()){var fb=fsel();view.cx=fb.x+followOffset.x;view.cy=fb.y+followOffset.y;view.cz=fb.z+followOffset.z}
 draw();if(frame%3===0||!running)info();requestAnimationFrame(loop)}
 
@@ -732,6 +732,12 @@ function refreshPresets(selected){
   if(presets[keep])syncPresetSelection(keep);else pre.selectedIndex=-1;
 }
 window.GravitySimulator={
+  isRunning:function(){return running},
+  /* Accept one outer step computed elsewhere. False when a collision changed the bodies. */
+  applyStep:function(values,fields,timeStep){
+    var at=0;bodies.forEach(function(b){fields.forEach(function(k){b[k]=values[at++]})});
+    t+=timeStep;recordTrailSamples();var count=bodies.length;accOK=true;collide();return bodies.length===count;
+  },
   snapshot:function(){var d=activePresetDefinition(),config=activeIntegratorConfiguration();return{baseId:d.baseId||d.id,presetName:d.name,emptySpace:isEmptySpace,physicsModel:activePhysicsSettings().model,zonalHarmonics:activePhysicsSettings().zonalHarmonics===true,integrationMethod:config.method,integrationSubsteps:config.substeps,fixedPointIterations:config.fixedPointIterations,elapsedSimulationTime:t,bodies:bodies}},
   refreshPresets:refreshPresets,
   loadPreset:function(name){load(name)},

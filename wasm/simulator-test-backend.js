@@ -125,7 +125,30 @@
    * Both test backends use KDK. The production EIH RK4 integrator is
    * intentionally not used as the JavaScript comparator for this KDK test.
    */
+  var stepper = null;
+  /* Play runs in the worker when the WebAssembly backend is selected; Step stays synchronous. */
+  function useWorker(useWasm) {
+    if (!useWasm) { if (stepper) stepper.setActive(false); return; }
+    if (!stepper) {
+      var sim = root.GravitySimulator;
+      stepper = root.createGravityWorkerStepper({
+        sim: sim,
+        folder: function () { return $("wasmBuild").value === "simd" ? "dist-simd" : "dist"; },
+        options: function () {
+          var snapshot = sim.snapshot(), c = physicsContext(snapshot.bodies, snapshot);
+          return { model: snapshot.physicsModel, timeStep: c.timeStep, substeps: selectedSubsteps(snapshot.physicsModel),
+            fixedPointIterations: selectedIterations(), G: c.G, softening: c.softening,
+            speedOfLight: c.speedOfLight, zonalHarmonics: c.zonalHarmonics };
+        },
+        onError: function (message) { status("Physics worker stopped, using the main thread: " + message, true); }
+      });
+      root.GravityStepper = stepper;
+    }
+    stepper.setActive(true);
+  }
+
   function setModelIntegrators(useWasm) {
+    useWorker(useWasm);
     if (!models) return;
     models.newtonian.integrator = useWasm ? "wasmNewtonianKDK" : "testNewtonianKDK";
     models.eih1pn.integrator = useWasm ? "wasmEihKDK" : "testEihKDK";
