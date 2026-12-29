@@ -96,6 +96,10 @@ function runProductionEihKdk(iterations){
 }
 runProductionEihKdk(2);
 assert.throws(()=>runProductionEihKdk(3),/exactly 2/);
+assert.throws(()=>GravityIntegrators.eihKDK.advance({
+ bodies:[],timeStep:1e-4,substeps:64,
+ computeAccelerations:()=>{},accelerationIsValid:()=>true
+}),/exactly 8 substeps/);
 
 // EIH can add the same planetary zonal acceleration increment as Newtonian.
 // This is an explicitly hybrid 1PN point-mass + Newtonian J2/J4/J6 model.
