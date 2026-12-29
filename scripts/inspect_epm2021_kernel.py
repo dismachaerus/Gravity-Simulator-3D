@@ -2,7 +2,9 @@
 """Inspect the official IAA RAS EPM2021 SPICE kernel before production use.
 
 This is an audit utility only. It does not modify the production Solar System
-preset or select physical planet centres from system-barycentre vectors.
+preset or select physical planet centres from system-barycentre vectors. It records
+which SPK targets are system barycentres and whether Earth/Moon centre states are
+available as separate geometric vectors.
 """
 from __future__ import annotations
 
