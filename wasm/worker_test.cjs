@@ -1,7 +1,7 @@
 // Run the production Worker in a Node thread and compare its final state with direct C++ calls.
 const { Worker } = require("worker_threads"), path = require("path"), assert = require("assert");
 const shim = `const {parentPort}=require("worker_threads"),fs=require("fs"),vm=require("vm"),path=require("path");
-const dir=${JSON.stringify(__dirname)};global.self={postMessage:(m,t)=>parentPort.postMessage(m,t)};
+const dir=${JSON.stringify(__dirname)};global.self=global;global.self.postMessage=(m,t)=>parentPort.postMessage(m,t);
 global.importScripts=(...f)=>f.forEach(x=>{const p=path.join(dir,x);global.module=undefined;global.exports=undefined;global.__dirname=path.dirname(p);global.__filename=p;global.require=require;vm.runInThisContext(fs.readFileSync(p,"utf8"),{filename:p})});
 vm.runInThisContext(fs.readFileSync(path.join(dir,"physics-worker.js"),"utf8"));parentPort.on("message",d=>self.onmessage({data:d}));`;
 const make = () => Array.from({ length: 64 }, (_, i) => ({ id:i+1, m: i ? 1 : 1e6, x: i * 100, y: 0, z: i % 3, vx: 0, vy: i ? Math.sqrt(1e4 / i) : 0, vz: 0, ax:0, ay:0, az:0 }));

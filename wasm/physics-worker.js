@@ -1,5 +1,7 @@
 /* C++/WebAssembly physics Worker. Each returned snapshot represents one outer step. */
 "use strict";
+/* The shared collision-model module is also used on the main thread and expects window. */
+self.window = self;
 var bridges = Object.create(null);
 
 function snapshotBody(body) {
