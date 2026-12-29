@@ -43,7 +43,7 @@
     createUI: function(api){
       var style=document.createElement("style");
       style.textContent=
-        ".solar-system-clock{display:block;position:absolute;right:0;top:0;z-index:4;padding:8px 12px;border:1px solid rgba(115,234,255,.72);border-radius:8px;background:rgba(7,9,28,.92);color:#f4f7ff;font:600 12px/1.45 'Segoe UI',system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.02em;white-space:nowrap;pointer-events:none;box-shadow:0 4px 18px rgba(0,0,0,.32)}"+
+        ".solar-system-clock{display:block;position:absolute;right:0;top:0;z-index:4;padding:0;border:1px solid rgba(115,234,255,.72);border-radius:8px;background:rgba(7,9,28,.92);color:#f4f7ff;font:600 12px/1.45 'Segoe UI',system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.02em;white-space:nowrap;pointer-events:none;box-shadow:0 4px 18px rgba(0,0,0,.32)}"+
         ".solar-system-moon-tiers{display:flex;position:absolute;right:0;top:38.4px;z-index:6;flex-direction:row;align-items:center;gap:8px;height:35px;min-height:35px;padding:3px 12px;border:1px solid rgba(115,234,255,.72);border-radius:8px;background:rgba(7,9,28,.92);box-shadow:0 4px 18px rgba(0,0,0,.32);backdrop-filter:blur(8px);white-space:nowrap;color:#f4f7ff;font:600 12px/1.45 'Segoe UI',system-ui,sans-serif;letter-spacing:.02em;min-width:230px;pointer-events:auto}"+
         ".solar-system-moon-tiers span{padding:0 2px;color:#f4f7ff;font:600 12px/1.45 'Segoe UI',system-ui,sans-serif;letter-spacing:.02em;text-transform:uppercase;flex:none}"+
         ".solar-system-moon-tier-buttons{display:flex;align-items:center;gap:6px;flex:1}"+
