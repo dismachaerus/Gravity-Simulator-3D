@@ -6,9 +6,18 @@ const assert = require("node:assert/strict");
   let page;
   const pageErrors = [];
   const failedRequests = [];
-  const inFlightIframeRequests = new Set();
+  const inFlightRequestsByFrame = new Map();
+  const requestFrameByRequest = new WeakMap();
   let simulatorFrame = null;
   let iframeTeardownRequests = null;
+  const forgetInFlightRequest = request => {
+    const requestFrame = requestFrameByRequest.get(request);
+    if (!requestFrame) return;
+    const frameRequests = inFlightRequestsByFrame.get(requestFrame);
+    if (!frameRequests) return;
+    frameRequests.delete(request);
+    if (!frameRequests.size) inFlightRequestsByFrame.delete(requestFrame);
+  };
   try {
     browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
     page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
@@ -16,12 +25,17 @@ const assert = require("node:assert/strict");
     page.on("request", request => {
       let requestFrame = null;
       try { requestFrame = request.frame(); } catch {}
-      if (simulatorFrame && requestFrame === simulatorFrame) {
-        inFlightIframeRequests.add(request);
+      if (!requestFrame) return;
+      let frameRequests = inFlightRequestsByFrame.get(requestFrame);
+      if (!frameRequests) {
+        frameRequests = new Set();
+        inFlightRequestsByFrame.set(requestFrame, frameRequests);
       }
+      frameRequests.add(request);
+      requestFrameByRequest.set(request, requestFrame);
     });
     page.on("requestfinished", request => {
-      inFlightIframeRequests.delete(request);
+      forgetInFlightRequest(request);
       if (iframeTeardownRequests) iframeTeardownRequests.delete(request);
     });
     page.on("requestfailed", request => {
@@ -44,7 +58,7 @@ const assert = require("node:assert/strict");
         (pathname === "/wasm/physics-worker.js" ||
          pathname === "/physics/merge-overlap.js");
 
-      inFlightIframeRequests.delete(request);
+      forgetInFlightRequest(request);
       if (iframeTeardownRequests) iframeTeardownRequests.delete(request);
       if (verifiedIframeTeardown) return;
       failedRequests.push({ url, error });
@@ -66,7 +80,7 @@ const assert = require("node:assert/strict");
       if (iframeTeardownRequests !== null) {
         throw new Error("A simulator iframe teardown is already being tracked.");
       }
-      iframeTeardownRequests = new Set(inFlightIframeRequests);
+      iframeTeardownRequests = new Set(inFlightRequestsByFrame.get(simulatorFrame) || []);
     });
     await page.exposeFunction("__endSimulatorIframeReload", () => {
       iframeTeardownRequests = null;
