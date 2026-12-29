@@ -1,0 +1,43 @@
+name: Compare EPM2021 and JPL at 2026 solstice
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'scripts/compare_epm2021_jpl_solstice.py'
+      - '.github/workflows/compare-epm2021-jpl-solstice.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install SPICE Python bindings
+        run: python -m pip install --disable-pip-version-check spiceypy
+
+      - name: Compare EPM2021 and JPL at the identical solstice epoch
+        run: |
+          python -m py_compile scripts/compare_epm2021_jpl_solstice.py
+          python scripts/compare_epm2021_jpl_solstice.py validation-results/epm2021-jpl-solstice/comparison.json
+
+      - name: Preserve complete comparison
+        uses: actions/upload-artifact@v4
+        with:
+          name: epm2021-vs-jpl-solstice
+          path: |
+            validation-results/epm2021-jpl-solstice/comparison.json
+            validation-results/epm2021-jpl-solstice/comparison.md
+          if-no-files-found: error
+          retention-days: 30
