@@ -280,9 +280,9 @@ function compareBodies(actual, expected, label) {
       );
     }
 
-    /* EIH KDK: compare the implicit final kick to the production force law
-       orchestrated in JavaScript, at both supported Picard iteration counts. */
-    for (const fixedPointIterations of [2,3]) {
+    /* EIH KDK: compare the implicit final kick using the fixed production
+       configuration of exactly two Picard iterations. */
+    for (const fixedPointIterations of [2]) {
       for (const zonalHarmonics of [false,true]) {
         const configuration = {
           G:1,
@@ -314,7 +314,7 @@ function compareBodies(actual, expected, label) {
     assert.throws(() => bridge.advanceEihKdkSubstep({
       bodies:makeBodies(),timeStep:0.001,G:1,speedOfLight:1000,
       softening:0,zonalHarmonics:true,fixedPointIterations:4
-    }), /must be 2 or 3/i);
+    }), /exactly 2/i);
 
     assert.throws(() => bridge.advanceEihSubstep({
       bodies:makeBodies(),timeStep:0.001,G:1,speedOfLight:1000,
@@ -327,7 +327,7 @@ function compareBodies(actual, expected, label) {
     console.log("  - EIH point-mass and EIH + J2/J4/J6 paths");
     console.log("  - Newtonian point-mass and Newtonian + J2/J4/J6 paths");
     console.log("  - production JavaScript leapfrog KDK reference (64 substeps)");
-    console.log("  - EIH implicit KDK with 2 and 3 Picard iterations");
+    console.log("  - EIH implicit KDK with exactly 2 Picard iterations");
     console.log("  - EIH KDK point-mass and J2/J4/J6 paths");
     console.log("  - reusable linear-memory buffers");
     console.log("  - zero-softening validation");
