@@ -201,33 +201,46 @@ function cloneBodies() {
   });
 }
 
-/* Restore model outputs to the original JPL SSB frame for comparison. */
-function toJplBarycentricState(modelState, day) {
+/*
+ * Post-process the JPL reference series into the model's initial COM frame.
+ * The integrated state is never translated or otherwise corrected.
+ *
+ * The one-time initial COM position and velocity define the inertial-frame
+ * relation. At a requested JPL epoch t, subtract that same initial-frame
+ * offset/drift from the JPL reference vector, then compare directly with the
+ * untouched COM-frame model state:
+ *   r_JPL,COM(t) = r_JPL,SSB(t) - r_COM(0) - v_COM(0) * t
+ *   v_JPL,COM(t) = v_JPL,SSB(t) - v_COM(0)
+ *
+ * This is the reference-side inverse of transforming model output to SSB;
+ * it is applied only after integration for checkpoint interpretation.
+ */
+function jplReferenceInInitialComFrame(jplVector, day) {
   return {
-    x:modelState.x / unitsPerAU + comPosition[0] + comVelocity[0] * day,
-    y:modelState.y / unitsPerAU + comPosition[1] + comVelocity[1] * day,
-    z:modelState.z / unitsPerAU + comPosition[2] + comVelocity[2] * day,
-    vx:modelState.vx / simVelocityToAUPerDay + comVelocity[0],
-    vy:modelState.vy / simVelocityToAUPerDay + comVelocity[1],
-    vz:modelState.vz / simVelocityToAUPerDay + comVelocity[2]
+    x:jplVector[0] - comPosition[0] - comVelocity[0] * day,
+    y:jplVector[1] - comPosition[1] - comVelocity[1] * day,
+    z:jplVector[2] - comPosition[2] - comVelocity[2] * day,
+    vx:jplVector[3] - comVelocity[0],
+    vy:jplVector[4] - comVelocity[1],
+    vz:jplVector[5] - comVelocity[2]
   };
 }
 
 function positionError(modelState, jplVector, day) {
-  const restored = toJplBarycentricState(modelState, day);
+  const reference = jplReferenceInInitialComFrame(jplVector, day);
   return Math.hypot(
-    restored.x - jplVector[0],
-    restored.y - jplVector[1],
-    restored.z - jplVector[2]
+    modelState.x / unitsPerAU - reference.x,
+    modelState.y / unitsPerAU - reference.y,
+    modelState.z / unitsPerAU - reference.z
   ) * AU_KM;
 }
 
 function velocityError(modelState, jplVector, day) {
-  const restored = toJplBarycentricState(modelState, day);
+  const reference = jplReferenceInInitialComFrame(jplVector, day);
   return Math.hypot(
-    restored.vx - jplVector[3],
-    restored.vy - jplVector[4],
-    restored.vz - jplVector[5]
+    modelState.vx / simVelocityToAUPerDay - reference.vx,
+    modelState.vy / simVelocityToAUPerDay - reference.vy,
+    modelState.vz / simVelocityToAUPerDay - reference.vz
   ) * AU_KM / SECONDS_PER_DAY;
 }
 
@@ -452,7 +465,7 @@ function writeProgress(status,errorMessage) {
     "- Simulated days at endpoint: " + totalDays(completedOuterSteps).toFixed(6),
     "- Reference epoch: " + payload.epochUTC,
     "- Endpoint: " + endpointUTC,
-    "- Frame restoration: add initial COM position and initial COM velocity times elapsed days to model positions; add initial COM velocity to model velocities.",
+    "- JPL reference correction: subtract the initial COM position and initial COM velocity times elapsed days from JPL positions; subtract the initial COM velocity from JPL velocities. Applied only to reference data after integration; integrated states are untouched.",
     "- Elapsed seconds: " + report.elapsedSeconds.toFixed(1),
     ""
   ];
@@ -612,9 +625,9 @@ function finalise() {
     "",
     "## JPL frame reconstruction",
     "",
-    "The integrator evolves in the initial 64-body global-COM inertial frame. At each reporting checkpoint, each simulated body's position is transformed back using r_JPL(t) = r_model(t) + r_COM(0) + v_COM(0) * t, and its velocity using v_JPL(t) = v_model(t) + v_COM(0). The transformed individual-body states are compared directly with the corresponding JPL/NAIF barycentric vectors. The mass-weighted planet-plus-included-moons barycentres are independently compared with direct JPL planetary-system barycentre vectors.",
+    "The integrator evolves in the initial 64-body global-COM inertial frame. After integration, each JPL/NAIF reference position is translated into that same frame using r_JPL,COM(t) = r_JPL,SSB(t) - r_COM(0) - v_COM(0) * t, and each reference velocity using v_JPL,COM(t) = v_JPL,SSB(t) - v_COM(0). The untouched model states are compared directly with these corrected reference states. Direct JPL planetary-system barycentre references receive the same post-processing before comparison with the mass-weighted model barycentres.",
     "",
-    "This frame reconstruction is applied only when reporting/comparing results; no coordinate correction is fed back into the integration. J2/J4/J6 are continuous Newtonian-order force contributions. The EIH-plus-zonal model remains a hybrid approximation: it does not include post-Newtonian multipole coupling, spin-torque exchange, spin or pole precession, non-axisymmetric gravity, ring self-gravity or tides."
+    "This JPL-reference frame correction is applied only after integration when interpreting checkpoint results; no coordinate correction is fed back into or applied to integrated states. J2/J4/J6 are continuous Newtonian-order force contributions. The EIH-plus-zonal model remains a hybrid approximation: it does not include post-Newtonian multipole coupling, spin-torque exchange, spin or pole precession, non-axisymmetric gravity, ring self-gravity or tides."
   ].join("\n")+"\n";
   fs.writeFileSync(path.join(OUTPUT,"summary.md"),md);
   console.log("\n"+md);
@@ -634,7 +647,7 @@ async function main() {
   console.log("Outer steps " + outerSteps.toLocaleString("en-US") +
     "; estimated acceleration evaluations " +
     estimatedForceEvaluations.toLocaleString("en-US") + ".");
-  console.log("Checkpoint comparison restores the integrated states to JPL SSB coordinates.");
+  console.log("Checkpoint comparison post-processes JPL reference vectors into the initial COM frame; integrated states remain untouched.");
 
   recordCheckpoint(0);
   try {
