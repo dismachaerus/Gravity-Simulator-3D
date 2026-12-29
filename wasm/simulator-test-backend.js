@@ -136,9 +136,13 @@
         folder: function () { return $("wasmBuild").value === "simd" ? "dist-simd" : "dist"; },
         options: function () {
           var snapshot = sim.snapshot(), c = physicsContext(snapshot.bodies, snapshot);
+          var collision = c.definition.settings.collision || {};
           return { model: snapshot.physicsModel, timeStep: c.timeStep, substeps: selectedSubsteps(snapshot.physicsModel),
             fixedPointIterations: selectedIterations(), G: c.G, softening: c.softening,
-            speedOfLight: c.speedOfLight, zonalHarmonics: c.zonalHarmonics };
+            speedOfLight: c.speedOfLight, zonalHarmonics: c.zonalHarmonics,
+            accelerationIsValid: snapshot.accelerationIsValid,
+            mergeOnCollision: $("merge").checked && collision.model === "mergeOverlap",
+            massRadiusScale: Number.isFinite(+collision.massRadiusScale) ? +collision.massRadiusScale : 0 };
         },
         onError: function (message) { status("Physics worker stopped, using the main thread: " + message, true); }
       });

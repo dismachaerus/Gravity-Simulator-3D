@@ -1,46 +1,123 @@
-/* Main-thread side of the physics worker. One request in flight; drawing never waits for it. */
+/* Main-thread queue and state handoff for the C++/WebAssembly physics Worker. */
 (function (root) {
   "use strict";
-  var FIELDS = ["x", "y", "z", "vx", "vy", "vz", "ax", "ay", "az"], HISTORY = ["tr", "anchor"];
+  var HISTORY = ["tr", "anchor"];
 
-  function signature(bodies, options) {
-    return JSON.stringify(options) + bodies.map(function (b) { return [b.id, b.m, b.x, b.y, b.z, b.vx, b.vy, b.vz].join(); }).join(";");
-  }
   function bare(body) {
     var out = {};
-    Object.keys(body).forEach(function (k) { if (HISTORY.indexOf(k) < 0) out[k] = body[k]; });
+    Object.keys(body).forEach(function (key) {
+      if (HISTORY.indexOf(key) < 0) out[key] = body[key];
+    });
     return out;
   }
 
-  /* config: sim (window.GravitySimulator), options() -> physics options, folder(), onError(message) */
+  function signature(bodies, options) {
+    var state = bodies.map(function (body) {
+      return [
+        body.id, body.m, body.x, body.y, body.z, body.vx, body.vy, body.vz,
+        body.ax, body.ay, body.az, body.solidRadius, body.presetRadiusUnits,
+        body.zonalGravity || null
+      ];
+    });
+    return JSON.stringify(options) + "|" + JSON.stringify(state);
+  }
+
   root.createGravityWorkerStepper = function (config) {
-    var worker = new Worker("physics-worker.js"), pending = null, id = 0, on = false;
-    function fail(message) { on = false; pending = null; config.onError(message); }
-    worker.onerror = function (e) { fail(e.message || "The physics worker could not start."); };
+    var worker = new Worker(config.workerUrl || "physics-worker.js");
+    var pending = null, queuedSteps = 0, nextId = 0, on = false, failed = false;
+
+    function queueLimit() {
+      var value = typeof config.maxQueuedSteps === "function"
+        ? config.maxQueuedSteps() : config.maxQueuedSteps;
+      return Number.isFinite(value) ? Math.max(1, Math.floor(value)) : 120;
+    }
+
+    function fail(message) {
+      if (failed) return;
+      failed = true; on = false; pending = null; queuedSteps = 0;
+      try { worker.terminate(); } catch (_) {}
+      if (typeof config.onError === "function") config.onError(message);
+    }
+
+    function launch() {
+      if (!on || failed || pending || queuedSteps < 1) return;
+      var snapshot = config.sim.snapshot();
+      var bodies = snapshot.bodies || [];
+      if (!bodies.length) { queuedSteps = 0; return; }
+      var options = config.options();
+      var maxBatch = Number.isFinite(config.maxBatchSteps)
+        ? Math.max(1, Math.floor(config.maxBatchSteps)) : 60;
+      var steps = Math.min(queuedSteps, maxBatch);
+      queuedSteps -= steps;
+      var selection = {
+        selectedId: snapshot.selectedId == null ? null : snapshot.selectedId,
+        followedId: snapshot.followedId == null ? null : snapshot.followedId
+      };
+      var job = {
+        id: ++nextId, steps: steps, timeStep: options.timeStep,
+        selection: selection, signature: signature(bodies, options)
+      };
+      pending = job;
+      try {
+        worker.postMessage({
+          id: job.id, steps: steps, options: options,
+          folder: typeof config.folder === "function" ? config.folder() : (config.folder || "dist-simd"),
+          selectedId: selection.selectedId, followedId: selection.followedId,
+          bodies: bodies.map(bare)
+        });
+      } catch (error) {
+        fail(error && error.message ? error.message : String(error));
+      }
+    }
+
+    worker.onerror = function (event) {
+      fail(event && event.message ? event.message : "The physics Worker could not start.");
+    };
+
     worker.onmessage = function (event) {
       var reply = event.data, job = pending;
-      if (!job || reply.id !== job.id) return;
+      if (!job || !reply || reply.id !== job.id) return;
       pending = null;
-      if (reply.error) return fail(reply.error);
-      var bodies = config.sim.snapshot().bodies;
-      /* Discard the result if anything was added, edited or reloaded while it was computed. */
-      if (!on || !config.sim.isRunning() || signature(bodies, config.options()) !== job.signature) return;
-      var size = bodies.length * FIELDS.length;
-      for (var step = 0; step < job.steps; step++) {
-        /* applyStep returns false when a collision changed the bodies: the rest is then stale. */
-        if (!config.sim.applyStep(reply.states.subarray(step * size, (step + 1) * size), FIELDS, job.timeStep)) break;
+      if (reply.error) { fail(reply.error); return; }
+
+      var snapshot = config.sim.snapshot();
+      if (!on || !config.sim.isRunning() ||
+          signature(snapshot.bodies || [], config.options()) !== job.signature) {
+        queuedSteps = 0;
+        return;
       }
+
+      try {
+        if (!Array.isArray(reply.states) || reply.states.length !== job.steps) {
+          throw new Error("The physics Worker returned an incomplete outer-step batch.");
+        }
+        for (var i = 0; i < reply.states.length; i++) {
+          if (typeof config.sim.applyWorkerStep !== "function") {
+            throw new Error("The simulator does not expose the Worker state handoff.");
+          }
+          config.sim.applyWorkerStep(reply.states[i], job.timeStep, job.selection);
+        }
+      } catch (error) {
+        fail(error && error.message ? error.message : String(error));
+        return;
+      }
+      launch();
     };
+
     return {
-      active: function () { return on; },
-      setActive: function (value) { on = !!value; pending = null; },
+      active: function () { return on && !failed; },
+      setActive: function (value) {
+        if (failed && value) return;
+        on = !!value;
+        if (!on) queuedSteps = 0;
+        else launch();
+      },
       request: function (steps) {
-        if (pending || steps < 1) return;
-        var bodies = config.sim.snapshot().bodies, options = config.options();
-        if (!bodies.length) return;
-        pending = { id: ++id, steps: steps, timeStep: options.timeStep, signature: signature(bodies, options) };
-        worker.postMessage({ id: id, steps: steps, options: options, folder: config.folder(), bodies: bodies.map(bare) });
-      }
+        if (!on || failed || !Number.isFinite(steps) || steps < 1) return;
+        queuedSteps = Math.min(queueLimit(), queuedSteps + Math.max(1, Math.floor(steps)));
+        launch();
+      },
+      queuedSteps: function () { return queuedSteps; }
     };
   };
 })(window);

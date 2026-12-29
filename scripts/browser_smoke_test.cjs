@@ -76,6 +76,12 @@ const EXPECTED_PRESETS = [
       return window.GravitySimulatorPresets &&
         hud && hud.textContent.includes("64 bodies");
     }, null, { timeout: 30000 });
+    await page.waitForFunction(() => {
+      const simulator = window.GravitySimulator;
+      return simulator && simulator.executionBackend &&
+        simulator.executionBackend() === "wasm-worker" &&
+        simulator.snapshot().elapsedSimulationTime > 0;
+    }, null, { timeout: 30000 });
 
     // Verify that the in-app Universe Studio guide really serves the selected-body
     // dragging instructions, not merely that the simulator canvas starts.
@@ -100,6 +106,7 @@ const EXPECTED_PRESETS = [
       },
       loadedPresetNames: Object.keys(window.GravitySimulatorPresets || {}),
       manifest: window.GRAVITY_SIMULATOR_SCRIPT_FILES || [],
+      executionBackend: window.GravitySimulator.executionBackend(),
       hud: document.querySelector("#hud")?.textContent || ""
     }));
 
@@ -107,6 +114,7 @@ const EXPECTED_PRESETS = [
     assert(startup.canvas.cssWidth > 0 && startup.canvas.cssHeight > 0, "Canvas has no visible CSS size.");
     assert.equal(startup.loadedPresetNames.length, 7, "Expected all seven presets to register.");
     assert.equal(startup.manifest.at(-1), "engine/engine.js", "Engine must load last.");
+    assert.equal(startup.executionBackend, "wasm-worker", "Official production page must advance physics in the WebAssembly Worker.");
     await page.locator("#play").click();
     await page.waitForTimeout(100);
 

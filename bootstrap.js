@@ -24,6 +24,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
   "ui/preset-file-ui.js",
   "engine/frame-clock.js",
   "engine/trail-sampling.js",
+  "wasm/worker-client.js",
   "engine/engine.js"
 ];
 
@@ -32,7 +33,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
   var files = root.GRAVITY_SIMULATOR_SCRIPT_FILES;
   var currentScript = document.currentScript;
   var baseUrl = currentScript && currentScript.src ? currentScript.src : document.baseURI;
-  var assetVersion = "20261229-physics-worker-1";
+  var assetVersion = "20261229-runtime-worker-2";
 
   function showLoadError(path) {
     var hud = document.getElementById("hud");

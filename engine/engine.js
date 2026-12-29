@@ -731,19 +731,93 @@ function refreshPresets(selected){
   if(selected){currentPreset=selected;loadedDefinition=presets[selected];isEmptySpace=false}
   if(presets[keep])syncPresetSelection(keep);else pre.selectedIndex=-1;
 }
+var runtimeStepper=null,runtimeExecutionBackend="javascript-main";
 window.GravitySimulator={
   isRunning:function(){return running},
-  /* Accept one outer step computed elsewhere. False when a collision changed the bodies. */
+  /* Legacy fixed-width state hook retained for the isolated test harness. */
   applyStep:function(values,fields,timeStep){
     var at=0;bodies.forEach(function(b){fields.forEach(function(k){b[k]=values[at++]})});
     t+=timeStep;recordTrailSamples();var count=bodies.length;accOK=true;collide();return bodies.length===count;
   },
-  snapshot:function(){var d=activePresetDefinition(),config=activeIntegratorConfiguration();return{baseId:d.baseId||d.id,presetName:d.name,emptySpace:isEmptySpace,physicsModel:activePhysicsSettings().model,zonalHarmonics:activePhysicsSettings().zonalHarmonics===true,integrationMethod:config.method,integrationSubsteps:config.substeps,fixedPointIterations:config.fixedPointIterations,elapsedSimulationTime:t,bodies:bodies}},
+  /* Apply one complete outer-step result. The Worker performs the same inner-substep
+     collision checks; this final collision mirrors loop()'s post-step collision pass. */
+  applyWorkerStep:function(state,timeStep,jobSelection){
+    var oldById=Object.create(null),nextById=Object.create(null),nextBodies=[];
+    var currentSelectedId=sel?sel.id:null,currentFollowedId=followed?followed.id:null;
+    bodies.forEach(function(body){oldById[body.id]=body});
+    (state.bodies||[]).forEach(function(saved){
+      var body=oldById[saved.id];
+      if(!body){body=Object.assign({},saved);body.tr=[]}
+      else Object.keys(saved).forEach(function(key){if(key!=="tr"&&key!=="anchor")body[key]=saved[key]});
+      if(!body.tr)body.tr=[];
+      nextBodies.push(body);nextById[body.id]=body;
+    });
+    bodies=nextBodies;
+    var selectedTarget=currentSelectedId===jobSelection.selectedId?state.selectedId:currentSelectedId;
+    var followedTarget=currentFollowedId===jobSelection.followedId?state.followedId:currentFollowedId;
+    sel=selectedTarget!=null?nextById[selectedTarget]||null:null;
+    followed=followedTarget!=null?nextById[followedTarget]||null:null;
+    accOK=state.accelerationIsValid===true;
+    t+=timeStep;recordTrailSamples();collide();
+    return true;
+  },
+  snapshot:function(){
+    var d=activePresetDefinition(),config=activeIntegratorConfiguration(),followedBody=followed||($("follow").value==="sel"?sel:null);
+    return{baseId:d.baseId||d.id,presetName:d.name,emptySpace:isEmptySpace,physicsModel:activePhysicsSettings().model,
+      zonalHarmonics:activePhysicsSettings().zonalHarmonics===true,integrationMethod:config.method,
+      integrationSubsteps:config.substeps,fixedPointIterations:config.fixedPointIterations,
+      elapsedSimulationTime:t,accelerationIsValid:accOK,selectedId:sel?sel.id:null,
+      followedId:followedBody?followedBody.id:null,bodies:bodies};
+  },
+  executionBackend:function(){return runtimeExecutionBackend},
   refreshPresets:refreshPresets,
   loadPreset:function(name){load(name)},
   startEmpty:startEmpty,
   currentPresetName:function(){return currentPreset||(loadedDefinition&&loadedDefinition.name)||""}
 };
+
+function runtimeWorkerOptions(){
+  var physics=activePhysicsSettings(),integration=activeIntegrationSettings(),configuration=activeIntegratorConfiguration();
+  var model=window.GravityPhysicsModels[physics.model],units=activePresetSettings().units||{};
+  var collision=activePresetSettings().collision||{};
+  var speedOfLight=model&&typeof model.speedOfLightFor==="function"
+    ?model.speedOfLightFor({settings:physics,units:units}):1000;
+  return{
+    model:physics.model,timeStep:integration.timeStep,substeps:configuration.substeps,
+    fixedPointIterations:configuration.fixedPointIterations,
+    G:Number.isFinite(+physics.G)?+physics.G:1,
+    softening:Number.isFinite(+physics.softening)?+physics.softening:0,
+    speedOfLight:speedOfLight,zonalHarmonics:physics.zonalHarmonics===true,
+    accelerationIsValid:accOK,
+    mergeOnCollision:!!$("merge").checked&&collision.model==="mergeOverlap",
+    massRadiusScale:Number.isFinite(+collision.massRadiusScale)?+collision.massRadiusScale:0
+  };
+}
+
+/* Official Pages uses the C++/Wasm Worker. The isolated test-drive page owns its backend selector;
+   downloaded file:// standalone copies intentionally retain the JavaScript fallback. */
+if(!document.getElementById("wasmTestPanel")&&/^https?:$/.test(location.protocol)&&window.createGravityWorkerStepper){
+  try{
+    runtimeStepper=window.createGravityWorkerStepper({
+      sim:window.GravitySimulator,
+      workerUrl:new URL("wasm/physics-worker.js",document.baseURI).href,
+      folder:function(){return"dist-simd"},
+      options:runtimeWorkerOptions,
+      maxBatchSteps:60,
+      maxQueuedSteps:function(){return Math.max(1,Math.ceil(+$("speed").value))*2},
+      onError:function(message){
+        runtimeExecutionBackend="javascript-main";
+        if(window.GravityStepper===runtimeStepper)window.GravityStepper=null;
+        if(window.console&&console.warn)console.warn("WebAssembly Worker unavailable; using JavaScript physics.",message);
+      }
+    });
+    window.GravityStepper=runtimeStepper;runtimeStepper.setActive(true);
+    runtimeExecutionBackend="wasm-worker";
+  }catch(error){
+    runtimeExecutionBackend="javascript-main";
+    if(window.console&&console.warn)console.warn("WebAssembly Worker could not start; using JavaScript physics.",error);
+  }
+}
 if(window.initUserPresetsUI)window.initUserPresetsUI(window.GravitySimulator);
 colors();resize();syncCameraUI();syncSpeedUI();load(pre.value);requestAnimationFrame(loop);
 })();

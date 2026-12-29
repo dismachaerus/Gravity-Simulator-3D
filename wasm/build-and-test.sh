@@ -27,11 +27,14 @@ em++ gravity_core.cpp "${COMMON_FLAGS[@]}" -msimd128 -o dist-simd/gravity-core.j
 for variant in scalar simd; do
   if [[ "$variant" == "scalar" ]]; then
     module="./dist/gravity-core.js"
+    folder="dist"
   else
     module="./dist-simd/gravity-core.js"
+    folder="dist-simd"
   fi
   echo "=== Testing ${variant} WebAssembly build ==="
   WASM_MODULE="$module" node smoke_test.cjs
   WASM_MODULE="$module" node adapter_test.cjs
+  WASM_MODULE="$module" WASM_FOLDER="$folder" node worker_test.cjs
   WASM_MODULE="$module" WASM_VARIANT="$variant" node benchmark_64body.cjs
 done
