@@ -22,6 +22,7 @@ on:
       - "scripts/browser_smoke_test.cjs"
       - "scripts/build_standalone.py"
       - "scripts/validate_newtonian_zonal_5yr.cjs"
+      - "wasm/**"
       - ".github/workflows/validate-user-presets.yml"
   pull_request:
     branches:
@@ -43,6 +44,7 @@ on:
       - "scripts/browser_smoke_test.cjs"
       - "scripts/build_standalone.py"
       - "scripts/validate_newtonian_zonal_5yr.cjs"
+      - "wasm/**"
       - ".github/workflows/validate-user-presets.yml"
 
 permissions:
@@ -68,6 +70,14 @@ jobs:
 
       - name: Build standalone simulator
         run: python3 scripts/build_standalone.py --output /tmp/Gravity-Simulator-3D-standalone.html
+
+      - name: Build scalar and SIMD WebAssembly modules for production browser smoke tests
+        run: |
+          docker build -t gravity-simulator-wasm ./wasm
+          docker run --rm -e RUN_BENCHMARKS=0 \\
+            -v "$GITHUB_WORKSPACE:/workspace" \\
+            -w /workspace/wasm \\
+            gravity-simulator-wasm bash ./build-and-test.sh
 
       - name: Check modular JavaScript syntax
         run: |
