@@ -176,7 +176,7 @@ The camera can follow the centre of mass, but this is a viewing choice and does 
 
 ## Selectable physics models and limitations
 
-The current browser application exposes two selectable physics models, both implemented in JavaScript. Newtonian gravity uses the production leapfrog KDK engine with 64 substeps per outer timestep. EIH 1PN uses an implicit KDK engine with exactly 64 substeps and exactly two fixed-point iterations in the final kick. The separate C++/WebAssembly backend remains a development prototype and is not yet connected to the production engine selector.
+The browser application exposes two selectable physics models. The official GitHub Pages application advances both models through the C++/WebAssembly physics Worker: Newtonian KDK uses 64 substeps per outer timestep, while EIH 1PN uses implicit KDK with exactly 64 substeps and exactly two fixed-point iterations in the final kick. The JavaScript implementations remain the reference and fallback paths; if the Worker cannot start, the page falls back to JavaScript physics.
 
 ### Production browser engines
 
@@ -187,9 +187,9 @@ EIH 1PN is a weak-field, slow-motion approximation to General Relativity, not an
 
 The EIH KDK step is an implicit approximation whose accuracy depends on timestep size and the fixed two-iteration solve. Long integrations should be checked for timestep convergence against higher-resolution runs and for conservation drift. EIH is more computationally expensive than Newtonian gravity; performance depends on body count and hardware.
 
-### Experimental C++/WebAssembly KDK backend
+### C++/WebAssembly KDK backend and browser execution
 
-The development branch contains a separate C++17 physics core compiled to WebAssembly using float64 arithmetic. It implements two KDK calculation paths:
+The production site builds and serves a C++17 physics core compiled to WebAssembly using float64 arithmetic. GitHub Pages builds both scalar and SIMD variants, runs numerical and browser regression tests, then deploys the Worker and its Wasm modules. The core implements two KDK calculation paths:
 
 - **Newtonian KDK:** the velocity-Verlet/leapfrog kick-drift-kick update, including the Newtonian-order planetary J2/J4/J6 correction.
 - **EIH 1PN KDK:** the same first half-kick and position drift, followed by an implicit, velocity-dependent second half-kick. The final velocity is solved using exactly two fixed-point (Picard) iterations, followed by an acceleration refresh at the accepted state.
@@ -197,11 +197,11 @@ The development branch contains a separate C++17 physics core compiled to WebAss
 
 The required configuration is exactly 64 KDK substeps per outer timestep for both Newtonian and EIH. EIH uses exactly two final-kick Picard iterations. A fresh five-year JPL validation of the EIH 64/2 configuration is planned; no new five-year result is claimed here.
 
-The WebAssembly bridge transfers body-state arrays to the C++ core once per integration substep. JavaScript continues to own the body objects, user interface, collision orchestration and rendering. The C++/WebAssembly backend has not yet been wired into the production engine selector; the JavaScript Newtonian and EIH KDK engines remain the live application paths and fallback.
+The WebAssembly bridge transfers body-state arrays to the C++ core once per integration substep. JavaScript continues to own the body objects, user interface, collision orchestration and rendering. The official GitHub Pages app runs the numerical core in a dedicated Worker, preferring the SIMD build and falling back to the scalar build if SIMD initialization fails. If the Worker itself cannot start, the main-thread JavaScript engines remain the runtime fallback. The isolated test-drive page also retains a selector for comparing the JavaScript reference and C++/WebAssembly backends.
 
-The Emscripten/Docker toolchain is used to build and test the prototype. End users will not need to install C++, Docker or Emscripten when a validated WebAssembly build is eventually served by the browser application. No separate user installation is part of the current application.
+The Emscripten/Docker toolchain is used by the Pages workflow to build and test the WebAssembly engine before deployment. End users do not need to install C++, Docker or Emscripten; the browser loads the deployed modules automatically.
 
-See [the WebAssembly prototype README](wasm/README.md) for implementation details, regression coverage and the planned five-year JPL validation.
+See [the WebAssembly engine README](wasm/README.md) for implementation details, regression coverage and the planned five-year JPL validation.
 
 ### Experimental Newtonian planetary rotational gravity
 
@@ -286,7 +286,7 @@ See the full [Universe Studio guide](docs/user-presets.md), or open the [browser
 - [x] Add selectable Newtonian and EIH 1PN force models with model-appropriate JavaScript integrators.
 - [x] Build an isolated C++/WebAssembly prototype with Newtonian KDK and implicit EIH KDK (64 substeps; exactly two final-kick iterations).
 - [ ] Run the planned five-year JPL validation of EIH KDK at 64 substeps (two Picard iterations).
-- [ ] Integrate a validated WebAssembly backend into the browser engine dispatcher while retaining the JavaScript fallback.
+- [x] Integrate the validated WebAssembly backend into the browser engine dispatcher while retaining the JavaScript fallback.
 - [ ] Add adaptive timesteps and timestep-refinement tools.
 - [x] Add save/load for user-created universe presets, including JSON backup and import.
 - [ ] Add numerical data export for body states and trajectory samples.
