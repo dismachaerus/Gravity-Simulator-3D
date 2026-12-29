@@ -33,7 +33,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
   var files = root.GRAVITY_SIMULATOR_SCRIPT_FILES;
   var currentScript = document.currentScript;
   var baseUrl = currentScript && currentScript.src ? currentScript.src : document.baseURI;
-  var assetVersion = "20261229-eih-kdk-64-2-help-1";
+  var assetVersion = "20261229-corner-screen-labels-1";
 
   function showLoadError(path) {
     var hud = document.getElementById("hud");

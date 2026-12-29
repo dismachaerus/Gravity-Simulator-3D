@@ -42,7 +42,7 @@
     },
     createUI:function(api){
       var style=document.createElement("style");
-      style.textContent=".sun-earth-moon-clock{display:block;position:absolute;right:12px;top:12px;z-index:4;padding:8px 12px;border:1px solid rgba(115,234,255,.72);border-radius:8px;background:rgba(7,9,28,.92);color:#f4f7ff;font:600 12px/1.45 'Segoe UI',system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.02em;white-space:nowrap;pointer-events:none;box-shadow:0 4px 18px rgba(0,0,0,.32)}";
+      style.textContent=".sun-earth-moon-clock{display:block;position:absolute;right:8px;top:8px;z-index:4;padding:5px 8px;border:1px solid rgba(115,234,255,.72);border-radius:8px;background:rgba(7,9,28,.92);color:#f4f7ff;font:600 12px/1.45 'Segoe UI',system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.02em;white-space:nowrap;pointer-events:none;box-shadow:0 4px 18px rgba(0,0,0,.32)}";
       api.container.appendChild(style);
       var clock=document.createElement("div");clock.className="sun-earth-moon-clock preset-ui-avoid-labels";
       clock.setAttribute("aria-live","off");api.container.appendChild(clock);

@@ -43,15 +43,15 @@
     createUI: function(api){
       var style=document.createElement("style");
       style.textContent=
-        ".solar-system-clock{display:block;position:absolute;right:12px;top:12px;z-index:4;padding:8px 12px;border:1px solid rgba(115,234,255,.72);border-radius:8px;background:rgba(7,9,28,.92);color:#f4f7ff;font:600 12px/1.45 'Segoe UI',system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.02em;white-space:nowrap;pointer-events:none;box-shadow:0 4px 18px rgba(0,0,0,.32)}"+
-        ".solar-system-moon-tiers{display:flex;position:absolute;right:12px;top:52px;z-index:6;flex-direction:row;align-items:center;gap:8px;height:35px;min-height:35px;padding:3px 12px;border:1px solid rgba(115,234,255,.72);border-radius:8px;background:rgba(7,9,28,.92);box-shadow:0 4px 18px rgba(0,0,0,.32);backdrop-filter:blur(8px);white-space:nowrap;color:#f4f7ff;font:600 12px/1.45 'Segoe UI',system-ui,sans-serif;letter-spacing:.02em;min-width:230px;pointer-events:auto}"+
+        ".solar-system-clock{display:block;position:absolute;right:8px;top:8px;z-index:4;padding:5px 8px;border:1px solid rgba(115,234,255,.72);border-radius:8px;background:rgba(7,9,28,.92);color:#f4f7ff;font:600 12px/1.45 'Segoe UI',system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.02em;white-space:nowrap;pointer-events:none;box-shadow:0 4px 18px rgba(0,0,0,.32)}"+
+        ".solar-system-moon-tiers{display:flex;position:absolute;right:8px;top:38.4px;z-index:6;flex-direction:row;align-items:center;gap:8px;height:35px;min-height:35px;padding:3px 12px;border:1px solid rgba(115,234,255,.72);border-radius:8px;background:rgba(7,9,28,.92);box-shadow:0 4px 18px rgba(0,0,0,.32);backdrop-filter:blur(8px);white-space:nowrap;color:#f4f7ff;font:600 12px/1.45 'Segoe UI',system-ui,sans-serif;letter-spacing:.02em;min-width:230px;pointer-events:auto}"+
         ".solar-system-moon-tiers span{padding:0 2px;color:#f4f7ff;font:600 12px/1.45 'Segoe UI',system-ui,sans-serif;letter-spacing:.02em;text-transform:uppercase;flex:none}"+
         ".solar-system-moon-tier-buttons{display:flex;align-items:center;gap:6px;flex:1}"+
         ".solar-system-moon-tiers button{flex:1;min-width:48px;min-height:27px;padding:4px 15px;border:1px solid rgba(135,154,199,.55);border-radius:3px;background:rgba(35,45,78,.92);color:#edf4ff;font:600 14px/1 'Segoe UI',system-ui,sans-serif;letter-spacing:0;cursor:pointer}"+
         ".solar-system-moon-tiers button:hover{border-color:#75eaff;color:#fff}"+
         ".solar-system-moon-tiers button.active{border-color:#75eaff;background:linear-gradient(115deg,#315eaa,#277e9b);color:#fff;box-shadow:0 0 14px rgba(85,218,255,.24)}"+
         ".solar-system-moon-tiers button:focus-visible{outline:2px solid #75eaff;outline-offset:2px}"+
-        "@media(max-width:480px){.solar-system-moon-tiers{top:52px;right:8px;left:auto;transform:none;width:auto;max-width:calc(100% - 16px);min-width:0;gap:4px;padding:3px 8px}.solar-system-moon-tiers span{font-size:12px}.solar-system-moon-tiers button{flex:1;padding:4px 7px}}";
+        "@media(max-width:480px){.solar-system-moon-tiers{right:8px;left:auto;transform:none;width:auto;max-width:calc(100% - 16px);min-width:0;gap:4px;padding:3px 8px}.solar-system-moon-tiers span{font-size:12px}.solar-system-moon-tiers button{flex:1;padding:4px 7px}}";
       api.container.appendChild(style);
       var clock=document.createElement("div");
       clock.className="solar-system-clock preset-ui-avoid-labels";
@@ -76,7 +76,7 @@
         update:function(state){
           var epoch=Date.parse(definition.settings.epochUTC);
           var date=new Date(epoch+state.elapsedSimulationTime*definition.settings.units.secondsPerTimeUnit*1000);
-          clock.textContent="SIMULATION TIME · "+date.toISOString().slice(0,19).replace("T"," ")+" UTC";
+          clock.textContent="SIMULATION TIME · "+date.toISOString().slice(0,19).replace("T"," ")+" UTC";var clockRect=clock.getBoundingClientRect(),hostRect=api.container.getBoundingClientRect();controls.style.top=(clockRect.bottom-hostRect.top+1)+"px";
           Array.from(wrap.children).forEach(function(button,i){
             var active=selectedMoonTier===["Light","Medium","Heavy"][i];
             button.classList.toggle("active",active);button.setAttribute("aria-pressed",active?"true":"false");
