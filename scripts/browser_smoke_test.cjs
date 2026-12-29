@@ -295,8 +295,8 @@ const EXPECTED_PRESETS = [
     assert(moonTierUi && moonTierUi.display === "flex" &&
       moonTierUi.visibility === "visible" && Number(moonTierUi.opacity) > 0 &&
       moonTierUi.pointerEvents === "auto" && moonTierUi.width > 0 && moonTierUi.height > 0 &&
-      JSON.stringify(moonTierUi.buttons) === JSON.stringify(["20", "40", "55"]),
-      "Solar System moon-tier controls must be visible and contain 20/40/55 buttons: " + JSON.stringify(moonTierUi));
+      JSON.stringify(moonTierUi.buttons) === JSON.stringify(["20", "45", "55"]),
+      "Solar System moon-tier controls must be visible and contain 20/45/55 buttons: " + JSON.stringify(moonTierUi));
     const celestialColorsByTier = {};
     async function captureCelestialColors(tier) {
       celestialColorsByTier[tier] = await page.evaluate(() => {
@@ -328,7 +328,7 @@ const EXPECTED_PRESETS = [
     await page.waitForFunction(() => (document.querySelector("#hud")?.textContent || "").includes("64 bodies"));
     await captureCelestialColors("Heavy");
 
-    const expectedMoonCounts = { Light: 20, Medium: 40, Heavy: 55 };
+    const expectedMoonCounts = { Light: 20, Medium: 45, Heavy: 55 };
     const expectedEarthMoonColor = { hue: 50, saturation: "100%", lightness: "50%" };
     const expectedPlanetPalette = {
       Sun:      { hue: 50,  saturation: "100%", lightness: "50%" },
