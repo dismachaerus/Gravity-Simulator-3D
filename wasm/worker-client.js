@@ -12,14 +12,7 @@
   }
 
   function signature(bodies, options) {
-    var state = bodies.map(function (body) {
-      return [
-        body.id, body.m, body.x, body.y, body.z, body.vx, body.vy, body.vz,
-        body.ax, body.ay, body.az, body.solidRadius, body.presetRadiusUnits,
-        body.zonalGravity || null
-      ];
-    });
-    return JSON.stringify(options) + "|" + JSON.stringify(state);
+    return JSON.stringify(options) + "|" + JSON.stringify(bodies.map(bare));
   }
 
   root.createGravityWorkerStepper = function (config) {

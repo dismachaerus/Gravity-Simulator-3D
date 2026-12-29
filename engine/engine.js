@@ -757,6 +757,8 @@ window.GravitySimulator={
     var followedTarget=currentFollowedId===jobSelection.followedId?state.followedId:currentFollowedId;
     sel=selectedTarget!=null?nextById[selectedTarget]||null:null;
     followed=followedTarget!=null?nextById[followedTarget]||null:null;
+    jobSelection.selectedId=state.selectedId==null?null:state.selectedId;
+    jobSelection.followedId=state.followedId==null?null:state.followedId;
     accOK=state.accelerationIsValid===true;
     t+=timeStep;recordTrailSamples();collide();
     return true;
