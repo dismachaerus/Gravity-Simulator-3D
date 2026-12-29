@@ -193,7 +193,7 @@ The production site builds and serves a C++17 physics core compiled to WebAssemb
 
 - **Newtonian KDK:** the velocity-Verlet/leapfrog kick-drift-kick update, including the Newtonian-order planetary J2/J4/J6 correction.
 - **EIH 1PN KDK:** the same first half-kick and position drift, followed by an implicit, velocity-dependent second half-kick. The final velocity is solved using exactly two fixed-point (Picard) iterations, followed by an acceleration refresh at the accepted state.
-- Both paths can use the prototype's J2/J4/J6 multipole increments. The EIH-plus-harmonics combination is a hybrid approximation: EIH 1PN point-mass equations plus Newtonian-order planetary multipoles. It does not include post-Newtonian multipole coupling terms.
+- Both paths can use the backend's J2/J4/J6 multipole increments. The EIH-plus-harmonics combination is a hybrid approximation: EIH 1PN point-mass equations plus Newtonian-order planetary multipoles. It does not include post-Newtonian multipole coupling terms.
 
 The required configuration is exactly 64 KDK substeps per outer timestep for both Newtonian and EIH. EIH uses exactly two final-kick Picard iterations. A fresh five-year JPL validation of the EIH 64/2 configuration is planned; no new five-year result is claimed here.
 
@@ -284,7 +284,7 @@ See the full [Universe Studio guide](docs/user-presets.md), or open the [browser
 - [x] Add automated analytic-force and browser regression tests for the selectable physics models.
 - [ ] Add energy, angular-momentum, and momentum diagnostics to the interface.
 - [x] Add selectable Newtonian and EIH 1PN force models with model-appropriate JavaScript integrators.
-- [x] Build an isolated C++/WebAssembly prototype with Newtonian KDK and implicit EIH KDK (64 substeps; exactly two final-kick iterations).
+- [x] Build the C++/WebAssembly KDK engines for Newtonian and EIH (64 substeps; exactly two final-kick iterations for EIH).
 - [ ] Run the planned five-year JPL validation of EIH KDK at 64 substeps (two Picard iterations).
 - [x] Integrate the validated WebAssembly backend into the browser engine dispatcher while retaining the JavaScript fallback.
 - [ ] Add adaptive timesteps and timestep-refinement tools.
