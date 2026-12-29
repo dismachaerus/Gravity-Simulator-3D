@@ -10,10 +10,15 @@ const assert = require("node:assert/strict");
     browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
     page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     page.on("pageerror", error => pageErrors.push(error.stack || error.message));
-    page.on("requestfailed", request => failedRequests.push({
-      url: request.url(),
-      error: request.failure()?.errorText || "request failed"
-    }));
+    page.on("requestfailed", request => {
+      const url = request.url();
+      const error = request.failure()?.errorText || "request failed";
+      // The test intentionally reloads its simulator iframe during playback.
+      // Chromium reports cancellation of the old iframe's Worker script as
+      // ERR_ABORTED; this is teardown during navigation, not a failed fetch.
+      if (error === "net::ERR_ABORTED" && url.endsWith("/wasm/physics-worker.js")) return;
+      failedRequests.push({ url, error });
+    });
 
     const url = process.env.USER_PRESETS_TEST_URL || "http://127.0.0.1:8000/tests/user-presets.html";
     const response = await page.goto(url, { waitUntil: "load" });
