@@ -89,14 +89,19 @@ function copyBodyState(b){
   return {name:b.name,m:b.m,x:b.x,y:b.y,z:b.z,vx:b.vx,vy:b.vy,vz:b.vz,hue:b.hue,visualRadius:b.visualRadius};
 }
 async function reloadSimulator(){
-  await new Promise(function(resolve,reject){
-    var timer=setTimeout(function(){reject(new Error("Simulator iframe reload timed out."))},15000);
-    frame.addEventListener("load",function(){
-      clearTimeout(timer);
-      readyApp().then(resolve,reject);
-    },{once:true});
-    frameWindow().location.reload();
-  });
+  await window.__beginSimulatorIframeReload();
+  try{
+    await new Promise(function(resolve,reject){
+      var timer=setTimeout(function(){reject(new Error("Simulator iframe reload timed out."))},15000);
+      frame.addEventListener("load",function(){
+        clearTimeout(timer);
+        readyApp().then(resolve,reject);
+      },{once:true});
+      frameWindow().location.reload();
+    });
+  }finally{
+    await window.__endSimulatorIframeReload();
+  }
 }
 async function runTests(){
   runButton.disabled=true;log.textContent="";results.dataset.result="running";results.textContent="Running browser tests…";

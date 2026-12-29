@@ -6,26 +6,71 @@ const assert = require("node:assert/strict");
   let page;
   const pageErrors = [];
   const failedRequests = [];
+  const inFlightIframeRequests = new Set();
+  let simulatorFrame = null;
+  let iframeTeardownRequests = null;
   try {
     browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
     page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     page.on("pageerror", error => pageErrors.push(error.stack || error.message));
+    page.on("request", request => {
+      let requestFrame = null;
+      try { requestFrame = request.frame(); } catch {}
+      if (simulatorFrame && requestFrame === simulatorFrame) {
+        inFlightIframeRequests.add(request);
+      }
+    });
+    page.on("requestfinished", request => {
+      inFlightIframeRequests.delete(request);
+      if (iframeTeardownRequests) iframeTeardownRequests.delete(request);
+    });
     page.on("requestfailed", request => {
       const url = request.url();
       const error = request.failure()?.errorText || "request failed";
-      // The test intentionally reloads its simulator iframe several times.
-      // Chromium may report cancellation of the old iframe's Worker or a
-      // startup script as ERR_ABORTED while that document is torn down.
-      // Ignore only these known navigation-cancellation requests.
-      if (error === "net::ERR_ABORTED" &&
-          (url.endsWith("/wasm/physics-worker.js") ||
-           url.endsWith("/physics/merge-overlap.js"))) return;
+      let requestFrame = null;
+      let pathname = "";
+      try { requestFrame = request.frame(); } catch {}
+      try { pathname = new URL(url).pathname; } catch {}
+
+      // Suppress only a known startup-resource request that was already
+      // in flight in this exact iframe when the test explicitly began a
+      // reload. URL matching by itself is never enough to ignore a failure.
+      const verifiedIframeTeardown =
+        error === "net::ERR_ABORTED" &&
+        iframeTeardownRequests !== null &&
+        iframeTeardownRequests.has(request) &&
+        requestFrame === simulatorFrame &&
+        !request.isNavigationRequest() &&
+        (pathname === "/wasm/physics-worker.js" ||
+         pathname === "/physics/merge-overlap.js");
+
+      inFlightIframeRequests.delete(request);
+      if (iframeTeardownRequests) iframeTeardownRequests.delete(request);
+      if (verifiedIframeTeardown) return;
       failedRequests.push({ url, error });
     });
 
     const url = process.env.USER_PRESETS_TEST_URL || "http://127.0.0.1:8000/tests/user-presets.html";
     const response = await page.goto(url, { waitUntil: "load" });
     assert(response && response.ok(), "User-presets test page did not return HTTP success.");
+
+    const simulatorElement = await page.locator("#simulator").elementHandle();
+    assert(simulatorElement, "User-presets test page did not create its simulator iframe.");
+    simulatorFrame = await simulatorElement.contentFrame();
+    assert(simulatorFrame, "Simulator iframe did not create a browser frame.");
+
+    await page.exposeFunction("__beginSimulatorIframeReload", () => {
+      if (!simulatorFrame || simulatorFrame.isDetached()) {
+        throw new Error("Cannot verify teardown: simulator iframe is detached.");
+      }
+      if (iframeTeardownRequests !== null) {
+        throw new Error("A simulator iframe teardown is already being tracked.");
+      }
+      iframeTeardownRequests = new Set(inFlightIframeRequests);
+    });
+    await page.exposeFunction("__endSimulatorIframeReload", () => {
+      iframeTeardownRequests = null;
+    });
 
     await page.waitForFunction(() => {
       const button = document.querySelector("#run-tests");
