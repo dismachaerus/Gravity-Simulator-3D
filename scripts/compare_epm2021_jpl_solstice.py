@@ -230,6 +230,9 @@ def main() -> None:
                 except Exception:
                     epm_gm[host] = None
 
+            epm_sun_raw, _ = spice.spkezr("10", et, "ECLIPJ2000", "NONE", "0")
+            epm_sun = spice_km_km_s_to_au_au_day(epm_sun_raw)
+
             epm_earth = {}
             for body_id in (399, 301):
                 try:
@@ -241,7 +244,7 @@ def main() -> None:
             spice.kclear()
 
     # Fresh, same-epoch JPL geometric SSB and host-relative vectors.
-    requests = []
+    requests = [("sun", {"name": "Sun", "id": "10"}, "@0")]
     for planet in planets:
         requests.append(("planet", planet, "@0"))
     for host, target_id in EPHEMERIS.SYSTEM_BARYCENTRE_IDS.items():
@@ -258,6 +261,7 @@ def main() -> None:
             f"500@{EPHEMERIS.PLANET_CENTRE_IDS[host]}",
         ))
 
+    jpl_sun = None
     planet_centres, jpl_barycentres, moon_relative = {}, {}, {}
     with ThreadPoolExecutor(max_workers=1) as pool:
         futures = {
@@ -267,7 +271,9 @@ def main() -> None:
         for future in as_completed(futures):
             kind, target = futures[future]
             vector = future.result()
-            if kind == "planet":
+            if kind == "sun":
+                jpl_sun = vector
+            elif kind == "planet":
                 planet_centres[target["name"]] = vector
             elif kind == "barycentre":
                 host = target["name"].removesuffix(" system barycentre")
@@ -276,8 +282,9 @@ def main() -> None:
                 moon_relative[target["name"]] = vector
 
     moon_relative.update(fetch_sat415_relative_states())
-    if len(planet_centres) != 8 or len(jpl_barycentres) != 8 or len(moon_relative) != 55:
+    if jpl_sun is None or len(planet_centres) != 8 or len(jpl_barycentres) != 8 or len(moon_relative) != 55:
         raise RuntimeError("Incomplete JPL source set at solstice.")
+    sun_origin_delta = diff_state(epm_sun, jpl_sun)
 
     result = {
         "title": "EPM2021 vs JPL at the 2026 December solstice",
@@ -288,6 +295,15 @@ def main() -> None:
         "epmSource": EPM_BASE,
         "epmKernelHashes": hashes,
         "counts": {"planetarySystemBarycentres": 8, "physicalPlanetCentres": 8, "moonRelativeVectors": 55},
+        "coordinateAlignment": {
+            "method": "Compare EPM and JPL states after subtracting each ephemeris' own Sun state at the same epoch. This removes a common translational SSB-origin offset without changing relative orbital geometry.",
+            "EPM_minus_JPL_Sun_SSB": {
+                "positionKm": position_km(sun_origin_delta),
+                "positionMagnitudeKm": position_norm_km(sun_origin_delta),
+                "velocityKmS": velocity_km_s(sun_origin_delta),
+                "velocityMagnitudeKmS": velocity_norm_km_s(sun_origin_delta),
+            },
+        },
         "systems": {},
         "physicalCentreComparisons": {},
         "earthMoonCrossCheck": {},
@@ -296,7 +312,12 @@ def main() -> None:
     for host in EPHEMERIS.SYSTEM_BARYCENTRE_IDS:
         epm_state = epm_barycentres[host]
         jpl_state = jpl_barycentres[host]
-        epm_minus_jpl = diff_state(epm_state, jpl_state)
+        epm_minus_jpl_ssb = diff_state(epm_state, jpl_state)
+        epm_relative_to_own_sun = diff_state(epm_state, epm_sun)
+        jpl_relative_to_own_sun = diff_state(jpl_state, jpl_sun)
+        epm_minus_jpl_heliocentric = diff_state(
+            epm_relative_to_own_sun, jpl_relative_to_own_sun
+        )
 
         planet = next(x for x in planets if x["name"] == host)
         members = [(float(planet["gm"]), planet_centres[host])]
@@ -309,17 +330,26 @@ def main() -> None:
             included_moons.append(moon["name"])
         subsystem_com = weighted_state(members)
         com_minus_jpl = diff_state(subsystem_com, jpl_state)
-        com_minus_epm = diff_state(subsystem_com, epm_state)
+        subsystem_com_relative_to_jpl_sun = diff_state(subsystem_com, jpl_sun)
+        com_minus_epm_heliocentric = diff_state(
+            subsystem_com_relative_to_jpl_sun, epm_relative_to_own_sun
+        )
 
         result["systems"][host] = {
             "epmSystemGM_km3s2": epm_gm.get(host),
             "modelledIncludedSystemGM_km3s2": math.fsum(m for m, _ in members),
             "includedMoons": included_moons,
-            "EPM_minus_JPL_systemBarycentre": {
-                "positionKm": position_km(epm_minus_jpl),
-                "positionMagnitudeKm": position_norm_km(epm_minus_jpl),
-                "velocityKmS": velocity_km_s(epm_minus_jpl),
-                "velocityMagnitudeKmS": velocity_norm_km_s(epm_minus_jpl),
+            "EPM_minus_JPL_systemBarycentre_SSBcoordinates": {
+                "positionKm": position_km(epm_minus_jpl_ssb),
+                "positionMagnitudeKm": position_norm_km(epm_minus_jpl_ssb),
+                "velocityKmS": velocity_km_s(epm_minus_jpl_ssb),
+                "velocityMagnitudeKmS": velocity_norm_km_s(epm_minus_jpl_ssb),
+            },
+            "EPM_minus_JPL_systemBarycentre_heliocentric": {
+                "positionKm": position_km(epm_minus_jpl_heliocentric),
+                "positionMagnitudeKm": position_norm_km(epm_minus_jpl_heliocentric),
+                "velocityKmS": velocity_km_s(epm_minus_jpl_heliocentric),
+                "velocityMagnitudeKmS": velocity_norm_km_s(epm_minus_jpl_heliocentric),
             },
             "includedSubsystemCOM_minus_JPL_systemBarycentre": {
                 "positionKm": position_km(com_minus_jpl),
@@ -327,11 +357,11 @@ def main() -> None:
                 "velocityKmS": velocity_km_s(com_minus_jpl),
                 "velocityMagnitudeKmS": velocity_norm_km_s(com_minus_jpl),
             },
-            "includedSubsystemCOM_minus_EPM_systemBarycentre": {
-                "positionKm": position_km(com_minus_epm),
-                "positionMagnitudeKm": position_norm_km(com_minus_epm),
-                "velocityKmS": velocity_km_s(com_minus_epm),
-                "velocityMagnitudeKmS": velocity_norm_km_s(com_minus_epm),
+            "includedSubsystemCOM_minus_EPM_systemBarycentre_heliocentric": {
+                "positionKm": position_km(com_minus_epm_heliocentric),
+                "positionMagnitudeKm": position_norm_km(com_minus_epm_heliocentric),
+                "velocityKmS": velocity_km_s(com_minus_epm_heliocentric),
+                "velocityMagnitudeKmS": velocity_norm_km_s(com_minus_epm_heliocentric),
             },
         }
 
@@ -339,9 +369,12 @@ def main() -> None:
     # In this EPM kernel, Earth (399) is present; giant-planet targets are
     # system barycentres, not physical-centre states.
     if epm_earth.get("399") is not None:
-        earth_delta = diff_state(epm_earth["399"], planet_centres["Earth"])
+        earth_delta = diff_state(
+            diff_state(epm_earth["399"], epm_sun),
+            diff_state(planet_centres["Earth"], jpl_sun),
+        )
         result["physicalCentreComparisons"]["Earth"] = {
-            "EPM_physicalEarth_minus_JPL_physicalEarth": {
+            "EPM_vs_JPL_physicalEarth_heliocentric": {
                 "positionKm": position_km(earth_delta),
                 "positionMagnitudeKm": position_norm_km(earth_delta),
                 "velocityKmS": velocity_km_s(earth_delta),
@@ -350,9 +383,12 @@ def main() -> None:
         }
     if epm_earth.get("301") is not None:
         jpl_moon_absolute = add_vectors(planet_centres["Earth"], moon_relative["Moon"])
-        moon_delta = diff_state(epm_earth["301"], jpl_moon_absolute)
+        moon_delta = diff_state(
+            diff_state(epm_earth["301"], epm_sun),
+            diff_state(jpl_moon_absolute, jpl_sun),
+        )
         result["physicalCentreComparisons"]["Moon"] = {
-            "EPM_geocentricEarthMoon_solution_vs_JPL_Horizons": {
+            "EPM_vs_JPL_physicalMoon_heliocentric": {
                 "positionKm": position_km(moon_delta),
                 "positionMagnitudeKm": position_norm_km(moon_delta),
                 "velocityKmS": velocity_km_s(moon_delta),
@@ -367,15 +403,17 @@ def main() -> None:
         "",
         f"Epoch: **{EPOCH_ISO}**",
         "",
+        f"Common Sun-origin offset removed: **{position_norm_km(sun_origin_delta):.6f} km** (common translation only).",
+        "",
         "Both ephemerides are sampled at the identical UTC instant in geometric ECLIPJ2000/J2000-ecliptic axes.",
         "",
-        "| System | EPM barycentre − JPL barycentre (km) | Modelled 64-body subsystem COM − EPM (km) | Modelled subsystem COM − JPL (km) |",
+        "| System | EPM − JPL barycentre (heliocentric, km) | Modelled subsystem COM − EPM (heliocentric, km) | Modelled subsystem COM − JPL (km) |",
         "|---|---:|---:|---:|",
     ]
     for host, data in result["systems"].items():
         lines.append(
-            f"| {host} | {data['EPM_minus_JPL_systemBarycentre']['positionMagnitudeKm']:.6f} "
-            f"| {data['includedSubsystemCOM_minus_EPM_systemBarycentre']['positionMagnitudeKm']:.6f} "
+            f"| {host} | {data['EPM_minus_JPL_systemBarycentre_heliocentric']['positionMagnitudeKm']:.6f} "
+            f"| {data['includedSubsystemCOM_minus_EPM_systemBarycentre_heliocentric']['positionMagnitudeKm']:.6f} "
             f"| {data['includedSubsystemCOM_minus_JPL_systemBarycentre']['positionMagnitudeKm']:.6f} |"
         )
     lines += ["", "## Physical-centre cross-checks", ""]
@@ -394,8 +432,8 @@ def main() -> None:
     for host, data in result["systems"].items():
         print(
             host,
-            "EPM-JPL", round(data["EPM_minus_JPL_systemBarycentre"]["positionMagnitudeKm"], 6), "km;",
-            "subsystem-EPM", round(data["includedSubsystemCOM_minus_EPM_systemBarycentre"]["positionMagnitudeKm"], 6), "km;",
+            "EPM-JPL heliocentric", round(data["EPM_minus_JPL_systemBarycentre_heliocentric"]["positionMagnitudeKm"], 6), "km;",
+            "subsystem-EPM heliocentric", round(data["includedSubsystemCOM_minus_EPM_systemBarycentre_heliocentric"]["positionMagnitudeKm"], 6), "km;",
             "subsystem-JPL", round(data["includedSubsystemCOM_minus_JPL_systemBarycentre"]["positionMagnitudeKm"], 6), "km",
             flush=True,
         )
