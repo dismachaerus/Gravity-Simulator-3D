@@ -18,10 +18,16 @@ if(!(r>0&&mu>0))return null;var energy=.5*v2-mu/r;if(!(energy<0))return null;var
 return{parent:name,days:2*Math.PI*Math.sqrt(a*a*a/mu)*units().secondsPerTimeUnit/units().secondsPerDay};
 }
 function selectedHud(c){
-var b=c.selected;if(!b)return "";
-var h="<br><b>"+esc(String(b.name||"Body").toUpperCase())+"</b>: diameter <b>"+fmtDiameter(b)+" km</b>";
+var b=c.selected;if(!b)return "";var h="<br><b>"+esc(String(b.name||"Body").toUpperCase())+"</b>: diameter <b>"+fmtDiameter(b)+" km</b>";
 var kg=massKg(b),estimate=b.massEstimated===true,label=kg>0?(estimate?"≈":"")+kg.toExponential(4)+" kg"+(estimate?" (estimate)":""):"not available";
-h+="<br>mass <b>"+label+"</b> · speed <b>"+fmtSpeed(b)+" km/s</b>";
+h+="<br>mass <b>"+label+"</b> · speed <b>"+fmtSpeed(b)+" km/s</b>";if(estimate&&b.massEstimateNote)h+="<br>mass basis: "+esc(b.massEstimateNote);
+if(definition.settings.showSunDistance){var sun=null;for(var i=0;i<c.bodies.length;i++)if(c.bodies[i].name==="Sun"){sun=c.bodies[i];break}
+if(sun){var d=Math.hypot(b.x-sun.x,b.y-sun.y,b.z-sun.z)/units().simulatorUnitsPerAU;h+=" · distance from Sun <b>"+d.toFixed(4)+" AU</b>"}}
+var pi=period(b,c);if(pi)h+="<br>orbital period around "+esc(pi.parent)+": <b>"+pi.days.toFixed(2)+" days</b>";
+var props=(root.GravitySimulatorPhysicalData||{}).properties||{},p=props[b.name];
+if(!p)h+="<br>physical properties <b>not available</b>";
+else{var density=p[1];if(!density){var r=diameterKm(b)/2,m=massKg(b);density=m>0&&r>0&&isFinite(r)?"~"+(m/(4*Math.PI*r*r*r*1e12/3)).toFixed(2)+" (model-derived estimate)":"not available"}
+h+="<br>temperature <b>"+esc(p[0])+"</b> · density <b>"+esc(density+(density==="not available"?"":" g/cm³"))+"</b><br>composition <b>"+esc(p[2])+"</b>"}
 return h;
 }
 return{
