@@ -107,31 +107,20 @@ def inspect(output: Path) -> None:
     spice.furnsh(str(bsp))
     try:
         et = float(spice.str2et(EPOCH_UTC))
-        object_cell = spice.cell_int(1000)
-        spice.spkobj(str(bsp), object_cell)
+        object_cell = spice.spkobj(str(bsp))
         object_ids = sorted(int(value) for value in object_cell)
         if not object_ids:
             raise RuntimeError("The EPM2021 SPK contains no indexed objects.")
         report["epochET"] = et
-        report["spkObjects"] = object_ids
+        report["spkObjectIds"] = object_ids
 
-        for body_id in object_ids:
-            coverage = spice.cell_double(2000)
-            spice.spkcov(str(bsp), body_id, coverage)
-            intervals = []
-            for index in range(spice.wncard(coverage)):
-                start, end = spice.wnfetd(coverage, index)
-                intervals.append({
-                    "startUTC": spice.et2utc(start, "ISOC", 3),
-                    "endUTC": spice.et2utc(end, "ISOC", 3),
-                })
+        # Inspect the active segment directly. This gives the segment frame,
+        # centre and time coverage at our target epoch without a separate
+        # spkcov window conversion.
+        for spk_id in object_ids:
+            segment = None
             try:
-                name = spice.bodc2n(body_id)
-            except Exception:
-                name = None
-            try:
-                _, descriptor, segment_id, found = spice.spksfs(body_id, et, 80)
-                segment = None
+                _, descriptor, segment_id, found = spice.spksfs(spk_id, et, 80)
                 if found:
                     (
                         target, center, frame_id, data_type,
@@ -139,24 +128,30 @@ def inspect(output: Path) -> None:
                     ) = spice.spkuds(descriptor)
                     segment = {
                         "segmentId": segment_id.strip(),
-                        "target": target,
-                        "center": center,
-                        "frameId": frame_id,
-                        "frameName": spice.frmnam(frame_id).strip(),
-                        "dataType": data_type,
+                        "target": int(target),
+                        "center": int(center),
+                        "frameId": int(frame_id),
+                        "frameName": spice.frmnam(int(frame_id)).strip(),
+                        "dataType": int(data_type),
+                        "coverageStartUTC": spice.et2utc(first_et, "ISOC", 3),
+                        "coverageEndUTC": spice.et2utc(last_et, "ISOC", 3),
                     }
+            except Exception as exc:
+                segment = {"inspectionError": str(exc).splitlines()[0]}
+
+            try:
+                name = spice.bodc2n(spk_id)
             except Exception:
-                segment = None
+                name = None
             report["spkObjects"].append({
-                "id": body_id,
+                "id": spk_id,
                 "name": name,
-                "coverage": intervals,
                 "activeSegmentAtEpoch": segment,
                 "stateFromSSB_J2000": vector_record(
-                    spice, body_id, 0, et, "J2000"
+                    spice, spk_id, 0, et, "J2000"
                 ),
                 "stateFromSSB_ECLIPJ2000": vector_record(
-                    spice, body_id, 0, et, "ECLIPJ2000"
+                    spice, spk_id, 0, et, "ECLIPJ2000"
                 ),
             })
 
@@ -191,7 +186,7 @@ def inspect(output: Path) -> None:
 
     output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {output}")
-    print("SPK object IDs:", report["spkObjects"])
+    print("SPK object IDs:", report["spkObjectIds"])
     print("EPM GM constants:", json.dumps(report["systemGMKm3s2"], sort_keys=True))
     for label, records in report["queries"].items():
         result = records["J2000"]
