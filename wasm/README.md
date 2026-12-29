@@ -1,8 +1,8 @@
-# C++ / WebAssembly physics-core prototype
+# C++ / WebAssembly physics engine
 
-This directory contains a C++17 physics core compiled to WebAssembly. It is a development prototype for accelerating the simulator's numerical integration paths; the production application continues to use JavaScript for its live engine.
+This directory documents the C++17 physics core compiled to WebAssembly and used by the official browser application. The numerical kernel runs in a dedicated Worker; JavaScript retains the user interface, simulation orchestration and fallback implementation.
 
-The live browser application uses JavaScript Newtonian KDK (64 substeps) and JavaScript EIH 1PN implicit KDK (exactly 64 substeps and two final-kick Picard iterations). The C++/WebAssembly paths below are implemented and tested through a standalone JavaScript bridge, but have not yet been connected to the application's engine selector.
+The official GitHub Pages application uses the C++/WebAssembly Worker for both physics models. Newtonian KDK uses 64 substeps per outer timestep; EIH 1PN implicit KDK uses exactly 64 substeps and two final-kick Picard iterations. GitHub Pages builds and tests the scalar and SIMD modules before deployment. The JavaScript engines remain available as reference and fallback paths.
 
 ## Implemented force and integration paths
 
@@ -23,9 +23,9 @@ q_next = q_n + h v_half
 v_next = v_half + (h/2) a(q_next, v_next)
 ```
 
-The last equation is implicit because the acceleration depends on the unknown final velocity. The prototype solves it with exactly **two fixed-point (Picard) iterations**, then refreshes acceleration at the accepted end state so the cache is consistent for the next substep.
+The last equation is implicit because the acceleration depends on the unknown final velocity. The kernel solves it with exactly **two fixed-point (Picard) iterations**, then refreshes acceleration at the accepted end state so the cache is consistent for the next substep.
 
-The earlier classical EIH RK4 path remains available inside the C++ core as a reference and comparison implementation. The live JavaScript EIH engine now uses the implicit KDK method described above.
+The earlier classical EIH RK4 path remains available inside the C++ core as a reference implementation. The JavaScript EIH KDK implementation remains available as a reference and fallback path.
 
 ### Planetary harmonics and model scope
 
@@ -64,7 +64,7 @@ The build produces two variants:
 - Scalar fallback: `wasm/dist/gravity-core.js` and `gravity-core.wasm`.
 - SIMD candidate: `wasm/dist-simd/gravity-core.js` and `gravity-core.wasm`.
 
-The Emscripten Docker image is a development/build dependency. Simulator users will not need C++, Docker, Emscripten or a separate installation when a validated WebAssembly build is eventually included in the browser application.
+The Emscripten Docker image is used by the GitHub Pages build workflow to compile and test the scalar and SIMD modules before deployment. Simulator users do not need C++, Docker, Emscripten or a separate installation.
 
 ## Interactive browser test drive
 
@@ -88,7 +88,7 @@ The CI workflow compiles both scalar and SIMD variants and tests the C++/WebAsse
 Coverage includes:
 
 - Newtonian point-mass and Newtonian + J2/J4/J6 force paths.
-- Newtonian KDK compared with the production JavaScript leapfrog KDK at 64 substeps.
+- Newtonian KDK compared with the JavaScript reference leapfrog KDK at 64 substeps.
 - EIH point-mass RK4 as a retained comparison path.
 - EIH KDK with exactly two Picard iterations, tested both with and without J2/J4/J6.
 - Buffer reuse, acceleration-cache handling and invalid-input checks.
@@ -106,6 +106,6 @@ The EIH-plus-J2/J4/J6 model remains a hybrid approximation: EIH 1PN point-mass d
 - The C++/WebAssembly numerical kernels and JavaScript bridge are implemented.
 - Scalar and SIMD builds and the adapter regression tests have passed in CI.
 - A new five-year JPL validation of EIH KDK at 64 substeps and two Picard iterations is planned; it has not yet been run.
-- The production app continues to use JavaScript. Newtonian and EIH both use 64-substep KDK; EIH uses exactly two Picard iterations. The C++/WebAssembly backend remains separate from the production engine selector.
+- The official GitHub Pages app runs both Newtonian and EIH KDK through the C++/WebAssembly Worker. Both use 64 substeps; EIH uses exactly two Picard iterations. JavaScript remains the reference and runtime fallback.
 - The EIH + J2/J4/J6 path remains a hybrid approximation without PN multipole coupling or spin evolution.
 - The 10× speed target remains an aspiration, not a measured result.
