@@ -1,5 +1,5 @@
 /* Implicit velocity-Verlet / leapfrog KDK for velocity-dependent EIH 1PN forces.
-   The final half-kick is solved with two or three Picard fixed-point iterations. */
+   The final half-kick is solved with exactly two Picard fixed-point iterations. */
 (function (root) {
   "use strict";
   var integrators = root.GravityIntegrators || (root.GravityIntegrators = Object.create(null));
@@ -20,8 +20,8 @@
       if (!Number.isInteger(substeps) || substeps < 1 || !Number.isFinite(timeStep) || timeStep <= 0) {
         throw new Error("EIH KDK needs a positive timestep and integer substep count.");
       }
-      if (iterations !== 2 && iterations !== 3) {
-        throw new Error("EIH KDK final-kick iterations must be 2 or 3.");
+      if (iterations !== 2) {
+        throw new Error("EIH KDK uses exactly 2 final-kick fixed-point iterations.");
       }
 
       var dt = timeStep / substeps, half = dt * 0.5;
