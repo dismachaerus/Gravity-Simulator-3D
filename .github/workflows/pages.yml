@@ -5,7 +5,6 @@ on:
     branches: [main]
     paths:
       - "index.html"
-      - "physics-test.html"
       - "bootstrap.js"
       - "ui/**"
       - "assets/**"
@@ -59,7 +58,6 @@ jobs:
           cp wasm/dist/gravity-core.js wasm/dist/gravity-core.wasm site/wasm/dist/
           cp wasm/dist-simd/gravity-core.js wasm/dist-simd/gravity-core.wasm site/wasm/dist-simd/
           cp index.html site/index.html
-          cp physics-test.html site/physics-test.html
           cp bootstrap.js site/bootstrap.js
           cp -R ui site/ui
           cp -R presets site/presets
@@ -93,7 +91,6 @@ jobs:
             sleep 1
           done
           NODE_PATH=/tmp/gravity-smoke/node_modules node scripts/browser_smoke_test.cjs
-          NODE_PATH=/tmp/gravity-smoke/node_modules node scripts/physics-test-page-smoke.cjs
 
       - name: Save Chromium failure screenshot
         if: failure()
