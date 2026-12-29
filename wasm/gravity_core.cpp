@@ -786,8 +786,7 @@ extern "C" int32_t gravity_newtonian_zonal_kdk_step(
  * The final kick is the implicit equation:
  *   v_next = v_half + h/2 a(q_next, v_next)
  *
- * Solve the final-kick equation by a fixed number (2 or 3) of Picard
- * iterations. The final acceleration cache is then refreshed at the accepted
+ * Solve the final-kick equation with exactly two Picard iterations. The final acceleration cache is then refreshed at the accepted
  * (q_next, v_next) state for the next substep.
  */
 extern "C" int32_t gravity_eih1pn_zonal_kdk_step(
@@ -820,7 +819,7 @@ extern "C" int32_t gravity_eih1pn_zonal_kdk_step(
       !next_accelerations_xyz || !initial_accelerations_xyz ||
       (acceleration_is_valid != 0 && acceleration_is_valid != 1) ||
       (include_zonal != 0 && include_zonal != 1) ||
-      (fixed_point_iterations != 2 && fixed_point_iterations != 3)) {
+      (fixed_point_iterations != 2)) {
     return kInvalidArgument;
   }
   if (body_count == 0) return kOk;
