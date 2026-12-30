@@ -52,7 +52,7 @@ const EXPECTED_PRESETS = [
       return nativeBeginPath.apply(this, args);
     };
     CanvasRenderingContext2D.prototype.arc = function (x, y, radius, ...rest) {
-      if (Number.isFinite(radius) && radius >= 2.5) window.__gravityBodyArcCount++;
+      if (this.canvas && this.canvas.id === "c" && Number.isFinite(radius) && radius >= 1.7) window.__gravityBodyArcCount++;
       if (this.canvas && this.canvas.id === "c" && Number.isFinite(radius)) {
         this.__gravityLastBodyArc = { x, y, radius };
       }
