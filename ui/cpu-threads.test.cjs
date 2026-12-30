@@ -57,19 +57,27 @@ function makeCpu(cores, isolated = true) {
 
 assert.equal(makeCpu(8).threads("newtonian", 1), 1,
   "One body can use only one thread.");
-assert.equal(makeCpu(8).threads("newtonian", 2), 2,
-  "Two bodies must use two threads when hardware allows.");
-assert.equal(makeCpu(4).threads("newtonian", 4), 3,
-  "Four bodies on a four-logical-processor machine must use three Automatic threads.");
-assert.equal(makeCpu(4).threads("newtonian", 3), 3,
-  "Three bodies on a four-logical-processor machine must use three Automatic threads.");
-assert.equal(makeCpu(4).threads("newtonian", 2), 2,
-  "Automatic mode must not activate more threads than bodies.");
-assert.equal(makeCpu(8).threads("eih1pn", 32), 7,
-  "8 reported processors should select 7 threads.");
+assert.equal(makeCpu(8).threads("newtonian", 2), 1,
+  "Automatic mode must keep systems of up to 32 bodies on one thread.");
+assert.equal(makeCpu(4).threads("newtonian", 4), 1,
+  "Automatic mode must keep four-body systems serial.");
+assert.equal(makeCpu(4).threads("newtonian", 3), 1,
+  "Automatic mode must keep three-body systems serial.");
+assert.equal(makeCpu(4).threads("newtonian", 31), 1,
+  "Automatic mode must use one thread at 31 bodies.");
+assert.equal(makeCpu(4).threads("newtonian", 32), 1,
+  "Automatic mode must use one thread at 32 bodies.");
+assert.equal(makeCpu(4).threads("newtonian", 33), 3,
+  "Automatic mode must activate three threads above 32 bodies on a four-core machine.");
+assert.equal(makeCpu(4).threads("newtonian", 200), 3,
+  "Automatic mode must still cap active threads by available processors.");
+assert.equal(makeCpu(8).threads("eih1pn", 32), 1,
+  "The 32-body cutoff must also apply to EIH in Automatic mode.");
+assert.equal(makeCpu(8).threads("eih1pn", 33), 7,
+  "8 reported processors should select 7 threads above 32 bodies.");
 assert.equal(makeCpu(8).threads("newtonian", 256), 7,
   "Automatic selection must scale with reported processors.");
-assert.equal(makeCpu(1).threads("eih1pn", 32), 1,
+assert.equal(makeCpu(1).threads("eih1pn", 33), 1,
   "Automatic selection must never return fewer than one thread.");
 assert.equal(makeCpu(64).threads("newtonian", 200), 63,
   "Automatic mode must reserve one reported processor.");
@@ -98,7 +106,7 @@ assert.equal(automatic.storage.writes, 0,
   "Thread choices must remain session-only and must not be persisted.");
 assert(!source.includes("localStorage.setItem"),
   "The CPU selector must not persist manual choices.");
-assert(!source.includes("bodies < 32"),
-  "Automatic mode must not contain a minimum-body parallelism cutoff.");
+assert(source.includes("bodyCount <= 32"),
+  "Automatic mode must use one thread through 32 bodies.");
 
-console.log("CPU thread selector: 31/32-body cutoff, core-based Automatic mode, session-only manual 1-64, reload reset, and isolation fallback passed.");
+console.log("CPU thread selector: Automatic serial through 32 bodies, parallel above 32, body-count cap, manual 1-64 override, reload reset, and isolation fallback passed.");

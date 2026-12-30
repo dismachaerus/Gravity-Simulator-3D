@@ -184,7 +184,7 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
 <div id="cpuThreadsBlock">
 <div id="cpuThreadsHost"></div>
 <p id="speedActual" class="hint" aria-live="polite" style="margin:3px 0 8px">Actual: 0.0×</p>
-<p id="cpuThreadsHint" class="hint" style="margin:0">Automatic uses the browser-reported logical processors minus one (up to 64 total), capped by the number of bodies. For example, 4 bodies on a 4-logical-processor machine use 3 threads.</p>
+<p id="cpuThreadsHint" class="hint" style="margin:0">Automatic uses 1 thread for up to 32 bodies to avoid parallel overhead. Above 32 bodies, it uses the browser-reported logical processors minus one (up to 64 total), capped by the number of bodies. Manual choices override Automatic.</p>
 </div>
 </section>
 
