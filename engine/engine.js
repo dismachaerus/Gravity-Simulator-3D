@@ -760,7 +760,8 @@ $("zin").onclick=function(){zoomAt(W/2,H/2,1.4)};$("zout").onclick=function(){zo
 $("follow").onchange=function(){followed=null;if(this.value==="com"){/* keep the current view, then travel with the barycentre */var c=com();followOffset={x:view.cx-c.x,y:view.cy-c.y,z:view.cz-c.z}}else if(this.value==="sel")followOffset={x:0,y:0,z:0}};
 $("camYaw").oninput=function(){setCamera(+this.value,camera.pitch,camera.roll)};$("camPitch").oninput=function(){setCamera(camera.yaw,+this.value,camera.roll)};$("camRoll").oninput=function(){setCamera(camera.yaw,camera.pitch,+this.value)};
 $("topView").onclick=function(){resetCamera(true)};$("resetCamera").onclick=function(){resetCamera(false)};$("clearTrails").onclick=function(){clearTrailHistory()};
-$("fullTrailResolution").onchange=function(){window.GravityTrails.setFullResolution(this.checked,bodies)};
+var fullTrailResolution=$("fullTrailResolution");
+if(fullTrailResolution)fullTrailResolution.onchange=function(){window.GravityTrails.setFullResolution(this.checked,bodies)};
 $("place").onchange=function(){cv.className=this.checked?"place":""};
 $("theme").onclick=function(){nebulaOn=!nebulaOn};
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",colors);
