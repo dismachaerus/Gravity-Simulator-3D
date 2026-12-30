@@ -107,11 +107,11 @@ assert.equal(manual.cpu.threads("eih1pn", 4), 3,
 assert.equal(manual.cpu.threads("eih1pn", 200), 3,
   "A four-processor machine must cap manual physics requests at three total threads.");
 
-const manualHighCoreCount = makeEnvironment(128);
+const manualHighCoreCount = makeEnvironment(64);
 manualHighCoreCount.select.value = "64";
 manualHighCoreCount.select.onchange();
-assert.equal(manualHighCoreCount.cpu.threads("eih1pn", 4096), 64,
-  "Manual selection may use 64 total threads when 65 or more logical processors are reported.");
+assert.equal(manualHighCoreCount.cpu.threads("eih1pn", 4096), 63,
+  "A 64-processor machine must reserve one logical processor and cap manual physics at 63 threads.");
 
 const automatic = makeEnvironment(4);
 assert.equal(automatic.cpu.choice(), "auto",
