@@ -19,6 +19,15 @@ const path = require("node:path");
 const vm = require("node:vm");
 const assert = require("node:assert/strict");
 
+// Exercise the pthread-enabled C++ physics team during the three-year run.
+const VALIDATION_THREADS = Number(process.env.VALIDATION_THREADS || 4);
+assert(Number.isInteger(VALIDATION_THREADS) && VALIDATION_THREADS >= 1 && VALIDATION_THREADS <= 64,
+  "VALIDATION_THREADS must be an integer from 1 through 64.");
+// Emscripten reads this before module initialization to pre-create pthread workers.
+// The requested count includes the calling thread.
+globalThis.self = globalThis;
+globalThis.__GRAVITY_THREADS_REQUESTED = VALIDATION_THREADS;
+
 const ROOT = path.resolve(__dirname, "..");
 const REF_DIR = process.env.REFERENCE_DIR ||
   path.join(ROOT, "previous-validation", "validation-output-three-year");
@@ -32,6 +41,7 @@ const ITERATIONS = Number(process.env.VALIDATION_ITERATIONS == null
   ? (ENGINE === "eih" ? 2 : 0)
   : process.env.VALIDATION_ITERATIONS);
 const ENGINE_LABEL = ENGINE === "eih" ? "EIH 1PN" : "Newtonian";
+assert.equal(ENGINE, "eih", "This threaded three-year validation is EIH-only.");
 assert(["newtonian", "eih"].includes(ENGINE),
   "VALIDATION_ENGINE must be newtonian or eih.");
 assert.equal(SUBSTEPS, 64, "This paired comparison is specifically configured for 64 KDK substeps.");
@@ -328,7 +338,9 @@ function systemBarycentreState(host) {
 const createGravityWasmBridge = require(path.join(ROOT,"wasm","bridge.js"));
 const moduleFactory = require(path.resolve(WASM_MODULE));
 const modulePromise = moduleFactory();
+let activeModule = null;
 let bridge = null;
+let parallelDispatchConfirmed = VALIDATION_THREADS === 1;
 let cancelRequested = false;
 let completedCheckpointCount = 0;
 let completedOuterSteps = 0;
@@ -407,6 +419,9 @@ function currentReport(status,errorMessage) {
       : "C++/WebAssembly EIH 1PN implicit KDK",
     substeps:SUBSTEPS,
     fixedPointIterations:ITERATIONS,
+    computeThreads:VALIDATION_THREADS,
+    configuredComputeThreads:activeModule ? activeModule._gravity_get_threads() : null,
+    parallelDispatches:activeModule ? activeModule._gravity_get_parallel_dispatches() : 0,
     wasmModule:path.basename(path.dirname(path.resolve(WASM_MODULE))) + "/" +
       path.basename(path.resolve(WASM_MODULE)),
     epochUTC:payload.epochUTC,
@@ -514,6 +529,7 @@ function writeProgress(status,errorMessage) {
     "- Engine: " + ENGINE_LABEL + " KDK",
     "- Picard iterations: " + ITERATIONS,
     "- Integrator substeps: " + SUBSTEPS,
+    "- C++ compute threads: " + VALIDATION_THREADS + " total (caller included)",
     "- Bodies: 64 total; 8 planets; all 55 moons",
     "- Completed outer steps: " + completedOuterSteps.toLocaleString("en-US") +
       " / " + outerSteps.toLocaleString("en-US"),
@@ -629,6 +645,7 @@ function finalise() {
     "- Integrator: " + report.integrator,
     "- KDK substeps per outer timestep: " + SUBSTEPS,
     "- Final-kick Picard iterations: " + (ENGINE === "eih" ? String(ITERATIONS) : "not applicable"),
+    "- C++ compute threads: " + VALIDATION_THREADS + " total (caller included)",
     "- Epoch: " + payload.epochUTC,
     "- Endpoint: " + endpointUTC,
     "- Simulated span: " + totalDays(outerSteps).toFixed(9) + " days",
@@ -694,11 +711,16 @@ function finalise() {
 
 async function main() {
   const Module = await modulePromise;
+  activeModule = Module;
+  const configuredThreads = Module._gravity_set_threads(VALIDATION_THREADS);
+  assert.equal(configuredThreads, VALIDATION_THREADS,
+    "The threaded WebAssembly module did not accept the requested total C++ thread count.");
   bridge = createGravityWasmBridge(Module);
   const dt = outerTimeStep / SUBSTEPS;
   let accelerationValid = false;
 
   console.log("Starting three-year " + ENGINE_LABEL + " KDK JPL validation.");
+  console.log("C++ compute threads: " + configuredThreads + " total (caller included).");
   console.log("Exactly " + SUBSTEPS + " KDK substeps per outer timestep; " +
     (ENGINE === "eih"
       ? ITERATIONS + " final-kick Picard iterations."
@@ -731,6 +753,14 @@ async function main() {
           options.speedOfLight = speedOfLight;
           options.fixedPointIterations = ITERATIONS;
           bridge.advanceEihKdkSubstep(options);
+        }
+        if (!parallelDispatchConfirmed && VALIDATION_THREADS > 1) {
+          const dispatches = Module._gravity_get_parallel_dispatches();
+          if (dispatches < 1) {
+            throw new Error("The threaded three-year validation did not dispatch any C++ body-team work.");
+          }
+          parallelDispatchConfirmed = true;
+          console.log("C++ body-team dispatch confirmed: " + dispatches + " dispatch(es).");
         }
         accelerationValid = true;
       }

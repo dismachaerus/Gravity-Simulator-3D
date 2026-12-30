@@ -1,4 +1,4 @@
-name: Three-year Solar System JPL validation - Newtonian and EIH KDK (64 substeps)
+name: Three-year Solar System JPL validation - threaded EIH KDK (64 substeps, 4 threads)
 
 on:
   workflow_dispatch:
@@ -23,7 +23,7 @@ permissions:
 
 concurrency:
   group: three-year-jpl-kdk-64-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -66,6 +66,7 @@ jobs:
           path: |
             wasm/dist/
             wasm/dist-simd/
+            wasm/dist-mt/
           if-no-files-found: error
           retention-days: 7
 
@@ -77,10 +78,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: newtonian-kdk-64
-            engine: newtonian
-            iterations: 0
-          - name: eih-kdk-64
+          - name: eih-kdk-64-threaded
             engine: eih
             iterations: 2
 
@@ -131,7 +129,8 @@ jobs:
 
       - name: Run three-year KDK JPL validation
         env:
-          WASM_MODULE: ./wasm/dist-simd/gravity-core.js
+          WASM_MODULE: ./wasm/dist-mt/gravity-core.js
+          VALIDATION_THREADS: "4"
           REFERENCE_DIR: previous-validation/validation-output-three-year
           OUTPUT_DIR: validation-results/${{ matrix.name }}
           VALIDATION_ENGINE: ${{ matrix.engine }}
