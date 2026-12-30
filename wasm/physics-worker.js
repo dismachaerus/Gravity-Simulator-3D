@@ -185,17 +185,35 @@ self.onmessage = async function (event) {
     var maxBodies = job.bodies.length;
     var packed = new Float64Array(request.steps * maxBodies * PACKED_BODY_STRIDE);
 
+    var hasOuterAdvance = typeof bridge.advanceOuterStep === "function";
     for (var step = 0; step < request.steps; step++) {
-      if (step > 0 && collide(job)) valid = false;
       var mergeEvents = [];
-      for (var k = 0; k < options.substeps; k++) {
-        if (k > 0 && collide(job, mergeEvents)) valid = false;
-        call.bodies = job.bodies;
-        call.accelerationIsValid = valid;
-        if (step === 0 && k === 0) debugMulticore(request, "first-native-call-start", { model: options.model });
-        advance.call(bridge, call);
-        if (step === 0 && k === 0) debugMulticore(request, "first-native-call-complete", { model: options.model });
-        valid = true;
+      var collisionManaged = false;
+      if (hasOuterAdvance) {
+        if (step === 0) debugMulticore(request, "first-outer-step-start", { model: options.model });
+        var stepResult = bridge.advanceOuterStep(Object.assign({}, options, {
+          bodies: job.bodies,
+          accelerationIsValid: valid
+        }));
+        job.bodies = stepResult.bodies;
+        mergeEvents = stepResult.merges || [];
+        valid = stepResult.accelerationIsValid === true;
+        collisionManaged = stepResult.collisionManaged === true;
+        if (step === 0) debugMulticore(request, "first-outer-step-complete", {
+          model: options.model, merges: mergeEvents.length
+        });
+      } else {
+        /* Compatibility fallback for a Wasm module built without the frame entry point. */
+        if (step > 0 && collide(job)) valid = false;
+        for (var k = 0; k < options.substeps; k++) {
+          if (k > 0 && collide(job, mergeEvents)) valid = false;
+          call.bodies = job.bodies;
+          call.accelerationIsValid = valid;
+          if (step === 0 && k === 0) debugMulticore(request, "first-native-call-start", { model: options.model });
+          advance.call(bridge, call);
+          if (step === 0 && k === 0) debugMulticore(request, "first-native-call-complete", { model: options.model });
+          valid = true;
+        }
       }
       var offset = step * maxBodies * PACKED_BODY_STRIDE;
       for (var bodyIndex = 0; bodyIndex < job.bodies.length; bodyIndex++) {
@@ -205,7 +223,8 @@ self.onmessage = async function (event) {
         offset: offset,
         bodyCount: job.bodies.length,
         merges: mergeEvents,
-        accelerationIsValid: valid
+        accelerationIsValid: valid,
+        collisionManaged: collisionManaged
       });
     }
     debugMulticore(request, "batch-complete", { returnedSteps: states.length });
