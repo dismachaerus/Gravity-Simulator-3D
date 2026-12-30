@@ -22,12 +22,14 @@
   }
 
   root.GravityCpu = {
-    /* Auto uses the browser's report; a manual choice is never silently clamped to it. */
+    /* The caller counts as one thread; never activate more threads than bodies. */
     threads: function (model, bodies) {
       if (!root.crossOriginIsolated) return 1;
-      if (choice !== "auto") return Math.max(1, Math.min(maxThreads, parseInt(choice, 10) || 1));
-      if (bodies < 32) return 1;
-      return Math.max(1, Math.min(maxThreads, reportedCores - 1));
+      var bodyCount = Math.max(1, Math.floor(Number(bodies) || 1));
+      var wanted = choice !== "auto"
+        ? Math.max(1, Math.min(maxThreads, parseInt(choice, 10) || 1))
+        : Math.max(1, Math.min(maxThreads, reportedCores - 1));
+      return Math.min(bodyCount, wanted);
     },
     reportedCores: function () { return reportedCores; },
     choice: function () { return choice; }
@@ -45,7 +47,7 @@
   });
   select.value = choice;
   select.disabled = !root.crossOriginIsolated;
-  select.title = "Automatic uses 1 thread below 32 bodies, then reserves one reported logical processor (up to 64 total). Manual values override that report.";
+  select.title = "Automatic uses the browser-reported logical processors minus one (up to 64 total); both Automatic and manual choices are capped by the number of bodies.";
   select.onchange = function () {
     choice = select.value;
     /* Rebuild the Wasm Worker at a safe step boundary so its pthread pool matches the choice. */
