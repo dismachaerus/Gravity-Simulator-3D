@@ -19,7 +19,7 @@ COMMON_FLAGS=(
   -sENVIRONMENT=web,node
   -sALLOW_MEMORY_GROWTH=1
   -sEXPORTED_FUNCTIONS='["_gravity_eih1pn_zonal","_gravity_eih1pn_zonal_rk4_step","_gravity_newtonian_zonal","_gravity_newtonian_zonal_kdk_step","_gravity_eih1pn_zonal_kdk_step","_gravity_kdk_advance_outer_step","_gravity_set_threads","_gravity_get_threads","_gravity_get_parallel_dispatches","_malloc","_free"]'
-  -sEXPORTED_RUNTIME_METHODS='["HEAPF64"]'
+  -sEXPORTED_RUNTIME_METHODS='["HEAPF64","HEAP32"]'
 )
 
 em++ gravity_core.cpp "${COMMON_FLAGS[@]}" -o dist/gravity-core.js
