@@ -102,10 +102,16 @@ const manual = makeEnvironment(4);
 manual.select.value = "64";
 manual.select.onchange();
 assert.equal(manual.cpu.choice(), "64", "A manual choice must be applied immediately.");
-assert.equal(manual.cpu.threads("eih1pn", 4), 4,
-  "A manual choice is capped by body count, not the browser-reported core count.");
-assert.equal(manual.cpu.threads("eih1pn", 200), 64,
-  "Manual selections must support up to 64 total threads.");
+assert.equal(manual.cpu.threads("eih1pn", 4), 3,
+  "A manual choice must leave one reported logical processor available for the browser.");
+assert.equal(manual.cpu.threads("eih1pn", 200), 3,
+  "A four-processor machine must cap manual physics requests at three total threads.");
+
+const manualHighCoreCount = makeEnvironment(128);
+manualHighCoreCount.select.value = "64";
+manualHighCoreCount.select.onchange();
+assert.equal(manualHighCoreCount.cpu.threads("eih1pn", 4096), 64,
+  "Manual selection may use 64 total threads when 65 or more logical processors are reported.");
 
 const automatic = makeEnvironment(4);
 assert.equal(automatic.cpu.choice(), "auto",
@@ -121,4 +127,4 @@ assert(!source.includes("localStorage.setItem"),
 assert(source.includes("Math.floor(bodyCount / 64)"),
   "Automatic mode must target at least 64 bodies per thread.");
 
-console.log("CPU thread selector: Automatic one thread below 128 bodies, parallel from 128 at 64 bodies per thread, body-count cap, manual 1-64 override, reload reset, and isolation fallback passed.");
+console.log("CPU thread selector: Automatic one thread below 128 bodies, parallel from 128 at 64 bodies per thread, body-count cap, manual 1-64 request with core cap, reload reset, and isolation fallback passed.");
