@@ -25,6 +25,12 @@ COMMON_FLAGS=(
 em++ gravity_core.cpp "${COMMON_FLAGS[@]}" -o dist/gravity-core.js
 em++ gravity_core.cpp "${COMMON_FLAGS[@]}" -msimd128 -o dist-simd/gravity-core.js
 
+# Verify exact body ownership for the caller plus every selected worker.
+em++ thread_pool_partition_test.cpp -std=c++17 -O2 -pthread \
+  -sPTHREAD_POOL_SIZE=63 -sENVIRONMENT=node -sEXIT_RUNTIME=1 \
+  -o /tmp/gravity-thread-pool-partition-test.js
+node /tmp/gravity-thread-pool-partition-test.js
+
 # Multicore build (needs a cross-origin isolated page)
 mkdir -p dist-mt
 em++ gravity_core.cpp "${COMMON_FLAGS[@]}" -msimd128 -pthread -Wno-pthreads-mem-growth -sENVIRONMENT=web,worker,node \
