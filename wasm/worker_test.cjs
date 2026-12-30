@@ -30,11 +30,22 @@ function runWorker(worker, message) {
       const reply = await runWorker(worker, { id: model, steps: 20, options, folder, bodies: make() });
       assert.ifError(reply.error);
       assert.strictEqual(reply.states.length, 20, "Worker must return each outer-step state.");
-      const last = reply.states[19].bodies;
-      assert.strictEqual(last.length, bodies.length);
-      const fields = ["x","y","z","vx","vy","vz","ax","ay","az"];
+      assert(reply.packed instanceof ArrayBuffer, "Worker must transfer a packed numeric state buffer.");
+      const packed = new Float64Array(reply.packed);
+      const stride = 14;
+      reply.states.forEach(state => {
+        assert(!Object.prototype.hasOwnProperty.call(state, "selectedId"));
+        assert(!Object.prototype.hasOwnProperty.call(state, "followedId"));
+        assert(Array.isArray(state.merges), "Worker state must expose generic merge events.");
+        assert(Number.isInteger(state.offset) && Number.isInteger(state.bodyCount));
+        assert(state.offset + state.bodyCount * stride <= packed.length);
+      });
+      const last = reply.states[19], fields = ["x","y","z","vx","vy","vz","ax","ay","az"];
+      assert.strictEqual(last.bodyCount, bodies.length);
+      const fieldOffsets = {x:2,y:3,z:4,vx:5,vy:6,vz:7,ax:8,ay:9,az:10};
       bodies.forEach((body, i) => fields.forEach(field =>
-        assert.strictEqual(last[i][field], body[field], model + " mismatch for body " + i + " field " + field)
+        assert.strictEqual(packed[last.offset + i * stride + fieldOffsets[field]], body[field],
+          model + " mismatch for body " + i + " field " + field)
       ));
       console.log(model + ": Worker matches direct C++ calls");
     }
@@ -44,19 +55,21 @@ function runWorker(worker, message) {
     const collisionReply = await runWorker(worker, {
       id: "collision", steps: 1, folder,
       bodies: collisionBodies,
-      selectedId: 2, followedId: 2,
       options: { model:"newtonian", timeStep:0.01, substeps:8, fixedPointIterations:0,
         G:0, softening:0, speedOfLight:1e5, zonalHarmonics:false,
         accelerationIsValid:false, mergeOnCollision:true, massRadiusScale:1.2 }
     });
     assert.ifError(collisionReply.error);
-    assert.strictEqual(collisionReply.states[0].bodies.length, 63,
+    assert.strictEqual(collisionReply.states[0].bodyCount, 63,
       "The Worker must preserve merge-on-collision inside the KDK substeps.");
-    assert.strictEqual(collisionReply.states[0].selectedId, 1,
-      "Selection must follow the surviving body after an in-Worker merge.");
-    assert.strictEqual(collisionReply.states[0].followedId, 1,
-      "Camera follow must follow the surviving body after an in-Worker merge.");
-    console.log("Worker collision and selected/followed-body handoff: passed");
+    assert(collisionReply.packed instanceof ArrayBuffer);
+    const collisionPacked = new Float64Array(collisionReply.packed);
+    assert.strictEqual(collisionPacked[collisionReply.states[0].offset], 1);
+    assert.deepStrictEqual(collisionReply.states[0].merges, [{ removedId: 2, survivorId: 1 }],
+      "The Worker must report generic merge remapping, without selection or camera state.");
+    assert(!Object.prototype.hasOwnProperty.call(collisionReply.states[0], "selectedId"));
+    assert(!Object.prototype.hasOwnProperty.call(collisionReply.states[0], "followedId"));
+    console.log("Worker collision merge events (camera-independent protocol): passed");
   } finally {
     clearInterval(timer); await worker.terminate();
   }

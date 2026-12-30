@@ -2,6 +2,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")"
+node ../ui/cpu-threads.test.cjs
 mkdir -p dist dist-simd
 
 COMMON_FLAGS=(
@@ -17,12 +18,36 @@ COMMON_FLAGS=(
   -sEXPORT_NAME=createGravityWasm
   -sENVIRONMENT=web,node
   -sALLOW_MEMORY_GROWTH=1
-  -sEXPORTED_FUNCTIONS='["_gravity_eih1pn_zonal","_gravity_eih1pn_zonal_rk4_step","_gravity_newtonian_zonal","_gravity_newtonian_zonal_kdk_step","_gravity_eih1pn_zonal_kdk_step","_malloc","_free"]'
+  -sEXPORTED_FUNCTIONS='["_gravity_eih1pn_zonal","_gravity_eih1pn_zonal_rk4_step","_gravity_newtonian_zonal","_gravity_newtonian_zonal_kdk_step","_gravity_eih1pn_zonal_kdk_step","_gravity_set_threads","_gravity_get_threads","_gravity_get_parallel_dispatches","_malloc","_free"]'
   -sEXPORTED_RUNTIME_METHODS='["HEAPF64"]'
 )
 
 em++ gravity_core.cpp "${COMMON_FLAGS[@]}" -o dist/gravity-core.js
 em++ gravity_core.cpp "${COMMON_FLAGS[@]}" -msimd128 -o dist-simd/gravity-core.js
+
+# Multicore build (needs a cross-origin isolated page)
+mkdir -p dist-mt
+em++ gravity_core.cpp "${COMMON_FLAGS[@]}" -msimd128 -pthread -Wno-pthreads-mem-growth -sENVIRONMENT=web,worker,node \
+  -sPTHREAD_POOL_SIZE="Math.max(1,Math.min(63,((typeof self!=='undefined'&&self.__GRAVITY_THREADS_REQUESTED)||2)-1))" -o dist-mt/gravity-core.js
+
+# When the glue is imported into physics-worker.js, Emscripten's _scriptName
+# points at that wrapper. Pthread workers must load the actual Wasm glue module.
+# Use the documented Module.mainScriptUrlOrBlob override in browser Workers;
+# retain __filename for Node.js worker_threads.
+node <<'NODE'
+const fs = require("node:fs");
+const path = "dist-mt/gravity-core.js";
+const source = fs.readFileSync(path, "utf8");
+const needle = "var pthreadMainJs=_scriptName;";
+const replacement = 'var pthreadMainJs=ENVIRONMENT_IS_NODE?_scriptName:(Module["mainScriptUrlOrBlob"]||_scriptName);';
+const count = source.split(needle).length - 1;
+if (count !== 1) {
+  throw new Error("Expected exactly one Emscripten pthread worker URL initializer; found " + count);
+}
+fs.writeFileSync(path, source.replace(needle, replacement));
+console.log("Patched Emscripten pthread worker URL to use Module.mainScriptUrlOrBlob.");
+NODE
+node mt_test.cjs
 
 for variant in scalar simd; do
   if [[ "$variant" == "scalar" ]]; then

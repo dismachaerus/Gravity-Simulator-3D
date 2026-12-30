@@ -4,6 +4,42 @@
 #include <cstdint>
 #include <limits>
 #include <vector>
+#include "thread_pool.hpp"
+
+#ifdef GRAVITY_THREADS
+static ThreadPool g_pool;
+#endif
+
+// Both models split their force loops across threads from this many bodies.
+[[maybe_unused]] static constexpr std::size_t kMinParallelBodies = 32;
+
+// CPU threads for the EIH 1PN pass. 1 is the reference path. Returns the count in use.
+extern "C" int32_t gravity_set_threads(int32_t threads) {
+#ifdef GRAVITY_THREADS
+  const int wanted = threads < 1 ? 1 : (threads > 64 ? 64 : threads);
+  if (wanted != g_pool.size()) g_pool.resize(wanted);
+  return g_pool.size();
+#else
+  (void)threads;
+  return 1;
+#endif
+}
+
+extern "C" int32_t gravity_get_threads() {
+#ifdef GRAVITY_THREADS
+  return g_pool.size();
+#else
+  return 1;
+#endif
+}
+
+extern "C" int32_t gravity_get_parallel_dispatches() {
+#ifdef GRAVITY_THREADS
+  return static_cast<int32_t>(g_pool.parallel_dispatch_count());
+#else
+  return 0;
+#endif
+}
 
 namespace {
 enum Status : int32_t {
@@ -100,6 +136,8 @@ struct KdkWorkspace {
 };
 }  // namespace
 
+#include "team_step.hpp"
+
 /*
  * Flat-array C ABI. Scalar body fields use N-element arrays; positions,
  * velocities, spin axes and output accelerations use interleaved XYZ triples.
@@ -159,42 +197,91 @@ extern "C" int32_t gravity_eih1pn_zonal(
           !finite3(velocities_xyz, 3 * i)) return kInvalidBody;
     }
 
-    /* Newtonian monopole acceleration: the leading EIH term. */
-    for (std::size_t i = 0; i < n; ++i) {
-      const std::size_t oi = 3 * i;
-      for (std::size_t j = i + 1; j < n; ++j) {
-        const std::size_t oj = 3 * j;
-        const double dx = positions_xyz[oj] - positions_xyz[oi];
-        const double dy = positions_xyz[oj + 1] - positions_xyz[oi + 1];
-        const double dz = positions_xyz[oj + 2] - positions_xyz[oi + 2];
-        const double r2 = dx * dx + dy * dy + dz * dz;
-        const std::size_t pair = pair_index(i, j, n);
-        if (r2 == 0.0) {
-          workspace.pair_dx[pair] = 0.0;
-          workspace.pair_dy[pair] = 0.0;
-          workspace.pair_dz[pair] = 0.0;
-          workspace.pair_r[pair] = 0.0;
-          continue;
+    /* Newtonian monopole acceleration is the leading EIH term. Threaded
+       target rows are used for systems with at least kMinParallelBodies bodies. Below that
+       measured crossover, dispatch overhead exceeded the serial force loop.
+       Neighbours remain accumulated in ascending index order. */
+#ifdef GRAVITY_THREADS
+    if (g_pool.size() > 1 && n >= kMinParallelBodies) {
+      g_pool.run(n, [n, gravitational_constant, masses, positions_xyz](
+          std::size_t begin, std::size_t end) {
+        for (std::size_t target = begin; target < end; ++target) {
+          const std::size_t ot = 3 * target;
+          for (std::size_t j = 0; j < n; ++j) {
+            if (j == target) continue;
+            const std::size_t oj = 3 * j;
+            const double dx = positions_xyz[oj] - positions_xyz[ot];
+            const double dy = positions_xyz[oj + 1] - positions_xyz[ot + 1];
+            const double dz = positions_xyz[oj + 2] - positions_xyz[ot + 2];
+            const double r2 = dx * dx + dy * dy + dz * dz;
+            const std::size_t pair = j > target
+                ? pair_index(target, j, n) : pair_index(j, target, n);
+            if (r2 == 0.0) {
+              if (j > target) {
+                workspace.pair_dx[pair] = 0.0;
+                workspace.pair_dy[pair] = 0.0;
+                workspace.pair_dz[pair] = 0.0;
+                workspace.pair_r[pair] = 0.0;
+              }
+              continue;
+            }
+            const double r = std::sqrt(r2);
+            if (j > target) {
+              workspace.pair_dx[pair] = dx;
+              workspace.pair_dy[pair] = dy;
+              workspace.pair_dz[pair] = dz;
+              workspace.pair_r[pair] = r;
+            }
+            const double factor = gravitational_constant / (r2 * r);
+            kahan_add(workspace.ax[target], workspace.cx[target], masses[j] * factor * dx);
+            kahan_add(workspace.ay[target], workspace.cy[target], masses[j] * factor * dy);
+            kahan_add(workspace.az[target], workspace.cz[target], masses[j] * factor * dz);
+            if (masses[j] != 0.0) {
+              workspace.potential[target] += gravitational_constant * masses[j] / r;
+            }
+          }
         }
-        const double r = std::sqrt(r2);
-        workspace.pair_dx[pair] = dx;
-        workspace.pair_dy[pair] = dy;
-        workspace.pair_dz[pair] = dz;
-        workspace.pair_r[pair] = r;
-        const double factor = gravitational_constant / (r2 * r);
-        kahan_add(ax[i], cx[i], masses[j] * factor * dx);
-        kahan_add(ay[i], cy[i], masses[j] * factor * dy);
-        kahan_add(az[i], cz[i], masses[j] * factor * dz);
-        kahan_add(ax[j], cx[j], -masses[i] * factor * dx);
-        kahan_add(ay[j], cy[j], -masses[i] * factor * dy);
-        kahan_add(az[j], cz[j], -masses[i] * factor * dz);
-        if (masses[j] != 0.0) {
-          potential[i] += gravitational_constant * masses[j] / r;
-        }
-        if (masses[i] != 0.0) {
-          potential[j] += gravitational_constant * masses[i] / r;
+      });
+    } else
+#endif
+    {
+      for (std::size_t i = 0; i < n; ++i) {
+        const std::size_t oi = 3 * i;
+        for (std::size_t j = i + 1; j < n; ++j) {
+          const std::size_t oj = 3 * j;
+          const double dx = positions_xyz[oj] - positions_xyz[oi];
+          const double dy = positions_xyz[oj + 1] - positions_xyz[oi + 1];
+          const double dz = positions_xyz[oj + 2] - positions_xyz[oi + 2];
+          const double r2 = dx * dx + dy * dy + dz * dz;
+          const std::size_t pair = pair_index(i, j, n);
+          if (r2 == 0.0) {
+            workspace.pair_dx[pair] = 0.0;
+            workspace.pair_dy[pair] = 0.0;
+            workspace.pair_dz[pair] = 0.0;
+            workspace.pair_r[pair] = 0.0;
+            continue;
+          }
+          const double r = std::sqrt(r2);
+          workspace.pair_dx[pair] = dx;
+          workspace.pair_dy[pair] = dy;
+          workspace.pair_dz[pair] = dz;
+          workspace.pair_r[pair] = r;
+          const double factor = gravitational_constant / (r2 * r);
+          kahan_add(ax[i], cx[i], masses[j] * factor * dx);
+          kahan_add(ay[i], cy[i], masses[j] * factor * dy);
+          kahan_add(az[i], cz[i], masses[j] * factor * dz);
+          kahan_add(ax[j], cx[j], -masses[i] * factor * dx);
+          kahan_add(ay[j], cy[j], -masses[i] * factor * dy);
+          kahan_add(az[j], cz[j], -masses[i] * factor * dz);
+          if (masses[j] != 0.0) {
+            potential[i] += gravitational_constant * masses[j] / r;
+          }
+          if (masses[i] != 0.0) {
+            potential[j] += gravitational_constant * masses[i] / r;
+          }
         }
       }
+  
     }
     nx = ax; ny = ay; nz = az;
 
@@ -212,6 +299,48 @@ extern "C" int32_t gravity_eih1pn_zonal(
       workspace.speed2[i] = vx * vx + vy * vy + vz * vz;
     }
 
+#ifdef GRAVITY_THREADS
+    // From kMinParallelBodies bodies, each thread fills whole rows in ascending neighbour
+    // order, so results do not depend on the number of threads.
+    if (g_pool.size() > 1 && n >= kMinParallelBodies) {
+      g_pool.run(n, [n, masses, velocities_xyz, gravitational_constant, inv_c2](
+          std::size_t begin, std::size_t end) {
+        for (std::size_t t = begin; t < end; ++t) {
+          const double* vt = velocities_xyz + 3 * t;
+          for (std::size_t j = 0; j < n; ++j) {
+            if (j == t || masses[j] == 0.0) continue;
+            const std::size_t pair = j > t ? pair_index(t, j, n) : pair_index(j, t, n);
+            const double sign = j > t ? 1.0 : -1.0;
+            const double r = workspace.pair_r[pair];
+            if (r == 0.0) continue;
+            const double dx = sign * workspace.pair_dx[pair];
+            const double dy = sign * workspace.pair_dy[pair];
+            const double dz = sign * workspace.pair_dz[pair];
+            const double r2 = dx * dx + dy * dy + dz * dz;
+            const double* vs = velocities_xyz + 3 * j;
+            const double nsv = -(dx * vs[0] + dy * vs[1] + dz * vs[2]) / r;
+            const double projection = -(dx * (4.0 * vt[0] - 3.0 * vs[0]) +
+                                        dy * (4.0 * vt[1] - 3.0 * vs[1]) +
+                                        dz * (4.0 * vt[2] - 3.0 * vs[2])) / r;
+            const double aBdotR = dx * workspace.nx[j] + dy * workspace.ny[j] + dz * workspace.nz[j];
+            const double scalar =
+                workspace.speed2[t] + 2.0 * workspace.speed2[j] -
+                4.0 * (vt[0] * vs[0] + vt[1] * vs[1] + vt[2] * vs[2]) -
+                1.5 * nsv * nsv - 4.0 * workspace.potential[t] - workspace.potential[j] + 0.5 * aBdotR;
+            const double factor = gravitational_constant * masses[j] * inv_c2 / r2;
+            const double acceleration_factor = 3.5 * gravitational_constant * masses[j] * inv_c2 / r;
+            kahan_add(workspace.ax[t], workspace.cx[t], factor * scalar * (dx / r) +
+                factor * projection * (vt[0] - vs[0]) + acceleration_factor * workspace.nx[j]);
+            kahan_add(workspace.ay[t], workspace.cy[t], factor * scalar * (dy / r) +
+                factor * projection * (vt[1] - vs[1]) + acceleration_factor * workspace.ny[j]);
+            kahan_add(workspace.az[t], workspace.cz[t], factor * scalar * (dz / r) +
+                factor * projection * (vt[2] - vs[2]) + acceleration_factor * workspace.nz[j]);
+          }
+        }
+      });
+    } else
+#endif
+    {
     for (std::size_t i = 0; i < n; ++i) {
       const std::size_t oi = 3 * i;
       const double vix = velocities_xyz[oi];
@@ -297,6 +426,7 @@ extern "C" int32_t gravity_eih1pn_zonal(
               acceleration_factor * nz[i]);
         }
       }
+    }
     }
 
     for (std::size_t i = 0; i < n; ++i) {
@@ -567,6 +697,31 @@ extern "C" int32_t gravity_newtonian_zonal(
     }
 
     /* Match physics/newtonian.js: d^2 = |r|^2 + softening. */
+#ifdef GRAVITY_THREADS
+    if (g_pool.size() > 1 && n >= kMinParallelBodies) {
+      // Same neighbour order as the pair loop below: bit-identical for any thread count.
+      // Smaller systems stay serial because thread dispatch costs more than it saves.
+      g_pool.run(n, [&](std::size_t begin, std::size_t end) {
+        for (std::size_t t = begin; t < end; ++t) {
+          for (std::size_t j = 0; j < n; ++j) {
+            if (j == t) continue;
+            const std::size_t low = j < t ? j : t, high = j < t ? t : j;
+            const double sign = j > t ? 1.0 : -1.0;
+            const double dx = positions_xyz[3 * high] - positions_xyz[3 * low];
+            const double dy = positions_xyz[3 * high + 1] - positions_xyz[3 * low + 1];
+            const double dz = positions_xyz[3 * high + 2] - positions_xyz[3 * low + 2];
+            const double d2 = dx * dx + dy * dy + dz * dz + softening;
+            if (d2 == 0.0) continue;
+            const double factor = gravitational_constant / (d2 * std::sqrt(d2));
+            kahan_add(ax[t], cx[t], sign * (masses[j] * factor * dx));
+            kahan_add(ay[t], cy[t], sign * (masses[j] * factor * dy));
+            kahan_add(az[t], cz[t], sign * (masses[j] * factor * dz));
+          }
+        }
+      });
+    } else
+#endif
+    {
     for (std::size_t i = 0; i < n; ++i) {
       const std::size_t oi = 3 * i;
       for (std::size_t j = i + 1; j < n; ++j) {
@@ -584,6 +739,7 @@ extern "C" int32_t gravity_newtonian_zonal(
         kahan_add(ay[j], cy[j], -masses[i] * factor * dy);
         kahan_add(az[j], cz[j], -masses[i] * factor * dz);
       }
+    }
     }
 
     if (include_zonal != 0) {
@@ -725,6 +881,22 @@ extern "C" int32_t gravity_newtonian_zonal_kdk_step(
         !zonal_j6 || !spin_axes_xyz))) return kInvalidArgument;
   if (include_zonal != 0 && softening != 0.0) return kUnsupportedSoftening;
 
+#ifdef GRAVITY_THREADS
+  {
+    const team::Step q{static_cast<std::size_t>(body_count), gravitational_constant, 1.0, softening,
+        time_step, false, include_zonal != 0, acceleration_is_valid != 0, masses, positions_xyz,
+        velocities_xyz, zonal_reference_radii, zonal_j2, zonal_j4, zonal_j6, spin_axes_xyz,
+        initial_accelerations_xyz, next_positions_xyz, next_velocities_xyz, next_accelerations_xyz};
+    if (team::eligible(q)) {
+      try {
+        if (team::run(q)) return kOk;
+      } catch (...) {
+        return kInternalError;
+      }
+    }
+  }
+#endif
+
   try {
     const std::size_t n = static_cast<std::size_t>(body_count);
     const std::size_t dof = 3 * n;
@@ -828,6 +1000,22 @@ extern "C" int32_t gravity_eih1pn_zonal_kdk_step(
        (!zonal_reference_radii || !zonal_j2 || !zonal_j4 ||
         !zonal_j6 || !spin_axes_xyz))) return kInvalidArgument;
   if (include_zonal != 0 && softening != 0.0) return kUnsupportedSoftening;
+
+#ifdef GRAVITY_THREADS
+  {
+    const team::Step q{static_cast<std::size_t>(body_count), gravitational_constant, speed_of_light, softening,
+        time_step, true, include_zonal != 0, acceleration_is_valid != 0, masses, positions_xyz,
+        velocities_xyz, zonal_reference_radii, zonal_j2, zonal_j4, zonal_j6, spin_axes_xyz,
+        initial_accelerations_xyz, next_positions_xyz, next_velocities_xyz, next_accelerations_xyz};
+    if (team::eligible(q)) {
+      try {
+        if (team::run(q)) return kOk;
+      } catch (...) {
+        return kInternalError;
+      }
+    }
+  }
+#endif
 
   try {
     const std::size_t n = static_cast<std::size_t>(body_count);

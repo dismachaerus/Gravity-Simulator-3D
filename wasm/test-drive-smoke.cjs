@@ -37,6 +37,7 @@ const TEST_URL = new URL("wasm/test-drive.html", BASE_URL).toString();
         finite: snapshot.bodies.every(body =>
           ["x","y","z","vx","vy","vz","ax","ay","az"].every(key => Number.isFinite(body[key]))
         ),
+        substeps:Number(document.querySelector("#wasmSubsteps").value),
         time: snapshot.elapsedSimulationTime
       };
     });
@@ -97,16 +98,20 @@ const TEST_URL = new URL("wasm/test-drive.html", BASE_URL).toString();
       null, { timeout:30000 }
     );
 
-    await page.locator("#wasmSubsteps").selectOption("64");
+    await page.locator("#wasmSubsteps").selectOption("32");
     await page.locator("#physicsModel").selectOption("newtonian");
-    assert.equal(await page.locator("#wasmSubsteps").inputValue(), "64");
+    assert.equal(await page.locator("#wasmSubsteps").inputValue(), "32");
     assert.equal(await page.locator("#wasmSubsteps").isDisabled(), false);
     const newtonian = await stepAndCheck("newtonian");
+    assert.equal(newtonian.substeps,32,"Newtonian must use the selected substep count.");
 
     await page.locator("#physicsModel").selectOption("eih1pn");
-    assert.equal(await page.locator("#wasmSubsteps").inputValue(), "64", "EIH must use 64 KDK substeps.");
-    assert.equal(await page.locator("#wasmSubsteps").isDisabled(), true, "EIH substeps must be fixed at 64.");
+    assert.equal(await page.locator("#wasmSubsteps").inputValue(), "32",
+      "Switching to EIH must preserve the same selected KDK substep count.");
+    assert.equal(await page.locator("#wasmSubsteps").isDisabled(), false,
+      "EIH must use the shared selectable substep count.");
     const eihTwo = await stepAndCheck("eih1pn");
+    assert.equal(eihTwo.substeps,32,"EIH must use the same selected substep count as Newtonian.");
 
     await page.locator("#numericalBackend").selectOption("javascript");
     await page.waitForFunction(() =>
@@ -125,16 +130,17 @@ const TEST_URL = new URL("wasm/test-drive.html", BASE_URL).toString();
     await stepAndCheck("eih1pn");
     const compareEihTwo = await compareAndRead();
     assert.match(compareEihTwo, /EIH 1PN KDK \(2 Picard iterations\)/);
-    assert.match(compareEihTwo, /64 KDK substeps/);
+    assert.match(compareEihTwo, /32 KDK substeps/);
     assert.match(compareEihTwo, /identical cloned states/);
     assertBenchmarkResult(compareEihTwo, "EIH 1PN KDK \\(2 Picard iterations\\)");
 
     await page.locator("#physicsModel").selectOption("newtonian");
-    assert.equal(await page.locator("#wasmSubsteps").inputValue(), "64", "Returning to Newtonian must restore 64 substeps.");
+    assert.equal(await page.locator("#wasmSubsteps").inputValue(), "32",
+      "Returning to Newtonian must preserve the shared selected substep count.");
     assert.equal(await page.locator("#wasmSubsteps").isDisabled(), false);
     const compareNewtonian = await compareAndRead();
     assert.match(compareNewtonian, /Newtonian KDK/);
-    assert.match(compareNewtonian, /64 KDK substeps/);
+    assert.match(compareNewtonian, /32 KDK substeps/);
     assertBenchmarkResult(compareNewtonian, "Newtonian KDK");
 
     await page.locator("#numericalBackend").selectOption("wasm");

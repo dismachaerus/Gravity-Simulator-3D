@@ -1,0 +1,41 @@
+name: Physics Worker batch benchmark
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "wasm/worker-batch-benchmark.cjs"
+      - "wasm/physics-worker.js"
+      - "wasm/bridge.js"
+      - "wasm/gravity_core.cpp"
+      - "wasm/team_step.hpp"
+      - "wasm/thread_pool.hpp"
+      - "wasm/build-and-test.sh"
+      - ".github/workflows/worker-batch-benchmark.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Build Emscripten image
+        run: docker build -t gravity-simulator-wasm ./wasm
+      - name: Build threaded WebAssembly and compare four-step vs 32-step Worker batches
+        run: |
+          docker run --rm \
+            -e RUN_BENCHMARKS=0 \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace/wasm \
+            gravity-simulator-wasm bash -lc 'bash ./build-and-test.sh && node worker-batch-benchmark.cjs'
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v4
+        with:
+          name: physics-worker-batch-benchmark
+          path: wasm/worker-batch-benchmark.json
+          if-no-files-found: error
+          retention-days: 30

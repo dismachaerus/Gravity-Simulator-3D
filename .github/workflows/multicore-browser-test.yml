@@ -1,0 +1,138 @@
+name: Multicore browser integration test
+on:
+  push:
+    branches:
+      - "multithreading/eih-stage1"
+    paths:
+      - "bootstrap.js"
+      - "coi-sw.js"
+      - "engine/**"
+      - "integrators/**"
+      - "presets/**"
+      - "tests/**"
+      - "physics-test.html"
+      - "ui/**"
+      - "wasm/**"
+      - "scripts/multicore-browser-smoke.cjs"
+      - "scripts/multicore-test-drive-smoke.cjs"
+      - ".github/workflows/multicore-browser-test.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-browser-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out the isolated multithreading branch
+        uses: actions/checkout@v4
+      - name: Build the pinned Emscripten Docker image
+        run: docker build -t gravity-simulator-wasm ./wasm
+      - name: Compile scalar, SIMD and threaded WebAssembly; run numerical comparisons
+        run: |
+          docker run --rm \
+            -e RUN_BENCHMARKS=0 \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace/wasm \
+            gravity-simulator-wasm bash ./build-and-test.sh
+      - name: Assemble an isolated test site (no Pages deployment)
+        run: |
+          mkdir -p site/wasm/dist site/wasm/dist-simd
+          cp coi-sw.js site/coi-sw.js
+          cp wasm/bridge.js wasm/worker-client.js wasm/physics-worker.js site/wasm/
+          cp wasm/dist/gravity-core.js wasm/dist/gravity-core.wasm site/wasm/dist/
+          cp wasm/dist-simd/gravity-core.js wasm/dist-simd/gravity-core.wasm site/wasm/dist-simd/
+          cp -R wasm/dist-mt site/wasm/dist-mt
+          cp physics-test.html site/physics-test.html
+          cp wasm/test-drive.html wasm/simulator-test-backend.js site/wasm/
+          cp bootstrap.js site/bootstrap.js
+          cp -R ui site/ui
+          cp -R presets site/presets
+          cp -R data site/data
+          cp -R engine site/engine
+          cp -R physics site/physics
+          cp -R integrators site/integrators
+          if [ -d assets ]; then cp -R assets site/assets; fi
+          cp wasm/serve-test-drive.ps1 site/wasm/serve-multicore-test.ps1
+          printf '%s\n' \
+            '@echo off' \
+            'setlocal' \
+            'start "Gravity Simulator Multicore Test Server" powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0serve-multicore-test.ps1" -LaunchBrowser' \
+            > site/wasm/Open-Multicore-Test.cmd
+      - name: Install Chromium test dependencies
+        run: |
+          npm install --prefix "$RUNNER_TEMP/multicore-playwright" --no-save --no-package-lock playwright@1.66.1
+          "$RUNNER_TEMP/multicore-playwright/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Run the real physics test page with cross-origin isolation and CPU threads
+        env:
+          NODE_PATH: ${{ runner.temp }}/multicore-playwright/node_modules
+          SMOKE_URL: http://127.0.0.1:8000/
+        run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 --directory site >/tmp/gravity-multicore-test-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/physics-test.html >/dev/null; then break; fi
+            sleep 1
+          done
+          node tests/merge-overlap.test.cjs
+          node tests/eih1pn.test.cjs
+          node tests/frame-clock.test.cjs
+          node scripts/multicore-browser-smoke.cjs
+          node scripts/multicore-test-drive-smoke.cjs
+          grep -q "/wasm/dist-mt/gravity-core.js" /tmp/gravity-multicore-test-server.log
+          grep -q "/wasm/dist-mt/gravity-core.wasm" /tmp/gravity-multicore-test-server.log
+      - name: Upload the isolated browser test copy
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gravity-simulator-multicore-test-page
+          path: site/
+          if-no-files-found: error
+          retention-days: 7
+
+  windows-launcher-smoke:
+    needs: isolated-browser-test
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out smoke-test scripts
+        uses: actions/checkout@v4
+      - name: Download the exact packaged test site
+        uses: actions/download-artifact@v4
+        with:
+          name: gravity-simulator-multicore-test-page
+          path: site
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run both browser tests through the actual PowerShell launcher server
+        shell: pwsh
+        run: |
+          $playwrightDir = Join-Path $env:RUNNER_TEMP 'multicore-playwright'
+          npm install --prefix $playwrightDir --no-save --no-package-lock playwright@1.66.1
+          & (Join-Path $playwrightDir 'node_modules/.bin/playwright.cmd') install chromium
+          $env:NODE_PATH = Join-Path $playwrightDir 'node_modules'
+          $env:SMOKE_URL = 'http://127.0.0.1:8765/'
+          $serverScript = (Resolve-Path 'site/wasm/serve-multicore-test.ps1').Path
+          $server = Start-Process -FilePath powershell.exe -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$serverScript,'-Port','8765') -PassThru -WindowStyle Hidden
+          try {
+            $ready = $false
+            for ($attempt = 0; $attempt -lt 30; $attempt++) {
+              try {
+                $client = [System.Net.Sockets.TcpClient]::new()
+                $client.Connect('127.0.0.1',8765)
+                $client.Dispose()
+                $ready = $true
+                break
+              } catch { Start-Sleep -Seconds 1 }
+            }
+            if (-not $ready) { throw 'The packaged PowerShell server did not start on port 8765.' }
+            node scripts/multicore-browser-smoke.cjs
+            if ($LASTEXITCODE -ne 0) { throw 'The production-page browser smoke test failed.' }
+            node scripts/multicore-test-drive-smoke.cjs
+            if ($LASTEXITCODE -ne 0) { throw 'The dedicated test-drive browser smoke test failed.' }
+          } finally {
+            Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+          }

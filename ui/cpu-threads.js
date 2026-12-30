@@ -1,0 +1,57 @@
+/* Shared CPU thread selector for Newtonian and EIH physics. */
+(function (root) {
+  "use strict";
+  var reportedCores = Math.max(1, Number(navigator.hardwareConcurrency) || 1);
+  var maxThreads = 64;
+  /* Thread choice is intentionally session-only: every page load starts in Automatic. */
+  var choice = "auto";
+
+  var currentScriptUrl = document.currentScript && document.currentScript.src;
+  var isolationWorkerUrl = currentScriptUrl
+    ? new URL("../coi-sw.js", currentScriptUrl).href
+    : new URL("coi-sw.js", document.baseURI).href;
+
+  if (/^https?:$/.test(location.protocol) && navigator.serviceWorker && !root.crossOriginIsolated) {
+    navigator.serviceWorker.register(isolationWorkerUrl).then(function () { return navigator.serviceWorker.ready; })
+      .then(function () {
+        if (!sessionStorage.getItem("coiReloaded")) {
+          sessionStorage.setItem("coiReloaded", "1");
+          location.reload();
+        }
+      }).catch(function () {});
+  }
+
+  root.GravityCpu = {
+    /* Auto uses the browser's report; a manual choice is never silently clamped to it. */
+    threads: function (model, bodies) {
+      if (!root.crossOriginIsolated) return 1;
+      if (choice !== "auto") return Math.max(1, Math.min(maxThreads, parseInt(choice, 10) || 1));
+      if (bodies < 32) return 1;
+      return Math.max(1, Math.min(maxThreads, reportedCores - 1));
+    },
+    reportedCores: function () { return reportedCores; },
+    choice: function () { return choice; }
+  };
+
+  var speed = document.getElementById("speed");
+  if (!speed) return;
+  var label = document.createElement("label");
+  var select = document.createElement("select");
+  label.textContent = "CPU threads ";
+  select.id = "cpuThreads";
+  ["auto", "1", "2", "4", "8", "16", "32", "64"].forEach(function (value) {
+    select.add(new Option(value === "auto" ? "Automatic" : value, value));
+  });
+  select.value = choice;
+  select.disabled = !root.crossOriginIsolated;
+  select.title = "Automatic uses 1 thread below 32 bodies, then reserves one reported logical processor (up to 64 total). Manual values override that report.";
+  select.onchange = function () {
+    choice = select.value;
+    /* Rebuild the Wasm Worker at a safe step boundary so its pthread pool matches the choice. */
+    if (root.GravityStepper && typeof root.GravityStepper.reconfigure === "function") {
+      root.GravityStepper.reconfigure();
+    }
+  };
+  label.appendChild(select);
+  speed.parentNode.insertBefore(label, speed.nextSibling);
+})(window);

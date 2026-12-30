@@ -9,13 +9,20 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
   const pageErrors = [];
   const consoleErrors = [];
   const failedRequests = [];
+  let mainFrameNavigations = 0;
+  page.on("framenavigated", frame => {
+    if (frame === page.mainFrame()) mainFrameNavigations++;
+  });
 
   page.on("pageerror", error => pageErrors.push(error.stack || error.message));
   page.on("console", message => {
     if (message.type() === "error") consoleErrors.push(message.text());
   });
   page.on("requestfailed", request => failedRequests.push({
-    url: request.url(), error: request.failure()?.errorText
+    url: request.url(),
+    error: request.failure()?.errorText || "request failed",
+    resourceType: request.resourceType(),
+    isNavigationRequest: request.isNavigationRequest()
   }));
 
   try {
@@ -23,6 +30,9 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
     const response = await page.goto(target, { waitUntil: "domcontentloaded" });
     assert(response && response.ok(), "Physics test page did not return HTTP success.");
 
+    // The test page installs the COI service worker and reloads once. Do not
+    // inspect simulator state from the first, non-isolated document.
+    await page.waitForFunction(() => window.crossOriginIsolated === true, null, { timeout: 20000 });
     await page.waitForFunction(() => {
       const snapshot = window.GravitySimulator && window.GravitySimulator.snapshot();
       return snapshot && snapshot.presetName === "Solar System (24 Dec 2026)" &&
@@ -48,8 +58,28 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
     assert.equal(startup.bodyCount, 64);
     assert.equal(startup.zonalHarmonics, true, "The Solar System preset should enable planetary zonal gravity by default.");
     assert.equal(startup.zonalBodyCount, 8, "All eight planets should carry rotational-gravity metadata.");
+    const zonalControlState = await page.locator("#zonalHarmonicsControl").evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      const preset = window.GravitySimulatorPresets &&
+        window.GravitySimulatorPresets["Solar System (24 Dec 2026)"];
+      return {
+        hidden: element.hidden,
+        inlineDisplay: element.style.display,
+        computedDisplay: style.display,
+        visibility: style.visibility,
+        width: rect.width,
+        height: rect.height,
+        physicsModel: window.GravitySimulator.snapshot().physicsModel,
+        emptySpace: window.GravitySimulator.snapshot().emptySpace,
+        presetName: window.GravitySimulator.currentPresetName(),
+        zonalAvailable: preset && preset.settings.physics.zonalHarmonicsAvailable,
+        selectedZonal: window.GravitySimulator.snapshot().zonalHarmonics
+      };
+    });
     assert(await page.locator("#zonalHarmonicsControl").isVisible(),
-      "The Solar System Newtonian zonal-gravity checkbox should be visible.");
+      "The Solar System Newtonian zonal-gravity checkbox should be visible: " +
+      JSON.stringify(zonalControlState));
     assert(await page.locator("#zonalHarmonics").isChecked(),
       "The Solar System zonal-gravity checkbox should start checked.");
     const physicsModelTopGap = await page.locator('label[for="physicsModel"]').evaluate(label =>
@@ -184,7 +214,25 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
 
     assert.deepEqual(pageErrors, [], "Physics test page raised a browser JavaScript error.");
     assert.deepEqual(consoleErrors, [], "Physics test page logged a browser console error.");
-    assert.deepEqual(failedRequests, [], "Physics test page had failed resource requests.");
+    const pageIsCrossOriginIsolated = await page.evaluate(() => window.crossOriginIsolated === true);
+    const verifiedIsolationReload = mainFrameNavigations === 2 &&
+      pageIsCrossOriginIsolated;
+    const expectedIsolationReloadCancellations = failedRequests.filter(request =>
+      request.error === "net::ERR_ABORTED" &&
+      request.isNavigationRequest === false &&
+      request.resourceType === "other" &&
+      new URL(request.url).pathname.endsWith("/physics/merge-overlap.js") &&
+      verifiedIsolationReload
+    );
+    const unexpectedFailedRequests = failedRequests.filter(request =>
+      !expectedIsolationReloadCancellations.includes(request)
+    );
+    assert.deepEqual(unexpectedFailedRequests, [],
+      "Physics test page had unexpected failed resource requests.");
+    if (expectedIsolationReloadCancellations.length) {
+      console.log("Ignored merge-overlap.js cancellation during verified COI reload:",
+        JSON.stringify({ requests: expectedIsolationReloadCancellations, mainFrameNavigations }));
+    }
     console.log("Physics test page browser checks: all passed", JSON.stringify({
       preset: initial.presetName, bodyCount: initial.bodyCount,
       modelSwitchPreservedState: true, eihStepFinite: true, resetRetainedModel: true

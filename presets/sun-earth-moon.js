@@ -19,7 +19,7 @@
         secondsPerDay:86400
       },
       physics:{model:"newtonian",G:1,softening:0.04},
-      integration:{method:"leapfrogKDK",timeStep:0.01,substeps:1},
+      integration:{method:"leapfrogKDK",timeStep:0.01},
       collision:{model:"mergeOverlap",massRadiusScale:1.2},
       addedBodyVisualScale:20,
       addedBodyMinScreenRadius:3,

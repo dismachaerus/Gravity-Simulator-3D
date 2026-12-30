@@ -1,6 +1,11 @@
+param(
+    [ValidateRange(0,65535)][int]$Port = 0,
+    [switch]$LaunchBrowser
+)
+
 $ErrorActionPreference = "Stop"
 $root = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot ".."))
-$listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 8765)
+$listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $Port)
 
 function Send-Response {
     param(
@@ -17,6 +22,8 @@ function Send-Response {
         "Content-Length: $($Body.Length)" + $crlf +
         "Cache-Control: no-store" + $crlf +
         "X-Content-Type-Options: nosniff" + $crlf +
+        "Cross-Origin-Opener-Policy: same-origin" + $crlf +
+        "Cross-Origin-Embedder-Policy: credentialless" + $crlf +
         "Connection: close" + $crlf + $crlf
     $headerBytes = [System.Text.Encoding]::ASCII.GetBytes($header)
     $Stream.Write($headerBytes, 0, $headerBytes.Length)
@@ -28,12 +35,15 @@ function Send-Response {
 
 try {
     $listener.Start()
+    $boundPort = [int]$listener.LocalEndpoint.Port
+    $url = "http://127.0.0.1:$boundPort/wasm/test-drive.html"
     Write-Host ""
     Write-Host "Gravity Simulator test server is running."
-    Write-Host "Open: http://127.0.0.1:8765/wasm/test-drive.html"
+    Write-Host "Open: $url"
     Write-Host "Serving only from: $root"
     Write-Host "Bound to loopback only. Press Ctrl+C or close this window to stop."
     Write-Host ""
+    if ($LaunchBrowser) { Start-Process $url }
     while ($true) {
         $client = $listener.AcceptTcpClient()
         $stream = $client.GetStream()

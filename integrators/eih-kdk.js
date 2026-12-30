@@ -17,8 +17,9 @@
     advance: function (q) {
       var substeps = q.substeps, iterations = q.fixedPointIterations == null ? 2 : q.fixedPointIterations;
       var timeStep = q.timeStep;
-      if (substeps !== 64 || !Number.isFinite(timeStep) || timeStep <= 0) {
-        throw new Error("EIH KDK uses exactly 64 substeps and needs a positive timestep.");
+      if (!Number.isInteger(substeps) || substeps < 1 ||
+          !Number.isFinite(timeStep) || timeStep <= 0) {
+        throw new Error("EIH KDK needs a positive integer substep count and a positive timestep.");
       }
       if (iterations !== 2) {
         throw new Error("EIH KDK uses exactly 2 final-kick fixed-point iterations.");

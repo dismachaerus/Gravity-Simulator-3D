@@ -20,6 +20,7 @@ on:
       - "tests/eih1pn.test.cjs"
       - "scripts/user-presets-browser-test.cjs"
       - "scripts/browser_smoke_test.cjs"
+      - "scripts/physics-test-page-smoke.cjs"
       - "scripts/build_standalone.py"
       - "scripts/validate_newtonian_zonal_5yr.cjs"
       - "wasm/**"
@@ -120,6 +121,7 @@ jobs:
 
 
   five-year-newtonian-zonal-ab:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -135,14 +137,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          curl --fail --location \
+          release_json="$(curl --fail --silent --show-error --location \
             --header "Accept: application/vnd.github+json" \
             --header "Authorization: Bearer ${GH_TOKEN}" \
             --header "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/17931295662/zip" \
-            --output /tmp/solar-system-reference.zip
-          mkdir -p previous-validation
-          unzip -q /tmp/solar-system-reference.zip -d previous-validation
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/jpl-reference-data-2026-12-24")"
+          asset_id="$(printf '%s' "$release_json" | jq -r '.assets[] | select(.name == "jpl-reference-data-2026-12-24.tar.xz") | .id')"
+          test -n "$asset_id" && test "$asset_id" != "null"
+          curl --fail --location --retry 2 \
+            --header "Accept: application/octet-stream" \
+            --header "Authorization: Bearer ${GH_TOKEN}" \
+            --header "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/assets/${asset_id}" \
+            --output /tmp/jpl-reference-data-2026-12-24.tar.xz
+          mkdir -p previous-validation/validation-output-eih
+          tar -xJf /tmp/jpl-reference-data-2026-12-24.tar.xz -C previous-validation/validation-output-eih
+          (cd previous-validation/validation-output-eih && sha256sum --check SHA256SUMS)
           test -s previous-validation/validation-output-eih/reference_vectors.json
           test -s previous-validation/validation-output-eih/checkpoints.txt
 

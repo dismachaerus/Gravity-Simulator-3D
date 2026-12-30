@@ -33,9 +33,11 @@ function syncPhysicsModelUI(){
 function activeIntegrationSettings(){return activePresetSettings().integration||{}}
 function activeIntegratorConfiguration(){
  var physics=activePhysicsSettings(),model=window.GravityPhysicsModels[physics.model],isEih=physics.model==="eih1pn";
+ var configuredSubsteps=Number(activeIntegrationSettings().substeps);
+ if(!Number.isInteger(configuredSubsteps)||configuredSubsteps<1)configuredSubsteps=64;
  return {
   method:model&&model.integrator||activeIntegrationSettings().method,
-  substeps:64,
+  substeps:configuredSubsteps,
   fixedPointIterations:isEih?2:0
  };
 }
@@ -200,7 +202,9 @@ function com(){
 
 /* ---------- 3D camera and projection ---------- */
 function clamp(x,a,b){return Math.max(a,Math.min(b,x))}
-function basis(){
+var basisKey="",basisValue=null;
+function basis(){var key=camera.yaw+","+camera.pitch+","+camera.roll;if(key!==basisKey){basisKey=key;basisValue=computeBasis()}return basisValue}
+function computeBasis(){
 var y=camera.yaw*Math.PI/180,p=camera.pitch*Math.PI/180,r=camera.roll*Math.PI/180;
 var cy=Math.cos(y),sy=Math.sin(y),cp=Math.cos(p),sp=Math.sin(p),cr=Math.cos(r),sr=Math.sin(r);
 var r0=[cy,sy,0],u0=[-sp*sy,sp*cy,cp],n=[cp*sy,-cp*cy,sp];
@@ -502,7 +506,10 @@ function drawMobileLabels(list,discs){
   ctx.restore();
 }
 
+var cameraInputAt=-1e9;
+function noteCameraInput(e){if(e.type==="wheel"||e.buttons)cameraInputAt=performance.now()}
 function draw(){
+var moving=performance.now()-cameraInputAt<250,pointBudget=Math.max(200,Math.floor(12000/Math.max(1,bodies.length)));
 updateExtent();
 ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(spaceCanvas,0,0,W,H);drawNebulae();drawStarfield();
 if($("trails").checked){
@@ -510,7 +517,7 @@ com0=com();
 ctx.lineWidth=1.35;ctx.lineJoin="round";
 bodies.forEach(function(b){var n=b.tr.length;if(n<2)return;ctx.strokeStyle=col(b,.58);ctx.beginPath();
 /* Keep the complete history in memory, but sample long paths for responsive rendering. */
-var stride=Math.pow(2,Math.max(0,Math.ceil(Math.log2((n-1)/3500)))),started=false,last=-1;
+var stride=Math.pow(2,Math.max(0,Math.ceil(Math.log2((n-1)/(moving?pointBudget:3500))))),started=false,last=-1;
 for(var i=0;i<n;i+=stride){var w=trailPoint(b,i),p=w&&project3(w[0],w[1],w[2]);if(!p){started=false;continue}if(!started){ctx.moveTo(p.x,p.y);started=true}else ctx.lineTo(p.x,p.y);last=i}
 if(last!==n-1){var e=trailPoint(b,n-1),q=e&&project3(e[0],e[1],e[2]);if(q){if(!started)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y)}}ctx.stroke();
 });
@@ -556,11 +563,43 @@ function info(){
 var filled={};
 function fillForm(){if(!sel)return;$("m").value=String(sel.m);$("name").value=sel.name;$("x").value=String(sel.x);$("y").value=String(sel.y);$("z").value=String(sel.z);$("vx").value=String(sel.vx);$("vy").value=String(sel.vy);$("vz").value=String(sel.vz);["m","name","x","y","z","vx","vy","vz"].forEach(function(k){filled[k]=$(k).value})}
 function clearForm(){$("m").value="1";$("name").value="";$("x").value="0";$("y").value="0";$("z").value="0";$("vx").value="0";$("vy").value="0";$("vz").value="0"}
-function syncSpeedUI(){$("speedVal").textContent=(+$("speed").value).toFixed(1)+"×"}
+var speedSampleAt=null,speedSampleCompleted=0,speedMeasured=0,fallbackCompleted=0;
+function syncSpeedUI(now){
+ var target=+$("speed").value;
+ $("speedVal").textContent=target.toFixed(1)+"×";
+ var actual=$("speedActual");
+ if(!actual)return;
+ var stats=null,ext=window.GravityStepper;
+ if(ext&&ext.stats&&ext.active())stats=ext.stats();
+ var completed=stats?stats.completedSteps:fallbackCompleted;
+ if(!Number.isFinite(now)){
+  speedSampleAt=null;speedSampleCompleted=completed;speedMeasured=0;
+  actual.textContent="Actual: measuring…";
+ }else if(speedSampleAt===null){
+  speedSampleAt=now;speedSampleCompleted=completed;
+ }else if(now-speedSampleAt>=500){
+  var elapsed=(now-speedSampleAt)/1000;
+  speedMeasured=Math.max(0,(completed-speedSampleCompleted)/elapsed/60);
+  speedSampleAt=now;speedSampleCompleted=completed;
+ }
+ var backlog=stats?(stats.queuedSteps+stats.pendingSteps):0;
+ var threads=stats&&stats.threadDiagnostics;
+ var threadText=threads?" · "+threads.activeThreads+"/"+threads.requestedThreads+" threads":"";
+ if(Number.isFinite(now))
+  actual.textContent="Actual: "+speedMeasured.toFixed(1)+"×"+threadText+(backlog?" · queued "+backlog:"");
+ actual.title="Requested: "+target.toFixed(1)+"×. Measured completed rate: "+
+   speedMeasured.toFixed(2)+"×. Completed steps: "+completed+threadText+
+   (stats?"; configured threads: "+stats.threadDiagnostics?.configuredThreads+
+     "; pending: "+stats.pendingSteps+"; queued: "+stats.queuedSteps+
+     "; dropped: "+stats.droppedSteps+"; cancelled: "+stats.cancelledSteps:"")+
+   (stats&&stats.threadSwitchError?"; thread switch failed: "+stats.threadSwitchError:"");
+}
 
 /* ---------- loop ---------- */
 var frame=0;
-function loop(now){var n=window.GravityFrameClock.steps(now,+$("speed").value,running);var ext=window.GravityStepper;if(running){/* Check collisions after every fixed integration step. */if(ext&&ext.active())ext.request(n);else for(var i=0;i<n;i++){step();collide()}frame++}
+["pointerdown","pointermove","wheel"].forEach(function(type){cv.addEventListener(type,noteCameraInput,{passive:true})});
+function loop(now){var n=window.GravityFrameClock.steps(now,+$("speed").value,running);var ext=window.GravityStepper;if(running){/* Check collisions after every fixed integration step. */if(ext&&ext.active())ext.request(n);else for(var i=0;i<n;i++){step();collide();fallbackCompleted++}frame++}
+syncSpeedUI(now);
 var f=$("follow").value;if(f==="com"){var c=com();view.cx=c.x+followOffset.x;view.cy=c.y+followOffset.y;view.cz=c.z+followOffset.z}else if(f==="sel"&&fsel()){var fb=fsel();view.cx=fb.x+followOffset.x;view.cy=fb.y+followOffset.y;view.cz=fb.z+followOffset.z}
 draw();if(frame%3===0||!running)info();requestAnimationFrame(loop)}
 
@@ -736,24 +775,43 @@ window.GravitySimulator={
   },
   /* Apply one complete outer-step result. The Worker performs the same inner-substep
      collision checks; this final collision mirrors loop()'s post-step collision pass. */
-  applyWorkerStep:function(state,timeStep,jobSelection){
+  applyWorkerStep:function(state,timeStep,packed){
     var oldById=Object.create(null),nextById=Object.create(null),nextBodies=[];
-    var currentSelectedId=sel?sel.id:null,currentFollowedId=followed?followed.id:null;
-    bodies.forEach(function(body){oldById[body.id]=body});
-    (state.bodies||[]).forEach(function(saved){
-      var body=oldById[saved.id];
-      if(!body){body=Object.assign({},saved);body.tr=[]}
-      else Object.keys(saved).forEach(function(key){if(key!=="tr"&&key!=="anchor")body[key]=saved[key]});
-      if(!body.tr)body.tr=[];
-      nextBodies.push(body);nextById[body.id]=body;
+    var mergeTargets=Object.create(null),stride=14,offset=state.offset|0,count=state.bodyCount|0;
+    if(!(packed instanceof Float64Array)||!Number.isInteger(state.offset)||state.offset<0||
+       !Number.isInteger(state.bodyCount)||state.bodyCount<0||
+       offset+count*stride>packed.length)
+      throw new Error("The physics Worker returned an invalid packed body-state buffer.");
+    (state.merges||[]).forEach(function(merge){
+      if(merge&&merge.removedId!=null&&merge.survivorId!=null)
+        mergeTargets[merge.removedId]=merge.survivorId;
     });
+    function survivingId(id){
+      var seen=Object.create(null),next;
+      while(id!=null&&mergeTargets[id]!=null&&!seen[id]){
+        seen[id]=true;next=mergeTargets[id];id=next;
+      }
+      return id;
+    }
+    var selectedId=sel?survivingId(sel.id):null;
+    var followedId=followed?survivingId(followed.id):null;
+    bodies.forEach(function(body){oldById[body.id]=body});
+    for(var i=0;i<count;i++){
+      var at=offset+i*stride,id=packed[at],body=oldById[id];
+      if(!body)throw new Error("The physics Worker returned an unknown body id: "+id);
+      body.m=packed[at+1];
+      body.x=packed[at+2];body.y=packed[at+3];body.z=packed[at+4];
+      body.vx=packed[at+5];body.vy=packed[at+6];body.vz=packed[at+7];
+      body.ax=packed[at+8];body.ay=packed[at+9];body.az=packed[at+10];
+      body.visualRadius=Number.isFinite(packed[at+11])?packed[at+11]:null;
+      body.solidRadius=Number.isFinite(packed[at+12])?packed[at+12]:null;
+      body.presetRadiusUnits=Number.isFinite(packed[at+13])?packed[at+13]:null;
+      if(!body.tr)body.tr=[];
+      nextBodies.push(body);nextById[id]=body;
+    }
     bodies=nextBodies;
-    var selectedTarget=currentSelectedId===jobSelection.selectedId?state.selectedId:currentSelectedId;
-    var followedTarget=currentFollowedId===jobSelection.followedId?state.followedId:currentFollowedId;
-    sel=selectedTarget!=null?nextById[selectedTarget]||null:null;
-    followed=followedTarget!=null?nextById[followedTarget]||null:null;
-    jobSelection.selectedId=state.selectedId==null?null:state.selectedId;
-    jobSelection.followedId=state.followedId==null?null:state.followedId;
+    sel=selectedId!=null?nextById[selectedId]||null:null;
+    followed=followedId!=null?nextById[followedId]||null:null;
     accOK=state.accelerationIsValid===true;
     t+=timeStep;recordTrailSamples();collide();
     return true;
@@ -782,6 +840,8 @@ function runtimeWorkerOptions(){
   return{
     model:physics.model,timeStep:integration.timeStep,substeps:configuration.substeps,
     fixedPointIterations:configuration.fixedPointIterations,
+    threads:window.GravityCpu?window.GravityCpu.threads(physics.model,bodies.length):1,
+    debugMulticore:window.__GRAVITY_MULTICORE_DEBUG===true,
     G:Number.isFinite(+physics.G)?+physics.G:1,
     softening:Number.isFinite(+physics.softening)?+physics.softening:0,
     speedOfLight:speedOfLight,zonalHarmonics:physics.zonalHarmonics===true,
@@ -798,10 +858,10 @@ if(!document.getElementById("wasmTestPanel")&&/^https?:$/.test(location.protocol
     runtimeStepper=window.createGravityWorkerStepper({
       sim:window.GravitySimulator,
       workerUrl:new URL("wasm/physics-worker.js",document.baseURI).href,
-      folder:function(){return"dist-simd"},
+      folder:function(){return window.crossOriginIsolated?"dist-simd":"dist"},
       options:runtimeWorkerOptions,
-      maxBatchSteps:60,
-      maxQueuedSteps:function(){return Math.max(1,Math.ceil(+$("speed").value))*2},
+      /* Larger bounded batches amortize Worker messaging; physics stays off the rendering thread. */
+       maxBatchSteps:function(){var speedBatch=Math.max(1,Math.min(60,Math.ceil(+$("speed").value)*4));return bodies.length>=32?Math.min(speedBatch,4):speedBatch},
       onError:function(message){
         runtimeExecutionBackend="javascript-main";
         if(window.GravityStepper===runtimeStepper)window.GravityStepper=null;

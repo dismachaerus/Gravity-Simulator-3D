@@ -25,6 +25,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
   "engine/frame-clock.js",
   "engine/trail-sampling.js",
   "wasm/worker-client.js",
+  "ui/cpu-threads.js",
   "engine/engine.js"
 ];
 
@@ -33,7 +34,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
   var files = root.GRAVITY_SIMULATOR_SCRIPT_FILES;
   var currentScript = document.currentScript;
   var baseUrl = currentScript && currentScript.src ? currentScript.src : document.baseURI;
-  var assetVersion = "20261229-body-readout-restored-4";
+  var assetVersion = "20261230-scalar-worker-fallback-1";
 
   function showLoadError(path) {
     var hud = document.getElementById("hud");

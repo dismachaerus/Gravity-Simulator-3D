@@ -17,7 +17,7 @@
         secondsPerDay: 86400
       },
       physics: { model: "newtonian", G: 1, softening: 0, zonalHarmonics: true, zonalHarmonicsAvailable: true },
-      integration: { method: "leapfrogKDK", timeStep: 0.01, substeps: 4 },
+      integration: { method: "leapfrogKDK", timeStep: 0.01},
       collision: { model: "mergeOverlap", massRadiusScale: 1.2, addedBodyRadiusMode: "physical" },
       addedBodyDensityKgM3: 5514,
       addedBodyVisualScale: 2,

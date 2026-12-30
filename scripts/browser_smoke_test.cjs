@@ -22,6 +22,17 @@ const EXPECTED_PRESETS = [
   let currentPresetUnderTest = "startup";
 
   await page.addInitScript(() => {
+    // Record the cross-origin-isolation state across the one intentional
+    // service-worker reload needed by GitHub Pages for WebAssembly threads.
+    const isolationHistoryKey = "__gravitySmokeIsolationHistory";
+    let isolationHistory = [];
+    try {
+      isolationHistory = JSON.parse(sessionStorage.getItem(isolationHistoryKey) || "[]");
+      if (!Array.isArray(isolationHistory)) isolationHistory = [];
+    } catch {}
+    isolationHistory.push(!!window.crossOriginIsolated);
+    try { sessionStorage.setItem(isolationHistoryKey, JSON.stringify(isolationHistory)); } catch {}
+
     const nativeArc = CanvasRenderingContext2D.prototype.arc;
     const nativeBeginPath = CanvasRenderingContext2D.prototype.beginPath;
     const nativeFill = CanvasRenderingContext2D.prototype.fill;
@@ -56,11 +67,17 @@ const EXPECTED_PRESETS = [
     };
   });
 
+  let mainFrameNavigations = 0;
+  page.on("framenavigated", frame => {
+    if (frame === page.mainFrame()) mainFrameNavigations++;
+  });
   page.on("pageerror", error => pageErrors.push(error.stack || error.message));
   page.on("console", message => { if (message.type() === "error") consoleErrors.push(message.text()); });
   page.on("requestfailed", request => failedRequests.push({
     url: request.url(),
-    error: request.failure()?.errorText || "request failed"
+    error: request.failure()?.errorText || "request failed",
+    resourceType: request.resourceType(),
+    isNavigationRequest: request.isNavigationRequest()
   }));
   page.on("response", response => {
     if (response.url().endsWith(".js") && response.status() >= 400) {
@@ -115,6 +132,74 @@ const EXPECTED_PRESETS = [
     assert.equal(startup.loadedPresetNames.length, 7, "Expected all seven presets to register.");
     assert.equal(startup.manifest.at(-1), "engine/engine.js", "Engine must load last.");
     assert.equal(startup.executionBackend, "wasm-worker", "Official production page must advance physics in the WebAssembly Worker.");
+
+    // Changing only CPU-thread configuration while the simulation is running
+    // must not pause it, discard in-flight outer steps, or lose queued work.
+    const cpuThreadSelect = page.locator("#cpuThreads");
+    assert.deepEqual(
+      await cpuThreadSelect.locator("option").evaluateAll(options => options.map(option => option.value)),
+      ["auto", "1", "2", "4", "8", "16", "32", "64"],
+      "CPU thread selector must expose Automatic and all manual choices through 64."
+    );
+    assert.equal(await cpuThreadSelect.isDisabled(), false,
+      "CPU thread selector must be enabled after cross-origin isolation.");
+
+    const threadSwitchSmoke = [];
+    for (const value of ["1", "2", "4", "8"]) {
+      const before = await page.evaluate(() => {
+        const stats = window.GravityStepper.stats();
+        return {
+          elapsed: window.GravitySimulator.snapshot().elapsedSimulationTime,
+          completed: stats.completedSteps,
+          cancelled: stats.cancelledSteps,
+          dropped: stats.droppedSteps
+        };
+      });
+      const requested = Number(value);
+      await cpuThreadSelect.selectOption(value);
+      assert.equal((await page.locator("#play").textContent()).trim(), "Pause",
+        "Selecting " + value + " threads must not pause the simulation.");
+
+      await page.waitForFunction(({elapsed, completed, cancelled, dropped, requested}) => {
+        const simulator = window.GravitySimulator;
+        const stepper = window.GravityStepper;
+        const stats = stepper && stepper.stats && stepper.stats();
+        const diagnostics = stats && stats.threadDiagnostics;
+        return simulator && simulator.isRunning() &&
+          simulator.snapshot().elapsedSimulationTime > elapsed &&
+          stats && stats.completedSteps > completed &&
+          stats.cancelledSteps === cancelled &&
+          stats.droppedSteps === dropped &&
+          stats.threadSwitchError === null &&
+          diagnostics && diagnostics.requestedThreads === requested &&
+          diagnostics.configuredThreads === requested &&
+          diagnostics.activeThreads === requested;
+      }, {
+        elapsed: before.elapsed,
+        completed: before.completed,
+        cancelled: before.cancelled,
+        dropped: before.dropped,
+        requested
+      }, { timeout: 30000 });
+
+      const after = await page.evaluate(() => ({
+        running: window.GravitySimulator.isRunning(),
+        playLabel: document.querySelector("#play")?.textContent.trim(),
+        elapsed: window.GravitySimulator.snapshot().elapsedSimulationTime,
+        stats: window.GravityStepper.stats()
+      }));
+      assert.equal(after.running, true, "Simulation stopped after selecting " + value + " threads.");
+      assert.equal(after.playLabel, "Pause", "Play control changed after selecting " + value + " threads.");
+      assert.equal(after.stats.cancelledSteps, before.cancelled,
+        "Changing thread count cancelled physics work at " + value + " threads.");
+      assert.equal(after.stats.droppedSteps, before.dropped,
+        "Changing thread count dropped physics work at " + value + " threads.");
+      assert.equal(after.stats.threadSwitchError, null,
+        "Thread-pool upgrade reported an error at " + value + " threads.");
+      threadSwitchSmoke.push({ requested, elapsed: after.elapsed, completedSteps: after.stats.completedSteps,
+        diagnostics: after.stats.threadDiagnostics });
+    }
+
     await page.locator("#play").click();
     await page.waitForTimeout(100);
 
@@ -177,6 +262,86 @@ const EXPECTED_PRESETS = [
       if (name === "Disc of 200 bodies") await page.screenshot({ path: "browser-disc-200.png", fullPage: true });
       assert.deepEqual(pageErrors, [], "Browser JavaScript errors after selecting " + name);
     }
+
+    // Exercise live pool growth and shrinkage on the 201-body system too.
+    // Keep speed at 1x so the established four-outer-step batching rule is unchanged.
+    const largeBodyState = await page.evaluate(() => ({
+      bodyCount: window.GravitySimulator.snapshot().bodies.length,
+      running: window.GravitySimulator.isRunning()
+    }));
+    assert(largeBodyState.bodyCount >= 150,
+      "The large-body thread-switch test must run on the 200-body preset.");
+    assert.equal(largeBodyState.running, true,
+      "The 200-body preset must be running before thread-switch coverage.");
+    await page.locator("#speed").evaluate(element => {
+      element.value = "1";
+      element.dispatchEvent(new Event("input", { bubbles: true }));
+      element.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const largeBodyThreadSwitchSmoke = [];
+    for (const value of ["16", "32", "64", "32", "16", "8", "4", "2", "1"]) {
+      const before = await page.evaluate(() => {
+        const stats = window.GravityStepper.stats();
+        return {
+          elapsed: window.GravitySimulator.snapshot().elapsedSimulationTime,
+          completed: stats.completedSteps,
+          cancelled: stats.cancelledSteps,
+          dropped: stats.droppedSteps
+        };
+      });
+      const requested = Number(value);
+      await cpuThreadSelect.selectOption(value);
+      assert.equal((await page.locator("#play").textContent()).trim(), "Pause",
+        "Selecting " + value + " threads on 200 bodies must not pause the simulation.");
+      await page.waitForFunction(({elapsed, completed, cancelled, dropped, requested}) => {
+        const simulator = window.GravitySimulator;
+        const stepper = window.GravityStepper;
+        const stats = stepper && stepper.stats && stepper.stats();
+        const diagnostics = stats && stats.threadDiagnostics;
+        return simulator && simulator.isRunning() &&
+          simulator.snapshot().elapsedSimulationTime > elapsed &&
+          stats && stats.completedSteps > completed &&
+          stats.cancelledSteps === cancelled &&
+          stats.droppedSteps === dropped &&
+          stats.threadSwitchError === null &&
+          diagnostics && diagnostics.requestedThreads === requested &&
+          diagnostics.configuredThreads === requested &&
+          diagnostics.activeThreads === requested;
+      }, {
+        elapsed: before.elapsed,
+        completed: before.completed,
+        cancelled: before.cancelled,
+        dropped: before.dropped,
+        requested
+      }, { timeout: 60000 });
+      const after = await page.evaluate(() => ({
+        running: window.GravitySimulator.isRunning(),
+        playLabel: document.querySelector("#play")?.textContent.trim(),
+        elapsed: window.GravitySimulator.snapshot().elapsedSimulationTime,
+        stats: window.GravityStepper.stats()
+      }));
+      assert.equal(after.running, true,
+        "Simulation stopped after selecting " + value + " threads on 200 bodies.");
+      assert.equal(after.playLabel, "Pause",
+        "Play control changed after selecting " + value + " threads on 200 bodies.");
+      assert.equal(after.stats.cancelledSteps, before.cancelled,
+        "Thread switch cancelled physics work at " + value + " threads on 200 bodies.");
+      assert.equal(after.stats.droppedSteps, before.dropped,
+        "Thread switch dropped physics work at " + value + " threads on 200 bodies.");
+      assert.equal(after.stats.threadSwitchError, null,
+        "Thread-pool upgrade reported an error at " + value + " threads on 200 bodies.");
+      largeBodyThreadSwitchSmoke.push({
+        requested,
+        elapsed: after.elapsed,
+        completedSteps: after.stats.completedSteps,
+        diagnostics: after.stats.threadDiagnostics
+      });
+    }
+    await page.locator("#speed").evaluate(element => {
+      element.value = "8";
+      element.dispatchEvent(new Event("input", { bubbles: true }));
+      element.dispatchEvent(new Event("change", { bubbles: true }));
+    });
 
     // Switching force models must preserve the live system, time and trail state.
     currentPresetUnderTest = "selectable gravity models";
@@ -383,19 +548,6 @@ const EXPECTED_PRESETS = [
       "All 55 Solar System moons must have stable colour assignments.");
 
     // The engine must draw each trail from the exact body colour, at the established 58% opacity.
-    await page.evaluate(() => { window.__gravityTrailStrokeStyles.length = 0; });
-    await page.locator("#play").click();
-    await page.waitForTimeout(140);
-    await page.locator("#play").click();
-    const trailsEnabled = await page.locator("#trails").isChecked();
-    assert.equal(trailsEnabled, true, "Solar System trail rendering must be enabled for the colour test.");
-    const renderedTrailStyles = await page.evaluate(() => {
-      const context = document.createElement("canvas").getContext("2d");
-      return Array.from(new Set(window.__gravityTrailStrokeStyles.map(style => {
-        context.fillStyle = style;
-        return context.fillStyle.replace(/\s+/g, "");
-      })));
-    });
     const expectedTrailStyles = await page.evaluate(colors => {
       const context = document.createElement("canvas").getContext("2d");
       return colors.map(color => {
@@ -406,6 +558,29 @@ const EXPECTED_PRESETS = [
     }, celestialColorsByTier.Heavy.map(entry => ({
       hue: entry.hue, saturation: entry.saturation, lightness: entry.lightness
     })));
+    await page.evaluate(() => { window.__gravityTrailStrokeStyles.length = 0; });
+    const trailTestWasRunning = await page.evaluate(() => window.GravitySimulator.isRunning());
+    if (!trailTestWasRunning) await page.locator("#play").click();
+    // Wait until every expected body colour has actually been rendered; a fixed delay
+    // can capture only the first frame while the WebAssembly worker is still advancing.
+    await page.waitForFunction(expectedStyles => {
+      const context = document.createElement("canvas").getContext("2d");
+      const rendered = new Set(window.__gravityTrailStrokeStyles.map(style => {
+        context.fillStyle = style;
+        return context.fillStyle.replace(/\s+/g, "");
+      }));
+      return expectedStyles.every(style => rendered.has(style));
+    }, expectedTrailStyles, { timeout: 30000 });
+    await page.locator("#play").click();
+    const trailsEnabled = await page.locator("#trails").isChecked();
+    assert.equal(trailsEnabled, true, "Solar System trail rendering must be enabled for the colour test.");
+    const renderedTrailStyles = await page.evaluate(() => {
+      const context = document.createElement("canvas").getContext("2d");
+      return Array.from(new Set(window.__gravityTrailStrokeStyles.map(style => {
+        context.fillStyle = style;
+        return context.fillStyle.replace(/\s+/g, "");
+      })));
+    });
     assert(expectedTrailStyles.every(style => renderedTrailStyles.includes(style)),
       "Every Sun, planet and moon trail must use its matching body colour at 58% opacity. " +
       "Captured strokes: " + JSON.stringify(renderedTrailStyles) + ". Missing: " +
@@ -714,14 +889,60 @@ const EXPECTED_PRESETS = [
       "The z box must display the new z coordinate after the drag.");
 
     assert.deepEqual(pageErrors, [], "Browser JavaScript errors.");
-    assert.deepEqual(failedRequests, [], "Failed browser requests.");
+    const isolationVerification = await page.evaluate(() => ({
+      history: JSON.parse(sessionStorage.getItem("__gravitySmokeIsolationHistory") || "[]"),
+      crossOriginIsolated: !!window.crossOriginIsolated
+    }));
+    const expectedWorkerCancellations = failedRequests.filter(request =>
+      request.error === "net::ERR_ABORTED" &&
+      /\/wasm\/physics-worker\.js(?:[?#].*)?$/.test(new URL(request.url).pathname + new URL(request.url).search)
+    );
+    // The first COOP/COEP service-worker takeover reload can cancel either the
+    // final bootstrap engine script or an importScripts dependency while the
+    // pre-isolation physics Worker is being torn down. Ignore only these exact
+    // resource cancellations, and only after verifying the false -> true reload.
+    const expectedIsolationReloadCancellations = failedRequests.filter(request => {
+      const pathname = new URL(request.url).pathname;
+      const verifiedIsolationReload =
+        mainFrameNavigations === 2 &&
+        isolationVerification.history.length === 2 &&
+        isolationVerification.history[0] === false &&
+        isolationVerification.history[1] === true &&
+        isolationVerification.crossOriginIsolated === true;
+      const cancelledEngineBootstrap =
+        request.resourceType === "script" && pathname.endsWith("/engine/engine.js");
+      const cancelledInitialWorkerDependency =
+        request.resourceType === "other" && pathname.endsWith("/physics/merge-overlap.js");
+      return request.error === "net::ERR_ABORTED" &&
+        request.isNavigationRequest === false &&
+        verifiedIsolationReload &&
+        (cancelledEngineBootstrap || cancelledInitialWorkerDependency);
+    });
+    const expectedCancellations = expectedWorkerCancellations.concat(expectedIsolationReloadCancellations);
+    const unexpectedFailedRequests = failedRequests.filter(request =>
+      !expectedCancellations.includes(request)
+    );
+    assert.deepEqual(unexpectedFailedRequests, [], "Unexpected failed browser requests.");
+    if (expectedWorkerCancellations.length) {
+      console.log("Ignored expected physics Worker cancellation(s):",
+        JSON.stringify(expectedWorkerCancellations));
+    }
+    if (expectedIsolationReloadCancellations.length) {
+      console.log("Ignored engine.js cancellation during verified COI reload:",
+        JSON.stringify({ requests: expectedIsolationReloadCancellations,
+          mainFrameNavigations, isolationHistory: isolationVerification.history }));
+    }
     assert.deepEqual(badScriptResponses, [], "A JavaScript module returned an HTTP error.");
 
     console.log(JSON.stringify({
       result: "PASS",
       startup,
+      threadSwitchSmoke,
+      largeBodyThreadSwitchSmoke,
       canvasByPreset,
       browserErrors: pageErrors,
+      isolationVerification,
+      mainFrameNavigations,
       failedRequests,
       badScriptResponses
     }, null, 2));

@@ -1,0 +1,86 @@
+// Verify numerical identity, native dispatch and throughput at realistic and scaling body counts.
+const assert = require("assert"), createBridge = require("./bridge.js");
+// This test runs 64 integration calls per sample. A multi-second sample is a
+// worker wake-up/synchronization stall, not useful parallel work.
+const MAX_PARALLEL_SAMPLE_MS = 2500;
+Object.defineProperty(globalThis, "navigator", { value: { hardwareConcurrency: 8 }, configurable: true });
+globalThis.self = globalThis;
+globalThis.__GRAVITY_THREADS_REQUESTED = 64;
+function median(values) {
+  const sorted=values.slice().sort((a,b)=>a-b);
+  return sorted[Math.floor(sorted.length/2)];
+}
+(async () => {
+  const module = await require("./dist-mt/gravity-core.js")(), bridge = createBridge(module);
+  for (const threads of [1,2,4,8,16,32,64]) {
+    assert.strictEqual(module._gravity_set_threads(threads), threads,
+      "The threaded Wasm build must accept "+threads+" total C++ threads.");
+  }
+  module._gravity_set_threads(1);
+  for (const bodyCount of [16,31,32,54,64,128,200]) {
+    const make = () => Array.from({ length: bodyCount }, (_, i) => ({
+      m: i ? 1 + i % 5 : 1e6,
+      x: i * 100 + 1, y: i % 7, z: i % 3,
+      vx: 0, vy: i ? Math.sqrt(1e4 / i) : 0, vz: 0
+    }));
+    for (const name of ["advanceNewtonianSubstep", "advanceEihKdkSubstep"]) {
+      const run = threads => {
+        assert.strictEqual(module._gravity_set_threads(threads), threads);
+        const warm = make();
+        for (let k = 0; k < 8; k++) bridge[name]({
+          bodies:warm, timeStep:0.01/64, G:1, softening:0,
+          speedOfLight:4e5, fixedPointIterations:2, accelerationIsValid:k>0
+        });
+        const dispatchesBefore = module._gravity_get_parallel_dispatches();
+        const bodies = make(), t = performance.now();
+        for (let k = 0; k < 64; k++) bridge[name]({
+          bodies, timeStep:0.01/64, G:1, softening:0,
+          speedOfLight:4e5, fixedPointIterations:2, accelerationIsValid:k>0
+        });
+        return {
+          state:JSON.stringify(bodies.map(b=>[b.x,b.y,b.z,b.vx,b.vy,b.vz])),
+          ms:performance.now()-t,
+          configuredThreads:module._gravity_get_threads(),
+          parallelDispatches:module._gravity_get_parallel_dispatches()-dispatchesBefore,
+          activeThreads:module._gravity_get_parallel_dispatches()-dispatchesBefore>0
+            ?module._gravity_get_threads():1
+        };
+      };
+      const samples={};
+      for (const threads of [1,2,4]) {
+        samples[threads]=[];
+        for (let repeat=0;repeat<3;repeat++) samples[threads].push(run(threads));
+      }
+      const baseline=samples[1][0].state;
+      for (const threads of [1,2,4]) for (const sample of samples[threads]) {
+        assert.strictEqual(sample.configuredThreads,threads,
+          name+" did not configure "+threads+" native worker threads.");
+        assert.strictEqual(sample.state,baseline,
+          name+" differs from the one-thread state at "+threads+" threads.");
+        const expectedActive=bodyCount>=32?threads:1;
+        assert.strictEqual(sample.activeThreads,expectedActive,
+          name+" used an unexpected effective thread count at "+bodyCount+" bodies.");
+        if(expectedActive===1)assert.strictEqual(sample.parallelDispatches,0,
+          name+" dispatched work below the serial/parallel crossover.");
+        else {
+          assert(sample.parallelDispatches>0,
+            name+" did not dispatch any native work to the thread pool.");
+          assert(sample.ms < MAX_PARALLEL_SAMPLE_MS,
+            name+" stalled for "+sample.ms.toFixed(1)+" ms at "+bodyCount+
+              " bodies / "+threads+" threads (limit "+MAX_PARALLEL_SAMPLE_MS+" ms).");
+        }
+      }
+      const baseMs=median(samples[1].map(x=>x.ms));
+      for (const threads of [2,4]) {
+        const ms=median(samples[threads].map(x=>x.ms));
+        console.log(name+" · "+bodyCount+" bodies · "+threads+" threads; "+
+          samples[threads][0].parallelDispatches+" dispatches/sample; "+ms.toFixed(1)+
+          " ms; "+(baseMs/ms).toFixed(2)+"x vs 1 thread; effective "+
+          samples[threads][0].activeThreads+" threads; bit-identical.");
+      }
+      console.log(name+" · "+bodyCount+" bodies · 1-thread baseline "+baseMs.toFixed(1)+" ms.");
+    }
+  }
+  bridge.dispose();
+  process.exit(0);
+})().catch(e=>{ console.error(e.stack||e); process.exit(1); });

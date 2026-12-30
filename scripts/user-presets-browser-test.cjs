@@ -10,6 +10,8 @@ const assert = require("node:assert/strict");
   const requestFrameByRequest = new WeakMap();
   let simulatorFrame = null;
   let iframeTeardownRequests = null;
+  // Retain exact request objects from the old iframe until their abort events arrive.
+  const verifiedIframeTeardownRequests = new Set();
   const forgetInFlightRequest = request => {
     const requestFrame = requestFrameByRequest.get(request);
     if (!requestFrame) return;
@@ -33,32 +35,36 @@ const assert = require("node:assert/strict");
       }
       frameRequests.add(request);
       requestFrameByRequest.set(request, requestFrame);
+      if (iframeTeardownRequests && requestFrame === simulatorFrame) {
+        iframeTeardownRequests.add(request);
+        verifiedIframeTeardownRequests.add(request);
+      }
     });
     page.on("requestfinished", request => {
       forgetInFlightRequest(request);
+      verifiedIframeTeardownRequests.delete(request);
       if (iframeTeardownRequests) iframeTeardownRequests.delete(request);
     });
     page.on("requestfailed", request => {
       const url = request.url();
       const error = request.failure()?.errorText || "request failed";
-      let requestFrame = null;
       let pathname = "";
-      try { requestFrame = request.frame(); } catch {}
       try { pathname = new URL(url).pathname; } catch {}
 
-      // Suppress only a known startup-resource request that was already
-      // in flight in this exact iframe when the test explicitly began a
-      // reload. URL matching by itself is never enough to ignore a failure.
+      // Suppress only an ERR_ABORTED startup-resource request tied to this exact
+      // simulator iframe's explicit reload. Keep request identities until their
+      // completion/failure events arrive, even if the iframe's load event wins
+      // the race and the reload-tracking window has already closed.
       const verifiedIframeTeardown =
         error === "net::ERR_ABORTED" &&
-        iframeTeardownRequests !== null &&
-        iframeTeardownRequests.has(request) &&
-        requestFrame === simulatorFrame &&
+        verifiedIframeTeardownRequests.has(request) &&
         !request.isNavigationRequest() &&
         (pathname === "/wasm/physics-worker.js" ||
+         pathname === "/wasm/dist-simd/gravity-core.js" ||
          pathname === "/physics/merge-overlap.js");
 
       forgetInFlightRequest(request);
+      verifiedIframeTeardownRequests.delete(request);
       if (iframeTeardownRequests) iframeTeardownRequests.delete(request);
       if (verifiedIframeTeardown) return;
       failedRequests.push({ url, error });
@@ -81,6 +87,7 @@ const assert = require("node:assert/strict");
         throw new Error("A simulator iframe teardown is already being tracked.");
       }
       iframeTeardownRequests = new Set(inFlightRequestsByFrame.get(simulatorFrame) || []);
+      iframeTeardownRequests.forEach(request => verifiedIframeTeardownRequests.add(request));
     });
     await page.exposeFunction("__endSimulatorIframeReload", () => {
       iframeTeardownRequests = null;

@@ -1,0 +1,46 @@
+name: EIH thread determinism
+
+on:
+  push:
+    branches:
+      - main
+      - "multithreading/**"
+    paths:
+      - "wasm/gravity_core.cpp"
+      - "wasm/thread_pool.hpp"
+      - "wasm/eih_threads_test.cpp"
+      - "wasm/team_step.hpp"
+      - "wasm/team_step_test.cpp"
+      - ".github/workflows/eih-thread-determinism.yml"
+  pull_request:
+    paths:
+      - "wasm/gravity_core.cpp"
+      - "wasm/thread_pool.hpp"
+      - "wasm/eih_threads_test.cpp"
+      - "wasm/team_step.hpp"
+      - "wasm/team_step_test.cpp"
+      - ".github/workflows/eih-thread-determinism.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-eih-thread-determinism:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Compile the native threaded EIH regression test
+        run: g++ -std=c++17 -O1 -g -fsanitize=address -fno-omit-frame-pointer -pthread wasm/eih_threads_test.cpp -o /tmp/eih-threads-test
+      - name: Compare one-thread and multi-thread EIH accelerations bit for bit
+        env:
+          ASAN_OPTIONS: abort_on_error=1:halt_on_error=1:detect_leaks=0
+        run: /tmp/eih-threads-test
+      - name: Compile complete Newtonian and EIH KDK thread-team regression
+        run: g++ -std=c++17 -O1 -g -fsanitize=address -fno-omit-frame-pointer -pthread wasm/team_step_test.cpp -o /tmp/team-step-test
+      - name: Compare complete KDK steps bit for bit across 1-64 threads
+        env:
+          ASAN_OPTIONS: abort_on_error=1:halt_on_error=1:detect_leaks=0
+        run: /tmp/team-step-test

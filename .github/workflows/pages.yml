@@ -17,6 +17,8 @@ on:
       - "wasm/**"
       - "scripts/build_standalone.py"
       - "scripts/browser_smoke_test.cjs"
+      - "scripts/user-presets-browser-test.cjs"
+      - "scripts/nonisolated-worker-smoke.cjs"
       - "tests/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
@@ -54,6 +56,8 @@ jobs:
       - name: Prepare site
         run: |
           mkdir -p site/wasm/dist site/wasm/dist-simd
+          cp coi-sw.js site/coi-sw.js
+          cp -R wasm/dist-mt site/wasm/dist-mt
           cp wasm/bridge.js wasm/worker-client.js wasm/physics-worker.js site/wasm/
           cp wasm/dist/gravity-core.js wasm/dist/gravity-core.wasm site/wasm/dist/
           cp wasm/dist-simd/gravity-core.js wasm/dist-simd/gravity-core.wasm site/wasm/dist-simd/
@@ -91,6 +95,7 @@ jobs:
             sleep 1
           done
           NODE_PATH=/tmp/gravity-smoke/node_modules node scripts/browser_smoke_test.cjs
+          NODE_PATH=/tmp/gravity-smoke/node_modules node scripts/nonisolated-worker-smoke.cjs
 
       - name: Save Chromium failure screenshot
         if: failure()
@@ -115,6 +120,7 @@ jobs:
           NODE_PATH: /tmp/gravity-smoke/node_modules
         run: |
           node scripts/browser_smoke_test.cjs
+          node scripts/nonisolated-worker-smoke.cjs
 
       - name: Save deployed-site failure screenshots
         if: failure()

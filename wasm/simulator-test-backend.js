@@ -9,7 +9,6 @@
   var wasmEnabled = false;
   var models = null;
   var eihHalfVelocities = new Float64Array(0);
-  var newtonianSubsteps = 64;
 
   var BENCHMARK_OUTER_STEPS = 12;
   var BENCHMARK_WARMUP_STEPS = 2;
@@ -22,8 +21,7 @@
     node.style.color = isError ? "#ff9aaa" : "#b8eaff";
   }
 
-  function selectedSubsteps(modelName) {
-    if ((modelName || $("physicsModel").value) === "eih1pn") return 64;
+  function selectedSubsteps() {
     var value = Number($("wasmSubsteps").value);
     if (!Number.isInteger(value) || value < 1) {
       throw new Error("Choose a positive integer KDK substep count.");
@@ -134,11 +132,18 @@
           var snapshot = sim.snapshot(), c = physicsContext(snapshot.bodies, snapshot);
           var collision = c.definition.settings.collision || {};
           return { model: snapshot.physicsModel, timeStep: c.timeStep, substeps: selectedSubsteps(snapshot.physicsModel),
-            fixedPointIterations: selectedIterations(), G: c.G, softening: c.softening,
-            speedOfLight: c.speedOfLight, zonalHarmonics: c.zonalHarmonics,
+            fixedPointIterations: selectedIterations(),
+            threads: root.GravityCpu ? root.GravityCpu.threads(snapshot.physicsModel, snapshot.bodies.length) : 1,
+            debugMulticore: root.__GRAVITY_MULTICORE_DEBUG === true,
+            G: c.G, softening: c.softening, speedOfLight: c.speedOfLight,
+            zonalHarmonics: c.zonalHarmonics,
             accelerationIsValid: snapshot.accelerationIsValid,
             mergeOnCollision: $("merge").checked && collision.model === "mergeOverlap",
             massRadiusScale: Number.isFinite(+collision.massRadiusScale) ? +collision.massRadiusScale : 0 };
+        },
+        /* Bounded batches reduce message overhead; camera input remains on the main thread. */
+        maxBatchSteps: function () {
+          return Math.max(1, Math.min(60, Math.ceil(+$("speed").value) * 4));
         },
         onError: function (message) { status("Physics worker stopped, using the main thread: " + message, true); }
       });
@@ -335,13 +340,7 @@
 
   function syncTestPanel() {
     var eih = $("physicsModel").value === "eih1pn";
-    var substepControl = $("wasmSubsteps");
-    if (eih && !substepControl.disabled) {
-      newtonianSubsteps = Number(substepControl.value) || newtonianSubsteps;
-    }
-    substepControl.disabled = eih;
-    substepControl.value = eih ? "64" : String(newtonianSubsteps);
-    var substeps = selectedSubsteps(eih ? "eih1pn" : "newtonian");
+    var substeps = selectedSubsteps();
     var iterations = selectedIterations();
     $("wasmIterationsWrap").style.display = eih ? "" : "none";
     var backend = $("numericalBackend").value;
@@ -662,10 +661,7 @@
 
     $("numericalBackend").addEventListener("change", selectBackend);
     $("wasmBuild").addEventListener("change", changeBuild);
-    $("wasmSubsteps").addEventListener("change", function () {
-      if ($("physicsModel").value !== "eih1pn") newtonianSubsteps = Number(this.value) || 64;
-      syncTestPanel();
-    });
+    $("wasmSubsteps").addEventListener("change", syncTestPanel);
     $("physicsModel").addEventListener("change", syncTestPanel);
     $("compareBackends").addEventListener("click", compareBackends);
     syncTestPanel();
