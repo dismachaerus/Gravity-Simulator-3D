@@ -17,7 +17,7 @@
         typeof Module._gravity_eih1pn_zonal_rk4_step !== "function" ||
         typeof Module._gravity_newtonian_zonal_kdk_step !== "function" ||
         typeof Module._gravity_eih1pn_zonal_kdk_step !== "function" ||
-        typeof Module._gravity_kdk_advance_frame !== "function" ||
+        typeof Module._gravity_kdk_advance_outer_step !== "function" ||
         !Module.HEAPF64 || !Module.HEAP32) {
       throw new Error("A compiled Emscripten gravity module is required.");
     }
@@ -244,9 +244,14 @@
       }
       var state = prepare(options, isEih);
       if (state.n === 0) {
-        return {bodies:state.bodies,merges:[],accelerationIsValid:state.accelerationIsValid,
-          collisionManaged:true};
+        return {
+          bodies:state.bodies,
+          merges:[],
+          accelerationIsValid:state.accelerationIsValid,
+          collisionManaged:true
+        };
       }
+
       var substeps = options.substeps;
       if (!Number.isInteger(substeps) || substeps < 1) {
         throw new Error("KDK outer step requires a positive integer substep count.");
@@ -256,25 +261,29 @@
       }
       var massRadiusScale = options.massRadiusScale == null ? 1.2 : options.massRadiusScale;
       var collisionEnabled = options.mergeOnCollision === true;
+      if (!Number.isFinite(massRadiusScale) || massRadiusScale < 0) {
+        throw new Error("Collision mass-radius scale must be finite and non-negative.");
+      }
+
       var countsPtr = intBuffers.counts.ptr;
       var mergeCountPtr = countsPtr + Int32Array.BYTES_PER_ELEMENT;
       var validPtr = mergeCountPtr + Int32Array.BYTES_PER_ELEMENT;
-      var status = Module._gravity_kdk_advance_frame(
+      var status = Module._gravity_kdk_advance_outer_step(
         state.n, substeps, options.timeStep / substeps, isEih ? 1 : 0,
-        options.G, isEih ? options.speedOfLight : 1000, state.softening,
+        options.G, isEih ? options.speedOfLight : 0, state.softening,
         buffers.masses.ptr, buffers.positions.ptr, buffers.velocities.ptr,
+        buffers.accelerations.ptr, state.accelerationIsValid ? 1 : 0,
         buffers.radii.ptr, buffers.j2.ptr, buffers.j4.ptr, buffers.j6.ptr,
         buffers.axes.ptr, state.includeZonal ? 1 : 0,
-        collisionEnabled ? 1 : 0, buffers.collisionRadii.ptr,
-        buffers.accelerations.ptr, state.accelerationIsValid ? 1 : 0,
-        buffers.nextPositions.ptr, buffers.nextVelocities.ptr,
-        buffers.nextAccelerations.ptr,
+        collisionEnabled ? 1 : 0, buffers.collisionRadii.ptr, massRadiusScale,
         countsPtr, intBuffers.mergePairs.ptr, state.n, mergeCountPtr, validPtr
       );
       checkStatus(status);
 
-      var resultCounts = Module.HEAP32.subarray(countsPtr / Int32Array.BYTES_PER_ELEMENT,
-        countsPtr / Int32Array.BYTES_PER_ELEMENT + 3);
+      var resultCounts = Module.HEAP32.subarray(
+        countsPtr / Int32Array.BYTES_PER_ELEMENT,
+        countsPtr / Int32Array.BYTES_PER_ELEMENT + 3
+      );
       var finalCount = resultCounts[0];
       var mergeCount = resultCounts[1];
       var accelerationIsValid = resultCounts[2] === 1;
