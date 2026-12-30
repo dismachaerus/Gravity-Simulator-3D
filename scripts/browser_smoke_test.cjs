@@ -453,7 +453,7 @@ const EXPECTED_PRESETS = [
         let active = true;
         const onInput = () => {
           const started = performance.now();
-          requestAnimationFrame(at => probe.inputToFrame.push(at - started));
+          requestAnimationFrame(() => probe.inputToFrame.push(performance.now() - started));
         };
         canvas.addEventListener("pointermove", onInput, true);
         function frame(at) {
@@ -493,6 +493,8 @@ const EXPECTED_PRESETS = [
       const p95 = values => values[Math.min(values.length - 1, Math.floor((values.length - 1) * 0.95))];
       assert(sortedGaps.length > 0 && sortedLatency.length > 0,
         "The camera frame/latency probe must collect measurements.");
+      assert(sortedLatency.every(value => Number.isFinite(value) && value >= 0),
+        "Input-to-frame latency measurements must be non-negative and finite.");
       assert(p95(sortedGaps) < 100 && Math.max(...sortedGaps) < 250,
         "Camera animation frames stalled under " + expectedThreads + " physics threads: " + JSON.stringify(cameraAfterStress.probe.gaps));
       assert(p95(sortedLatency) < 100 && Math.max(...sortedLatency) < 250,
