@@ -234,15 +234,25 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
     });
     const verifiedIsolationReload = mainFrameNavigations === 2 &&
       isolationState.falseToTrue && isolationState.crossOriginIsolated;
+    const expectedStartupResources = new Set([
+      "/physics/merge-overlap.js",
+      "/wasm/physics-worker.js",
+      "/wasm/bridge.js",
+      "/wasm/dist/gravity-core.js",
+      "/wasm/dist/gravity-core.wasm",
+      "/wasm/dist-simd/gravity-core.js",
+      "/wasm/dist-simd/gravity-core.wasm"
+    ]);
     const expectedIsolationReloadCancellations = failedRequests.filter(request => {
-      const pathname = new URL(request.url).pathname;
-      const cancelledMergeModule = request.resourceType === "other" &&
-        pathname.endsWith("/physics/merge-overlap.js");
-      const cancelledScalarWasm = pathname.endsWith("/wasm/dist/gravity-core.wasm");
+      let pathname = "";
+      try { pathname = new URL(request.url).pathname; } catch {}
+      // GitHub Pages' first COI service-worker takeover reload can abort
+      // simulator Worker startup imports. Ignore only these exact startup
+      // resources, and only after the false -> true isolation reload is proven.
       return request.error === "net::ERR_ABORTED" &&
         request.isNavigationRequest === false &&
         verifiedIsolationReload &&
-        (cancelledMergeModule || cancelledScalarWasm);
+        expectedStartupResources.has(pathname);
     });
     const unexpectedFailedRequests = failedRequests.filter(request =>
       !expectedIsolationReloadCancellations.includes(request)
