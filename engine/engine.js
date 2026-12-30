@@ -870,7 +870,7 @@ if(!document.getElementById("wasmTestPanel")&&/^https?:$/.test(location.protocol
   try{
     runtimeStepper=window.createGravityWorkerStepper({
       sim:window.GravitySimulator,
-      workerUrl:new URL("wasm/physics-worker.js?v=20261230-camera-cooperative-worker-scheduling-1",document.baseURI).href,
+      workerUrl:new URL("wasm/physics-worker.js",document.baseURI).href,
       folder:function(){return window.crossOriginIsolated?"dist-simd":"dist"},
       options:runtimeWorkerOptions,
       /* Larger bounded batches amortize Worker messaging; physics stays off the rendering thread. */
@@ -888,38 +888,6 @@ if(!document.getElementById("wasmTestPanel")&&/^https?:$/.test(location.protocol
     if(window.console&&console.warn)console.warn("WebAssembly Worker could not start; using JavaScript physics.",error);
   }
 }
-/* Give camera input short scheduling priority without changing simulation settings
-   or any part of the existing renderer and trail pipeline. */
-var cameraPriorityReleaseTimer = null;
-function setCameraWorkPriority(active) {
-  if (!runtimeStepper || typeof runtimeStepper.setCameraBusy !== "function") return;
-  if (cameraPriorityReleaseTimer !== null) {
-    clearTimeout(cameraPriorityReleaseTimer);
-    cameraPriorityReleaseTimer = null;
-  }
-  if (active) {
-    runtimeStepper.setCameraBusy(true);
-    return;
-  }
-  cameraPriorityReleaseTimer = setTimeout(function () {
-    cameraPriorityReleaseTimer = null;
-    if (runtimeStepper) runtimeStepper.setCameraBusy(false);
-  }, 120);
-}
-cv.addEventListener("pointerdown", function () { setCameraWorkPriority(true); }, { passive: true });
-cv.addEventListener("pointermove", function (event) {
-  if (event.buttons || drag || ptrs.size) setCameraWorkPriority(true);
-}, { passive: true });
-["pointerup", "pointercancel"].forEach(function (type) {
-  cv.addEventListener(type, function () { setCameraWorkPriority(false); }, { passive: true });
-});
-cv.addEventListener("wheel", function () { setCameraWorkPriority(true); setCameraWorkPriority(false); }, { passive: true });
-["camYaw", "camPitch", "camRoll"].forEach(function (id) {
-  var control = $(id);
-  if (!control) return;
-  control.addEventListener("input", function () { setCameraWorkPriority(true); });
-  control.addEventListener("change", function () { setCameraWorkPriority(false); });
-});
 if(window.initUserPresetsUI)window.initUserPresetsUI(window.GravitySimulator);
 colors();resize();syncCameraUI();syncSpeedUI();load(pre.value);requestAnimationFrame(loop);
 })();

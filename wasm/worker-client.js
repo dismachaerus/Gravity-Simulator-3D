@@ -25,7 +25,7 @@
 
   root.createGravityWorkerStepper = function (config) {
     var worker = null, pending = null, queuedSteps = 0, nextId = 0;
-    var on = false, failed = false, cameraBusy = false;
+    var on = false, failed = false;
     /* Emscripten's pthread pool is fixed when the module is first instantiated. */
     var loadedWorkerFolder = null, loadedWorkerThreads = null;
     /* Emscripten fixes pthread capacity at module startup. For a larger pool,
@@ -377,11 +377,6 @@
       }
     }
 
-    function sendCameraPriority(instance) {
-      if (!instance) return;
-      try { instance.postMessage({ type: "camera-priority", active: cameraBusy }); } catch (_) {}
-    }
-
     function bindActiveWorker(instance) {
       instance.onerror = function (event) {
         if (worker !== instance) return;
@@ -391,7 +386,6 @@
         if (worker !== instance) return;
         handleMessage(event);
       };
-      sendCameraPriority(instance);
     }
 
     function spawnWorker() {
@@ -467,13 +461,6 @@
         on = !!value;
         if (!on) cancelQueued();
         else launch();
-      },
-      /* Shorten physics compute slices while camera input is active. */
-      setCameraBusy: function (value) {
-        var next = !!value;
-        if (cameraBusy === next) return;
-        cameraBusy = next;
-        sendCameraPriority(worker);
       },
       request: function (steps) {
         if (!on || failed || !Number.isFinite(steps) || steps < 1) return;
