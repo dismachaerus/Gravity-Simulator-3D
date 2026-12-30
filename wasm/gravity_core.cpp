@@ -1140,7 +1140,8 @@ extern "C" int32_t gravity_kdk_advance_outer_step(
       (include_zonal != 0 && include_zonal != 1) ||
       (enable_collisions != 0 && enable_collisions != 1) ||
       (acceleration_is_valid != 0 && acceleration_is_valid != 1) ||
-      !std::isfinite(collision_radius_scale) || collision_radius_scale < 0.0 ||
+      (enable_collisions != 0 &&
+       (!std::isfinite(collision_radius_scale) || collision_radius_scale < 0.0)) ||
       max_merges < 0 || !out_body_count || !out_merge_count ||
       !out_acceleration_is_valid ||
       (max_merges > 0 && !merge_pairs_out)) {
