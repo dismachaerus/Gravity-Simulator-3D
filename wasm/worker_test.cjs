@@ -75,11 +75,15 @@ function runWorker(worker, message) {
     // batch instead of waiting for the complete outer-step request to finish.
     const cameraPriorityJob = runWorker(worker, {
       id: "camera-priority-yield", steps: 1, folder,
-      bodies: make(),
+      bodies: Array.from({ length: 200 }, (_, i) => ({
+        id: i + 1, m: i ? 1 : 1e6, x: i * 100, y: 0, z: i % 3,
+        vx: 0, vy: i ? Math.sqrt(1e4 / i) : 0, vz: 0, ax: 0, ay: 0, az: 0
+      })),
       options: { model:"newtonian", timeStep:0.01, substeps:64, fixedPointIterations:0,
         G:1, softening:0, speedOfLight:1e5, zonalHarmonics:false,
         accelerationIsValid:false, mergeOnCollision:false, massRadiusScale:0 }
     });
+    await new Promise(resolve => setTimeout(resolve, 5));
     worker.postMessage({ type: "camera-priority", active: true });
     const cameraPriorityReply = await cameraPriorityJob;
     assert.ifError(cameraPriorityReply.error);
