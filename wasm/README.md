@@ -4,6 +4,8 @@ This directory documents the C++17 physics core compiled to WebAssembly and used
 
 The official GitHub Pages application uses the C++/WebAssembly Worker for both physics models. Its Simulation panel offers 8, 16, 32 or 64 KDK substeps per outer timestep, with 8 as the faster default. The selected count applies to Newtonian and EIH 1PN; EIH always performs exactly two final-kick Picard iterations at every substep. The dedicated JPL validation workflows explicitly use 64 substeps. GitHub Pages builds and tests the scalar and SIMD modules before deployment. The JavaScript engines remain available as reference and fallback paths.
 
+The physics thread selector controls the maximum native pool size, but the application caps the effective pool at one fewer than `navigator.hardwareConcurrency` (minimum one thread), and also caps it by body count. This deliberately leaves one reported logical processor available to the browser UI, camera input and canvas rendering when the device has more than one logical processor. The browser does not expose CPU affinity, so no Worker can be pinned to a particular core; the application reserves capacity rather than assigning a specific core.
+
 ## Implemented force and integration paths
 
 ### Newtonian KDK

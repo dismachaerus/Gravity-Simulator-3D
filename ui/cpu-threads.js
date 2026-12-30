@@ -22,14 +22,18 @@
   }
 
   root.GravityCpu = {
-    /* The caller counts as one thread; never activate more threads than bodies. */
+    /* Keep one reported logical processor available for the browser UI, camera and drawing.
+       Browser scheduling is not core-pinned, but the physics pool cannot occupy every logical CPU. */
+    maxPhysicsThreads: function () { return Math.max(1, Math.min(maxThreads, reportedCores - 1)); },
+    /* The caller counts as one thread; cap the entire physics pool before it reaches every core. */
     threads: function (model, bodies) {
       if (!root.crossOriginIsolated) return 1;
       var bodyCount = Math.max(1, Math.floor(Number(bodies) || 1));
+      var cpuLimit = this.maxPhysicsThreads();
       var automatic = choice === "auto";
       var wanted = automatic
-        ? Math.max(1, Math.min(maxThreads, reportedCores - 1, Math.floor(bodyCount / 64)))
-        : Math.max(1, Math.min(maxThreads, parseInt(choice, 10) || 1));
+        ? Math.max(1, Math.min(cpuLimit, Math.floor(bodyCount / 64)))
+        : Math.max(1, Math.min(cpuLimit, parseInt(choice, 10) || 1));
       return Math.min(bodyCount, wanted);
     },
     reportedCores: function () { return reportedCores; },
@@ -41,7 +45,7 @@
   if (!speed || !host) return;
   var label = document.createElement("label");
   var select = document.createElement("select");
-  label.textContent = "CPU threads ";
+  label.textContent = "Physics threads ";
   select.id = "cpuThreads";
   ["auto", "1", "2", "4", "8", "16", "32", "64"].forEach(function (value) {
     select.add(new Option(value === "auto" ? "Automatic" : value, value));

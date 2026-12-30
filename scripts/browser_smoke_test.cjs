@@ -211,6 +211,10 @@ const EXPECTED_PRESETS = [
     );
     assert.equal(await cpuThreadSelect.isDisabled(), false,
       "CPU thread selector must be enabled after cross-origin isolation.");
+    const reportedLogicalProcessors = await page.evaluate(() => window.GravityCpu.reportedCores());
+    const reservedPhysicsLimit = Math.max(1, reportedLogicalProcessors - 1);
+    assert.equal(await page.evaluate(() => window.GravityCpu.maxPhysicsThreads()), reservedPhysicsLimit,
+      "The physics pool must leave one reported logical processor available to browser rendering.");
 
     const threadSwitchSmoke = [];
     for (const value of ["1", "2", "4", "8"]) {
@@ -220,15 +224,17 @@ const EXPECTED_PRESETS = [
           elapsed: window.GravitySimulator.snapshot().elapsedSimulationTime,
           completed: stats.completedSteps,
           cancelled: stats.cancelledSteps,
-          dropped: stats.droppedSteps
+          dropped: stats.droppedSteps,
+          bodyCount: window.GravitySimulator.snapshot().bodies.length
         };
       });
       const requested = Number(value);
+      const expectedThreads = Math.min(requested, reservedPhysicsLimit, before.bodyCount);
       await cpuThreadSelect.selectOption(value);
       assert.equal((await page.locator("#play").textContent()).trim(), "Pause",
         "Selecting " + value + " threads must not pause the simulation.");
 
-      await page.waitForFunction(({elapsed, completed, cancelled, dropped, requested}) => {
+      await page.waitForFunction(({elapsed, completed, cancelled, dropped, requested, expectedThreads}) => {
         const simulator = window.GravitySimulator;
         const stepper = window.GravityStepper;
         const stats = stepper && stepper.stats && stepper.stats();
@@ -239,15 +245,16 @@ const EXPECTED_PRESETS = [
           stats.cancelledSteps === cancelled &&
           stats.droppedSteps === dropped &&
           stats.threadSwitchError === null &&
-          diagnostics && diagnostics.requestedThreads === requested &&
-          diagnostics.configuredThreads === requested &&
-          diagnostics.activeThreads === requested;
+          diagnostics && diagnostics.requestedThreads === expectedThreads &&
+          diagnostics.configuredThreads === expectedThreads &&
+          diagnostics.activeThreads === expectedThreads;
       }, {
         elapsed: before.elapsed,
         completed: before.completed,
         cancelled: before.cancelled,
         dropped: before.dropped,
-        requested
+        requested: expectedThreads,
+        expectedThreads
       }, { timeout: 30000 });
 
       const after = await page.evaluate(() => ({
@@ -264,8 +271,8 @@ const EXPECTED_PRESETS = [
         "Changing thread count dropped physics work at " + value + " threads.");
       assert.equal(after.stats.threadSwitchError, null,
         "Thread-pool upgrade reported an error at " + value + " threads.");
-      threadSwitchSmoke.push({ requested, elapsed: after.elapsed, completedSteps: after.stats.completedSteps,
-        diagnostics: after.stats.threadDiagnostics });
+      threadSwitchSmoke.push({ requested, effectiveThreads: expectedThreads, elapsed: after.elapsed,
+        completedSteps: after.stats.completedSteps, diagnostics: after.stats.threadDiagnostics });
     }
 
     await page.locator("#play").click();
@@ -354,14 +361,16 @@ const EXPECTED_PRESETS = [
           elapsed: window.GravitySimulator.snapshot().elapsedSimulationTime,
           completed: stats.completedSteps,
           cancelled: stats.cancelledSteps,
-          dropped: stats.droppedSteps
+          dropped: stats.droppedSteps,
+          bodyCount: window.GravitySimulator.snapshot().bodies.length
         };
       });
       const requested = Number(value);
+      const expectedThreads = Math.min(requested, reservedPhysicsLimit, before.bodyCount);
       await cpuThreadSelect.selectOption(value);
       assert.equal((await page.locator("#play").textContent()).trim(), "Pause",
         "Selecting " + value + " threads on 200 bodies must not pause the simulation.");
-      await page.waitForFunction(({elapsed, completed, cancelled, dropped, requested}) => {
+      await page.waitForFunction(({elapsed, completed, cancelled, dropped, requested, expectedThreads}) => {
         const simulator = window.GravitySimulator;
         const stepper = window.GravityStepper;
         const stats = stepper && stepper.stats && stepper.stats();
@@ -372,15 +381,16 @@ const EXPECTED_PRESETS = [
           stats.cancelledSteps === cancelled &&
           stats.droppedSteps === dropped &&
           stats.threadSwitchError === null &&
-          diagnostics && diagnostics.requestedThreads === requested &&
-          diagnostics.configuredThreads === requested &&
-          diagnostics.activeThreads === requested;
+          diagnostics && diagnostics.requestedThreads === expectedThreads &&
+          diagnostics.configuredThreads === expectedThreads &&
+          diagnostics.activeThreads === expectedThreads;
       }, {
         elapsed: before.elapsed,
         completed: before.completed,
         cancelled: before.cancelled,
         dropped: before.dropped,
-        requested
+        requested: expectedThreads,
+        expectedThreads
       }, { timeout: 60000 });
       const after = await page.evaluate(() => ({
         running: window.GravitySimulator.isRunning(),
@@ -400,14 +410,22 @@ const EXPECTED_PRESETS = [
         "Thread-pool upgrade reported an error at " + value + " threads on 200 bodies.");
       largeBodyThreadSwitchSmoke.push({
         requested,
+        effectiveThreads: expectedThreads,
         elapsed: after.elapsed,
         completedSteps: after.stats.completedSteps,
         diagnostics: after.stats.threadDiagnostics
       });
     }
-    // Stress the physics Worker while checking that camera orbit remains responsive on
-    // the main thread. Camera state is not part of Worker messages or physics options.
+    // Run the maximum permitted physics pool at maximum KDK substeps while testing camera input.
     await page.locator("#kdkSubsteps").selectOption("64");
+    await cpuThreadSelect.selectOption("64");
+    await page.waitForFunction(expected => {
+      const stats = window.GravityStepper && window.GravityStepper.stats();
+      const diagnostics = stats && stats.threadDiagnostics;
+      return diagnostics && diagnostics.configuredThreads === expected &&
+        diagnostics.activeThreads === expected &&
+        diagnostics.requestedThreads === expected;
+    }, Math.min(64, reservedPhysicsLimit, largeBodyState.bodyCount), { timeout: 30000 });
     await page.evaluate(() => window.GravityStepper.request(4));
     await page.waitForFunction(() => {
       const stats = window.GravityStepper && window.GravityStepper.stats();
