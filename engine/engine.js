@@ -529,7 +529,7 @@ com0=com();
 ctx.lineWidth=1.35;ctx.lineJoin="round";
 bodies.forEach(function(b){var n=b.tr.length;if(n<2)return;ctx.strokeStyle=col(b,.58);ctx.beginPath();
 /* Full-resolution mode draws every retained sample; bounded mode skips points for responsiveness. */
-var stride=window.GravityTrails.isFullResolution()?1:Math.pow(2,Math.max(0,Math.ceil(Math.log2((n-1)/(moving?pointBudget:3500))))),started=false,last=-1;
+var stride=window.GravityTrails.isFullResolution()?1:Math.pow(2,Math.max(0,Math.ceil(Math.log2((n-1)/pointBudget)))),started=false,last=-1;
 for(var i=0;i<n;i+=stride){var w=trailPoint(b,i),p=w&&project3(w[0],w[1],w[2]);if(!p){started=false;continue}if(!started){ctx.moveTo(p.x,p.y);started=true}else ctx.lineTo(p.x,p.y);last=i}
 if(last!==n-1){var e=trailPoint(b,n-1),q=e&&project3(e[0],e[1],e[2]);if(q){if(!started)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y)}}ctx.stroke();
 });
