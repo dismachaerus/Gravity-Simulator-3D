@@ -47,7 +47,6 @@
   });
   select.value = choice;
   select.disabled = !root.crossOriginIsolated;
-  select.title = "Automatic uses the browser-reported logical processors minus one (up to 64 total); both Automatic and manual choices are capped by the number of bodies.";
   select.onchange = function () {
     choice = select.value;
     /* Rebuild the Wasm Worker at a safe step boundary so its pthread pool matches the choice. */
