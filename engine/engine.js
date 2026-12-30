@@ -2,7 +2,7 @@
 var cv=document.getElementById("c"),ctx=cv.getContext("2d");
 var $=function(i){return document.getElementById(i)};
 var BODY_HUE_STEP=137.50776405003785;
-var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0,nextBodyHue=42,nextBodySaturation=90,nextBodyLightness=66,currentPreset=null,selectedPhysicsModel=null,selectedZonalHarmonics=false,selectedKdkSubsteps=8;
+var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0,nextBodyHue=42,nextBodySaturation=90,nextBodyLightness=66,currentPreset=null,selectedPhysicsModel=null,selectedZonalHarmonics=false,selectedKdkSubsteps=document.getElementById("wasmTestPanel")?64:8;
 var presets=window.GravitySimulatorPresets;
 function activePresetDefinition(){return presets[currentPreset]||loadedDefinition}
 var loadedDefinition=null,isEmptySpace=false;/* still valid if the running preset is deleted */
@@ -707,7 +707,8 @@ $("physicsModel").onchange=function(){
  if(!window.GravityPhysicsModels[model]){syncPhysicsModelUI();return}
  selectedPhysicsModel=model;accOK=false;syncPhysicsModelUI();info();
 };
-$("kdkSubsteps").onchange=function(){
+var kdkSubstepsControl=$("kdkSubsteps");
+if(kdkSubstepsControl)kdkSubstepsControl.onchange=function(){
  var value=Number(this.value);
  if([8,16,32,64].indexOf(value)<0){syncPhysicsModelUI();return}
  if(value===selectedKdkSubsteps)return;
