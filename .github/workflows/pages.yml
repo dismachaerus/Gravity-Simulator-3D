@@ -119,7 +119,7 @@ jobs:
           artifact_api="repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts"
           artifact_name="github-pages-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           for attempt in $(seq 1 12); do
-            artifact_count="$(gh api "$artifact_api" --jq --arg artifact_name "$artifact_name" '[.artifacts[] | select(.name == $artifact_name and .expired == false)] | length' 2>/dev/null || echo 0)"
+            artifact_count="$(gh api "$artifact_api" --jq "[.artifacts[] | select(.name == \"$artifact_name\" and .expired == false)] | length" 2>/dev/null || echo 0)"
             if [ "${artifact_count:-0}" -ge 1 ]; then
               echo "GitHub Pages artifact is registered and ready for deployment."
               exit 0
