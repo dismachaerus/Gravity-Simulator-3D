@@ -73,34 +73,13 @@ struct Sum {
 
 // Oblateness of body s acting on body t. False when there is nothing to add.
 inline bool zonalTerm(const Step& q, const double* p, std::size_t s, std::size_t t, double* out) {
-  const double reference = q.radius[s];
-  if (reference == 0.0) return false;
-  const double* axis = q.axes + 3 * s;
-  const double length = std::sqrt(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
-  const double ex = axis[0] / length, ey = axis[1] / length, ez = axis[2] / length;
-  const double dx = p[3 * t] - p[3 * s], dy = p[3 * t + 1] - p[3 * s + 1], dz = p[3 * t + 2] - p[3 * s + 2];
-  const double r2 = dx * dx + dy * dy + dz * dz;
-  if (r2 == 0.0) return false;
-  const double r = std::sqrt(r2);
-  if (!(r > reference)) return false;
-  const double rx = dx / r, ry = dy / r, rz = dz / r;
-  const double mu = std::max(-1.0, std::min(1.0, ex * rx + ey * ry + ez * rz));
-  const double tx = ex - mu * rx, ty = ey - mu * ry, tz = ez - mu * rz;
-  const double ratio = reference / r, ratio2 = ratio * ratio, ratio4 = ratio2 * ratio2;
-  const double powers[3] = {ratio2, ratio4, ratio4 * ratio2};
+  if (q.radius[s] == 0.0) return false;
+  const double* a = q.axes + 3 * s;
+  const double length = std::sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+  const double axis[3] = {a[0] / length, a[1] / length, a[2] / length};
   const double coefficients[3] = {q.j2[s], q.j4[s], q.j6[s]};
-  const int orders[3] = {2, 4, 6};
-  out[0] = out[1] = out[2] = 0.0;
-  for (int k = 0; k < 3; ++k) {
-    if (coefficients[k] == 0.0) continue;
-    const LegendreValue l = legendre(orders[k], mu);
-    const double scale = q.G * q.m[s] / r2 * coefficients[k] * powers[k];
-    const double radial = (orders[k] + 1.0) * l.value;
-    out[0] += scale * (radial * rx - l.derivative * tx);
-    out[1] += scale * (radial * ry - l.derivative * ty);
-    out[2] += scale * (radial * rz - l.derivative * tz);
-  }
-  return !(out[0] == 0.0 && out[1] == 0.0 && out[2] == 0.0);
+  return zonalCorrection(q.G, q.m[s], q.radius[s], axis, coefficients,
+                         p[3 * t] - p[3 * s], p[3 * t + 1] - p[3 * s + 1], p[3 * t + 2] - p[3 * s + 2], out);
 }
 
 // Accelerations of bodies [begin, end) at positions p and velocities v.
@@ -138,20 +117,10 @@ inline void accelerate(const Step& q, Shared& w, ScratchVector<Sum>& sum, const 
         const double r2 = dx * dx + dy * dy + dz * dz;
         if (r2 == 0.0) continue;
         const double r = std::sqrt(r2);
-        const double* vs = v + 3 * j;
-        const double* ns = w.nx.data() + 3 * j;
-        const double nsv = -(dx * vs[0] + dy * vs[1] + dz * vs[2]) / r;
-        const double projection = -(dx * (4.0 * vt[0] - 3.0 * vs[0]) + dy * (4.0 * vt[1] - 3.0 * vs[1]) +
-                                    dz * (4.0 * vt[2] - 3.0 * vs[2])) / r;
-        const double aBdotR = dx * ns[0] + dy * ns[1] + dz * ns[2];
-        const double scalar = w.speed2[t] + 2.0 * w.speed2[j] -
-            4.0 * (vt[0] * vs[0] + vt[1] * vs[1] + vt[2] * vs[2]) - 1.5 * nsv * nsv -
-            4.0 * w.potential[t] - w.potential[j] + 0.5 * aBdotR;
-        const double factor = q.G * q.m[j] * inv_c2 / r2;
-        const double pull = 3.5 * q.G * q.m[j] * inv_c2 / r;
-        sum[3 * t].add(factor * scalar * (dx / r) + factor * projection * (vt[0] - vs[0]) + pull * ns[0]);
-        sum[3 * t + 1].add(factor * scalar * (dy / r) + factor * projection * (vt[1] - vs[1]) + pull * ns[1]);
-        sum[3 * t + 2].add(factor * scalar * (dz / r) + factor * projection * (vt[2] - vs[2]) + pull * ns[2]);
+        double term[3];
+        pnTerm(q.G, q.m[j], inv_c2, dx, dy, dz, r, r2, vt, v + 3 * j, w.nx.data() + 3 * j,
+               w.speed2[t], w.speed2[j], w.potential[t], w.potential[j], term);
+        for (int k = 0; k < 3; ++k) sum[3 * t + k].add(term[k]);
       }
     }
   }
@@ -248,6 +217,31 @@ inline bool run(const Step& q) {
     for (std::size_t i = first; i < last; ++i) q.v1[i] = w.guess[i];
   });
   return inputsValid.load(std::memory_order_relaxed);
+}
+
+bool tryForces(std::size_t n, bool eih, double G, double c, double softening, bool zonal, const double* m,
+               const double* p, const double* v, const double* radius, const double* j2, const double* j4,
+               const double* j6, const double* axes, double* out) {
+  if (g_pool.size() < 2 || n < 2) return false;
+  if (!std::isfinite(G) || !std::isfinite(softening) || softening < 0.0) return false;
+  if (eih && !(std::isfinite(c) && c > 0.0)) return false;
+  if (!eih && zonal && softening != 0.0) return false;
+  if (!m || !p || !v || !out || (zonal && (!radius || !j2 || !j4 || !j6 || !axes))) return false;
+  const Step q{n, G, c, softening, 0.0, eih, zonal, false, m, p, v, radius, j2, j4, j6, axes, nullptr,
+               nullptr, nullptr, nullptr};
+  for (std::size_t i = 0; i < n; ++i) if (!validBody(q, i)) return false;
+  try {
+    static Shared w;
+    static ScratchVector<Sum> sum;
+    w.potential.resize(n); w.speed2.resize(n); w.nx.resize(3 * n); sum.resize(3 * n);
+    const int parties = static_cast<int>(std::min<std::size_t>(n, static_cast<std::size_t>(g_pool.size())));
+    g_pool.run(n, [&](std::size_t begin, std::size_t end) {
+      accelerate(q, w, sum, p, v, out, begin, end, parties);
+    });
+    return true;
+  } catch (...) {
+    return false;
+  }
 }
 
 }  // namespace team

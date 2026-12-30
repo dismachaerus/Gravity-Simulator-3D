@@ -66,6 +66,8 @@ inline LegendreValue legendre(int order, double mu) {
            + 105.0 * mu) / 8.0};
 }
 
+#include "physics_terms.hpp"
+
 inline bool finite3(const double* values, std::size_t offset) {
   return std::isfinite(values[offset]) &&
          std::isfinite(values[offset + 1]) &&
@@ -147,6 +149,14 @@ struct KdkWorkspace {
  * planetary J2/J4/J6 increments. This is the application's hybrid model,
  * not complete post-Newtonian multipole theory.
  */
+#ifdef GRAVITY_THREADS
+namespace team {
+bool tryForces(std::size_t n, bool eih, double G, double c, double softening, bool zonal, const double* m,
+               const double* p, const double* v, const double* radius, const double* j2, const double* j4,
+               const double* j6, const double* axes, double* out);
+}
+#endif
+
 extern "C" int32_t gravity_eih1pn_zonal(
     int32_t body_count,
     double gravitational_constant,
@@ -174,6 +184,10 @@ extern "C" int32_t gravity_eih1pn_zonal(
         !zonal_j6 || !spin_axes_xyz))) return kInvalidArgument;
   if (include_zonal != 0 && softening != 0.0) return kUnsupportedSoftening;
 
+#ifdef GRAVITY_THREADS
+  if (body_count > 0 && team::tryForces(static_cast<std::size_t>(body_count), true, gravitational_constant, speed_of_light, softening, include_zonal != 0, masses, positions_xyz, velocities_xyz,
+                      zonal_reference_radii, zonal_j2, zonal_j4, zonal_j6, spin_axes_xyz, accelerations_xyz)) return kOk;
+#endif
   try {
     const std::size_t n = static_cast<std::size_t>(body_count);
     if (n > 1 && n - 1 > std::numeric_limits<std::size_t>::max() / n) {
@@ -197,50 +211,7 @@ extern "C" int32_t gravity_eih1pn_zonal(
     /* Newtonian monopole acceleration is the leading EIH term. For systems
        with at least two bodies, independent target rows can use the configured
        thread team. Neighbours remain accumulated in ascending index order. */
-#ifdef GRAVITY_THREADS
-    if (g_pool.size() > 1 && n > 1) {
-      g_pool.run(n, [n, gravitational_constant, masses, positions_xyz](
-          std::size_t begin, std::size_t end) {
-        for (std::size_t target = begin; target < end; ++target) {
-          const std::size_t ot = 3 * target;
-          for (std::size_t j = 0; j < n; ++j) {
-            if (j == target) continue;
-            const std::size_t oj = 3 * j;
-            const double dx = positions_xyz[oj] - positions_xyz[ot];
-            const double dy = positions_xyz[oj + 1] - positions_xyz[ot + 1];
-            const double dz = positions_xyz[oj + 2] - positions_xyz[ot + 2];
-            const double r2 = dx * dx + dy * dy + dz * dz;
-            const std::size_t pair = j > target
-                ? pair_index(target, j, n) : pair_index(j, target, n);
-            if (r2 == 0.0) {
-              if (j > target) {
-                workspace.pair_dx[pair] = 0.0;
-                workspace.pair_dy[pair] = 0.0;
-                workspace.pair_dz[pair] = 0.0;
-                workspace.pair_r[pair] = 0.0;
-              }
-              continue;
-            }
-            const double r = std::sqrt(r2);
-            if (j > target) {
-              workspace.pair_dx[pair] = dx;
-              workspace.pair_dy[pair] = dy;
-              workspace.pair_dz[pair] = dz;
-              workspace.pair_r[pair] = r;
-            }
-            const double factor = gravitational_constant / (r2 * r);
-            kahan_add(workspace.ax[target], workspace.cx[target], masses[j] * factor * dx);
-            kahan_add(workspace.ay[target], workspace.cy[target], masses[j] * factor * dy);
-            kahan_add(workspace.az[target], workspace.cz[target], masses[j] * factor * dz);
-            if (masses[j] != 0.0) {
-              workspace.potential[target] += gravitational_constant * masses[j] / r;
-            }
-          }
-        }
-      });
-    } else
-#endif
-    {
+
       for (std::size_t i = 0; i < n; ++i) {
         const std::size_t oi = 3 * i;
         for (std::size_t j = i + 1; j < n; ++j) {
@@ -270,15 +241,23 @@ extern "C" int32_t gravity_eih1pn_zonal(
           kahan_add(ay[j], cy[j], -masses[i] * factor * dy);
           kahan_add(az[j], cz[j], -masses[i] * factor * dz);
           if (masses[j] != 0.0) {
-            potential[i] += gravitational_constant * masses[j] / r;
-          }
+          double term[3];
+          const double vt[3] = {vix, viy, viz}, vs[3] = {vjx, vjy, vjz}, ns[3] = {nx[j], ny[j], nz[j]};
+          pnTerm(gravitational_constant, masses[j], inv_c2, dx, dy, dz, r, r2, vt, vs, ns, vi2, vj2,
+                 potential[i], potential[j], term);
+          kahan_add(ax[i], cx[i], term[0]); kahan_add(ay[i], cy[i], term[1]); kahan_add(az[i], cz[i], term[2]);
+        }
           if (masses[i] != 0.0) {
-            potential[j] += gravitational_constant * masses[i] / r;
-          }
+          double term[3];
+          const double vt[3] = {vjx, vjy, vjz}, vs[3] = {vix, viy, viz}, ns[3] = {nx[i], ny[i], nz[i]};
+          pnTerm(gravitational_constant, masses[i], inv_c2, -dx, -dy, -dz, r, r2, vt, vs, ns, vj2, vi2,
+                 potential[j], potential[i], term);
+          kahan_add(ax[j], cx[j], term[0]); kahan_add(ay[j], cy[j], term[1]); kahan_add(az[j], cz[j], term[2]);
+        }
         }
       }
   
-    }
+    
     nx = ax; ny = ay; nz = az;
 
     /*
@@ -295,48 +274,7 @@ extern "C" int32_t gravity_eih1pn_zonal(
       workspace.speed2[i] = vx * vx + vy * vy + vz * vz;
     }
 
-#ifdef GRAVITY_THREADS
-    // With at least two bodies, each thread fills whole rows in ascending neighbour
-    // order, so results do not depend on the number of threads.
-    if (g_pool.size() > 1 && n > 1) {
-      g_pool.run(n, [n, masses, velocities_xyz, gravitational_constant, inv_c2](
-          std::size_t begin, std::size_t end) {
-        for (std::size_t t = begin; t < end; ++t) {
-          const double* vt = velocities_xyz + 3 * t;
-          for (std::size_t j = 0; j < n; ++j) {
-            if (j == t || masses[j] == 0.0) continue;
-            const std::size_t pair = j > t ? pair_index(t, j, n) : pair_index(j, t, n);
-            const double sign = j > t ? 1.0 : -1.0;
-            const double r = workspace.pair_r[pair];
-            if (r == 0.0) continue;
-            const double dx = sign * workspace.pair_dx[pair];
-            const double dy = sign * workspace.pair_dy[pair];
-            const double dz = sign * workspace.pair_dz[pair];
-            const double r2 = dx * dx + dy * dy + dz * dz;
-            const double* vs = velocities_xyz + 3 * j;
-            const double nsv = -(dx * vs[0] + dy * vs[1] + dz * vs[2]) / r;
-            const double projection = -(dx * (4.0 * vt[0] - 3.0 * vs[0]) +
-                                        dy * (4.0 * vt[1] - 3.0 * vs[1]) +
-                                        dz * (4.0 * vt[2] - 3.0 * vs[2])) / r;
-            const double aBdotR = dx * workspace.nx[j] + dy * workspace.ny[j] + dz * workspace.nz[j];
-            const double scalar =
-                workspace.speed2[t] + 2.0 * workspace.speed2[j] -
-                4.0 * (vt[0] * vs[0] + vt[1] * vs[1] + vt[2] * vs[2]) -
-                1.5 * nsv * nsv - 4.0 * workspace.potential[t] - workspace.potential[j] + 0.5 * aBdotR;
-            const double factor = gravitational_constant * masses[j] * inv_c2 / r2;
-            const double acceleration_factor = 3.5 * gravitational_constant * masses[j] * inv_c2 / r;
-            kahan_add(workspace.ax[t], workspace.cx[t], factor * scalar * (dx / r) +
-                factor * projection * (vt[0] - vs[0]) + acceleration_factor * workspace.nx[j]);
-            kahan_add(workspace.ay[t], workspace.cy[t], factor * scalar * (dy / r) +
-                factor * projection * (vt[1] - vs[1]) + acceleration_factor * workspace.ny[j]);
-            kahan_add(workspace.az[t], workspace.cz[t], factor * scalar * (dz / r) +
-                factor * projection * (vt[2] - vs[2]) + acceleration_factor * workspace.nz[j]);
-          }
-        }
-      });
-    } else
-#endif
-    {
+
     for (std::size_t i = 0; i < n; ++i) {
       const std::size_t oi = 3 * i;
       const double vix = velocities_xyz[oi];
@@ -354,15 +292,11 @@ extern "C" int32_t gravity_eih1pn_zonal(
         const double r = workspace.pair_r[pair];
         if (r == 0.0) continue;
         const double r2 = dx * dx + dy * dy + dz * dz;
-        const double nxBA = dx / r;
-        const double nyBA = dy / r;
-        const double nzBA = dz / r;
 
         const double vjx = velocities_xyz[oj];
         const double vjy = velocities_xyz[oj + 1];
         const double vjz = velocities_xyz[oj + 2];
         const double vj2 = workspace.speed2[j];
-        const double vi_vj = vix * vjx + viy * vjy + viz * vjz;
 
         if (masses[j] != 0.0) {
           const double nABvB = -(dx * vjx + dy * vjy + dz * vjz) / r;
@@ -423,7 +357,7 @@ extern "C" int32_t gravity_eih1pn_zonal(
         }
       }
     }
-    }
+    
 
     for (std::size_t i = 0; i < n; ++i) {
       accelerations_xyz[3 * i] = ax[i];
@@ -451,7 +385,6 @@ extern "C" int32_t gravity_eih1pn_zonal(
         if (!(axis_length > 0.0) || !std::isfinite(axis_length)) return kInvalidBody;
       }
 
-      const int orders[3] = {2, 4, 6};
       for (std::size_t source = 0; source < n; ++source) {
         const double reference_radius = zonal_reference_radii[source];
         if (reference_radius == 0.0) continue;
@@ -472,40 +405,11 @@ extern "C" int32_t gravity_eih1pn_zonal(
           const double dx = positions_xyz[ot] - positions_xyz[os];
           const double dy = positions_xyz[ot + 1] - positions_xyz[os + 1];
           const double dz = positions_xyz[ot + 2] - positions_xyz[os + 2];
-          const double r2 = dx * dx + dy * dy + dz * dz;
-          if (r2 == 0.0) continue;
-          const double r = std::sqrt(r2);
-          if (!(r > reference_radius)) continue;
-
-          const double radial_x = dx / r, radial_y = dy / r, radial_z = dz / r;
-          double mu = axis_x * radial_x + axis_y * radial_y + axis_z * radial_z;
-          mu = std::max(-1.0, std::min(1.0, mu));
-          const double tangent_x = axis_x - mu * radial_x;
-          const double tangent_y = axis_y - mu * radial_y;
-          const double tangent_z = axis_z - mu * radial_z;
-          const double radius_ratio = reference_radius / r;
-          const double ratio2 = radius_ratio * radius_ratio;
-          const double ratio4 = ratio2 * ratio2;
-          const double ratio6 = ratio4 * ratio2;
-          const double radius_powers[3] = {ratio2, ratio4, ratio6};
-
-          double correction_x = 0.0, correction_y = 0.0, correction_z = 0.0;
-          for (int h = 0; h < 3; ++h) {
-            const double coefficient = coefficients[h];
-            if (coefficient == 0.0) continue;
-            const LegendreValue p = legendre(orders[h], mu);
-            const double scale = gravitational_constant * masses[source] /
-                r2 * coefficient * radius_powers[h];
-            const double radial_factor = (orders[h] + 1.0) * p.value;
-            correction_x += scale *
-                (radial_factor * radial_x - p.derivative * tangent_x);
-            correction_y += scale *
-                (radial_factor * radial_y - p.derivative * tangent_y);
-            correction_z += scale *
-                (radial_factor * radial_z - p.derivative * tangent_z);
-          }
-          if (correction_x == 0.0 && correction_y == 0.0 &&
-              correction_z == 0.0) continue;
+          const double axis[3] = {axis_x, axis_y, axis_z};
+          double correction[3];
+          if (!zonalCorrection(gravitational_constant, masses[source], reference_radius, axis, coefficients,
+                               dx, dy, dz, correction)) continue;
+          const double correction_x = correction[0], correction_y = correction[1], correction_z = correction[2];
 
           kahan_add(zx[target], zcx[target], correction_x);
           kahan_add(zy[target], zcy[target], correction_y);
@@ -680,6 +584,10 @@ extern "C" int32_t gravity_newtonian_zonal(
         !zonal_j6 || !spin_axes_xyz))) return kInvalidArgument;
   if (include_zonal != 0 && softening != 0.0) return kUnsupportedSoftening;
 
+#ifdef GRAVITY_THREADS
+  if (body_count > 0 && team::tryForces(static_cast<std::size_t>(body_count), false, gravitational_constant, 1.0, softening, include_zonal != 0, masses, positions_xyz, positions_xyz,
+                      zonal_reference_radii, zonal_j2, zonal_j4, zonal_j6, spin_axes_xyz, accelerations_xyz)) return kOk;
+#endif
   try {
     const std::size_t n = static_cast<std::size_t>(body_count);
     static ForceWorkspace workspace;
@@ -693,31 +601,7 @@ extern "C" int32_t gravity_newtonian_zonal(
     }
 
     /* Match physics/newtonian.js: d^2 = |r|^2 + softening. */
-#ifdef GRAVITY_THREADS
-    if (g_pool.size() > 1 && n > 1) {
-      // Same neighbour order as the pair loop below: bit-identical for any thread count.
-      // A one-body system has no independent target rows to split.
-      g_pool.run(n, [&](std::size_t begin, std::size_t end) {
-        for (std::size_t t = begin; t < end; ++t) {
-          for (std::size_t j = 0; j < n; ++j) {
-            if (j == t) continue;
-            const std::size_t low = j < t ? j : t, high = j < t ? t : j;
-            const double sign = j > t ? 1.0 : -1.0;
-            const double dx = positions_xyz[3 * high] - positions_xyz[3 * low];
-            const double dy = positions_xyz[3 * high + 1] - positions_xyz[3 * low + 1];
-            const double dz = positions_xyz[3 * high + 2] - positions_xyz[3 * low + 2];
-            const double d2 = dx * dx + dy * dy + dz * dz + softening;
-            if (d2 == 0.0) continue;
-            const double factor = gravitational_constant / (d2 * std::sqrt(d2));
-            kahan_add(ax[t], cx[t], sign * (masses[j] * factor * dx));
-            kahan_add(ay[t], cy[t], sign * (masses[j] * factor * dy));
-            kahan_add(az[t], cz[t], sign * (masses[j] * factor * dz));
-          }
-        }
-      });
-    } else
-#endif
-    {
+
     for (std::size_t i = 0; i < n; ++i) {
       const std::size_t oi = 3 * i;
       for (std::size_t j = i + 1; j < n; ++j) {
@@ -736,7 +620,7 @@ extern "C" int32_t gravity_newtonian_zonal(
         kahan_add(az[j], cz[j], -masses[i] * factor * dz);
       }
     }
-    }
+    
 
     if (include_zonal != 0) {
       /* Validate all source metadata before accumulating multipole terms. */
@@ -757,7 +641,6 @@ extern "C" int32_t gravity_newtonian_zonal(
 
       auto& zx = workspace.zx; auto& zy = workspace.zy; auto& zz = workspace.zz;
       auto& zcx = workspace.zcx; auto& zcy = workspace.zcy; auto& zcz = workspace.zcz;
-      const int orders[3] = {2, 4, 6};
       for (std::size_t source = 0; source < n; ++source) {
         const double reference_radius = zonal_reference_radii[source];
         if (reference_radius == 0.0) continue;
@@ -778,39 +661,11 @@ extern "C" int32_t gravity_newtonian_zonal(
           const double dx = positions_xyz[ot] - positions_xyz[os];
           const double dy = positions_xyz[ot + 1] - positions_xyz[os + 1];
           const double dz = positions_xyz[ot + 2] - positions_xyz[os + 2];
-          const double r2 = dx * dx + dy * dy + dz * dz;
-          if (r2 == 0.0) continue;
-          const double r = std::sqrt(r2);
-          if (!(r > reference_radius)) continue;
-
-          const double radial_x = dx / r, radial_y = dy / r, radial_z = dz / r;
-          double mu = axis_x * radial_x + axis_y * radial_y + axis_z * radial_z;
-          mu = std::max(-1.0, std::min(1.0, mu));
-          const double tangent_x = axis_x - mu * radial_x;
-          const double tangent_y = axis_y - mu * radial_y;
-          const double tangent_z = axis_z - mu * radial_z;
-          const double radius_ratio = reference_radius / r;
-          const double ratio2 = radius_ratio * radius_ratio;
-          const double ratio4 = ratio2 * ratio2;
-          const double ratio6 = ratio4 * ratio2;
-          const double radius_powers[3] = {ratio2, ratio4, ratio6};
-
-          double correction_x = 0.0, correction_y = 0.0, correction_z = 0.0;
-          for (int h = 0; h < 3; ++h) {
-            if (coefficients[h] == 0.0) continue;
-            const LegendreValue p = legendre(orders[h], mu);
-            const double scale = gravitational_constant * masses[source] /
-                r2 * coefficients[h] * radius_powers[h];
-            const double radial_factor = (orders[h] + 1.0) * p.value;
-            correction_x += scale *
-                (radial_factor * radial_x - p.derivative * tangent_x);
-            correction_y += scale *
-                (radial_factor * radial_y - p.derivative * tangent_y);
-            correction_z += scale *
-                (radial_factor * radial_z - p.derivative * tangent_z);
-          }
-          if (correction_x == 0.0 && correction_y == 0.0 &&
-              correction_z == 0.0) continue;
+          const double axis[3] = {axis_x, axis_y, axis_z};
+          double correction[3];
+          if (!zonalCorrection(gravitational_constant, masses[source], reference_radius, axis, coefficients,
+                               dx, dy, dz, correction)) continue;
+          const double correction_x = correction[0], correction_y = correction[1], correction_z = correction[2];
 
           kahan_add(zx[target], zcx[target], correction_x);
           kahan_add(zy[target], zcy[target], correction_y);
