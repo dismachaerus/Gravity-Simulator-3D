@@ -57,19 +57,18 @@ const assert = require("node:assert/strict");
       let requestFrame = null;
       try { requestFrame = request.frame(); } catch {}
 
-      // importScripts() requests initiated by a physics Worker can have no
-      // associated Playwright Frame. Track only the known simulator startup
-      // scripts so an intentional iframe reload can account for their aborts.
-      if (!requestFrame) {
-        if (isExpectedWorkerStartupRequest(request)) {
-          inFlightWorkerStartupRequests.add(request);
-          if (iframeTeardownRequests) {
-            iframeTeardownRequests.add(request);
-            verifiedIframeTeardownRequests.add(request);
-          }
+      // Track only the known simulator Worker startup assets independently of
+      // Playwright's Frame identity. Worker importScripts() requests may have
+      // no frame, or a frame object different from the iframe's cached handle.
+      if (isExpectedWorkerStartupRequest(request)) {
+        inFlightWorkerStartupRequests.add(request);
+        if (iframeTeardownRequests) {
+          iframeTeardownRequests.add(request);
+          verifiedIframeTeardownRequests.add(request);
         }
-        return;
       }
+
+      if (!requestFrame) return;
 
       let frameRequests = inFlightRequestsByFrame.get(requestFrame);
       if (!frameRequests) {
