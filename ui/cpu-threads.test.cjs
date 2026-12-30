@@ -98,8 +98,8 @@ assert.equal(manual.cpu.threads("eih1pn", 200), 64,
 const automatic = makeEnvironment(4);
 assert.equal(automatic.cpu.choice(), "auto",
   "Every page load must start in Automatic.");
-assert.equal(automatic.cpu.threads("newtonian", 4), 3,
-  "Automatic must distribute four bodies over three total threads on a four-core machine.");
+assert.equal(automatic.cpu.threads("newtonian", 4), 1,
+  "Automatic must keep four-body systems serial through the 32-body cutoff.");
 assert.equal(automatic.storage.reads, 0,
   "The selector must not read a previously stored manual thread choice.");
 assert.equal(automatic.storage.writes, 0,
