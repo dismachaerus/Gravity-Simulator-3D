@@ -109,6 +109,7 @@ jobs:
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v3
         with:
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
           path: site
 
       - name: Wait for Pages artifact registration
@@ -116,8 +117,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           artifact_api="repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts"
+          artifact_name="github-pages-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           for attempt in $(seq 1 12); do
-            artifact_count="$(gh api "$artifact_api" --jq '[.artifacts[] | select(.name == "github-pages" and .expired == false)] | length' 2>/dev/null || echo 0)"
+            artifact_count="$(gh api "$artifact_api" --jq --arg artifact_name "$artifact_name" '[.artifacts[] | select(.name == $artifact_name and .expired == false)] | length' 2>/dev/null || echo 0)"
             if [ "${artifact_count:-0}" -ge 1 ]; then
               echo "GitHub Pages artifact is registered and ready for deployment."
               exit 0
@@ -131,6 +133,8 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Verify the deployed GitHub Pages site in Chromium
         env:
