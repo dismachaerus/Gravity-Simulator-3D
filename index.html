@@ -85,6 +85,7 @@ aside section{
   border-top:1px solid transparent;
   border-image:linear-gradient(90deg,rgba(49,226,255,.7),rgba(176,82,255,.7),rgba(255,69,190,.55)) 1;
 }
+aside > section:nth-of-type(n+2){position:relative;top:-2px}
 aside h2{color:#f5dcff;text-shadow:0 0 12px rgba(173,98,255,.28)}
 aside label{color:#d8d1f6}
 aside .hint{color:#a99bcf}
@@ -182,7 +183,7 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
 <p class="hint" style="margin-bottom:12px">Subtracts the centre-of-mass velocity from every body, removing common drift while preserving relative velocities. Trail history is restarted in the new reference frame.</p>
 <label for="speed">Speed <span id="speedVal">8.0×</span></label><input type="range" id="speed" min="1" max="60" value="8">
 <p id="speedActual" class="hint" aria-live="polite" style="margin:3px 0 8px">Actual: 0.0×</p>
-<p id="cpuThreadsHint" class="hint" style="margin:0 0 6px">Automatic uses 1 thread below 32 bodies; at 32 or more, it uses the browser-reported logical processors minus one (up to 64). A manual selection overrides Automatic.</p>
+<p id="cpuThreadsHint" class="hint" style="margin:0 0 8px">Automatic uses 1 thread below 32 bodies; at 32 or more, it uses the browser-reported logical processors minus one (up to 64). A manual selection overrides Automatic.</p>
 </section>
 
 <section><h2>3D Camera</h2>
