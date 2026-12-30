@@ -44,7 +44,6 @@
   });
   select.value = choice;
   select.disabled = !root.crossOriginIsolated;
-  select.title = "Automatic uses 1 thread below 32 bodies, then reserves one reported logical processor (up to 64 total). Manual values override that report.";
   select.onchange = function () {
     choice = select.value;
     /* Rebuild the Wasm Worker at a safe step boundary so its pthread pool matches the choice. */
