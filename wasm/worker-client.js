@@ -62,6 +62,15 @@
       queuedSteps = 0;
     }
 
+    /* A stale result has not been committed to the simulator. Preserve its uncommitted
+       steps and run them again against the current body state instead of stalling. */
+    function requeueSteps(steps) {
+      if (!(steps > 0) || !on || !config.sim.isRunning()) return false;
+      queuedSteps += steps;
+      stats.maxQueuedSteps = Math.max(stats.maxQueuedSteps, queuedSteps);
+      return true;
+    }
+
     function fail(message) {
       if (failed) return;
       failed = true;
@@ -101,14 +110,19 @@
        * physics step. Apply that result first, then replace the Worker only
        * when the current request exceeds the pool's original capacity.
        */
-      if (!on ||
-          signature(snapshot.bodies || [], currentOptions) !== job.signature) {
+      if (!on) {
         stats.cancelledSteps += job.steps;
         cancelQueued();
+        return;
+      }
+      if (signature(snapshot.bodies || [], currentOptions) !== job.signature) {
+        stats.cancelledSteps += job.steps;
+        if (!requeueSteps(job.steps)) cancelQueued();
         if (needsWorkerRecycle(currentOptions, currentFolder)) {
           if (loadedWorkerThreads > 1) prepareFallback(currentOptions, currentFolder);
           else prepareReplacement(currentOptions, currentFolder);
         }
+        launch();
         return;
       }
 
@@ -134,10 +148,18 @@
     function applySlice(job, reply, packed, next, expected) {
       if (pending !== job) return; /* cancelled, reset or switched off meanwhile */
       var bodies = config.sim.snapshot().bodies || [];
-      if (!on || !config.sim.isRunning() || (expected !== null && expected !== motionKey(bodies))) {
+      if (!on || !config.sim.isRunning()) {
         pending = null;
         stats.cancelledSteps += job.steps - next;
         cancelQueued();
+        return;
+      }
+      if (expected !== null && expected !== motionKey(bodies)) {
+        pending = null;
+        var retrySteps = job.steps - next;
+        stats.cancelledSteps += retrySteps;
+        if (requeueSteps(retrySteps)) launch();
+        else cancelQueued();
         return;
       }
       var started = performance.now(), first = next;
