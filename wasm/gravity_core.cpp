@@ -241,19 +241,11 @@ extern "C" int32_t gravity_eih1pn_zonal(
           kahan_add(ay[j], cy[j], -masses[i] * factor * dy);
           kahan_add(az[j], cz[j], -masses[i] * factor * dz);
           if (masses[j] != 0.0) {
-          double term[3];
-          const double vt[3] = {vix, viy, viz}, vs[3] = {vjx, vjy, vjz}, ns[3] = {nx[j], ny[j], nz[j]};
-          pnTerm(gravitational_constant, masses[j], inv_c2, dx, dy, dz, r, r2, vt, vs, ns, vi2, vj2,
-                 potential[i], potential[j], term);
-          kahan_add(ax[i], cx[i], term[0]); kahan_add(ay[i], cy[i], term[1]); kahan_add(az[i], cz[i], term[2]);
-        }
+            potential[i] += gravitational_constant * masses[j] / r;
+          }
           if (masses[i] != 0.0) {
-          double term[3];
-          const double vt[3] = {vjx, vjy, vjz}, vs[3] = {vix, viy, viz}, ns[3] = {nx[i], ny[i], nz[i]};
-          pnTerm(gravitational_constant, masses[i], inv_c2, -dx, -dy, -dz, r, r2, vt, vs, ns, vj2, vi2,
-                 potential[j], potential[i], term);
-          kahan_add(ax[j], cx[j], term[0]); kahan_add(ay[j], cy[j], term[1]); kahan_add(az[j], cz[j], term[2]);
-        }
+            potential[j] += gravitational_constant * masses[i] / r;
+          }
         }
       }
   
@@ -299,61 +291,19 @@ extern "C" int32_t gravity_eih1pn_zonal(
         const double vj2 = workspace.speed2[j];
 
         if (masses[j] != 0.0) {
-          const double nABvB = -(dx * vjx + dy * vjy + dz * vjz) / r;
-          const double velocity_projection =
-              -(dx * (4.0 * vix - 3.0 * vjx) +
-                dy * (4.0 * viy - 3.0 * vjy) +
-                dz * (4.0 * viz - 3.0 * vjz)) / r;
-          const double aBdotR = dx * nx[j] + dy * ny[j] + dz * nz[j];
-          const double scalar =
-              vi2 + 2.0 * vj2 - 4.0 * vi_vj -
-              1.5 * nABvB * nABvB -
-              4.0 * potential[i] - potential[j] + 0.5 * aBdotR;
-          const double factor =
-              gravitational_constant * masses[j] * inv_c2 / r2;
-          const double acceleration_factor =
-              3.5 * gravitational_constant * masses[j] * inv_c2 / r;
-          kahan_add(ax[i], cx[i],
-              factor * scalar * nxBA +
-              factor * velocity_projection * (vix - vjx) +
-              acceleration_factor * nx[j]);
-          kahan_add(ay[i], cy[i],
-              factor * scalar * nyBA +
-              factor * velocity_projection * (viy - vjy) +
-              acceleration_factor * ny[j]);
-          kahan_add(az[i], cz[i],
-              factor * scalar * nzBA +
-              factor * velocity_projection * (viz - vjz) +
-              acceleration_factor * nz[j]);
+          double term[3];
+          const double vt[3] = {vix, viy, viz}, vs[3] = {vjx, vjy, vjz}, ns[3] = {nx[j], ny[j], nz[j]};
+          pnTerm(gravitational_constant, masses[j], inv_c2, dx, dy, dz, r, r2, vt, vs, ns, vi2, vj2,
+                 potential[i], potential[j], term);
+          kahan_add(ax[i], cx[i], term[0]); kahan_add(ay[i], cy[i], term[1]); kahan_add(az[i], cz[i], term[2]);
         }
 
         if (masses[i] != 0.0) {
-          const double nABvB = (dx * vix + dy * viy + dz * viz) / r;
-          const double velocity_projection =
-              (dx * (4.0 * vjx - 3.0 * vix) +
-               dy * (4.0 * vjy - 3.0 * viy) +
-               dz * (4.0 * vjz - 3.0 * viz)) / r;
-          const double aBdotR = -(dx * nx[i] + dy * ny[i] + dz * nz[i]);
-          const double scalar =
-              vj2 + 2.0 * vi2 - 4.0 * vi_vj -
-              1.5 * nABvB * nABvB -
-              4.0 * potential[j] - potential[i] + 0.5 * aBdotR;
-          const double factor =
-              gravitational_constant * masses[i] * inv_c2 / r2;
-          const double acceleration_factor =
-              3.5 * gravitational_constant * masses[i] * inv_c2 / r;
-          kahan_add(ax[j], cx[j],
-              -factor * scalar * nxBA +
-              factor * velocity_projection * (vjx - vix) +
-              acceleration_factor * nx[i]);
-          kahan_add(ay[j], cy[j],
-              -factor * scalar * nyBA +
-              factor * velocity_projection * (vjy - viy) +
-              acceleration_factor * ny[i]);
-          kahan_add(az[j], cz[j],
-              -factor * scalar * nzBA +
-              factor * velocity_projection * (vjz - viz) +
-              acceleration_factor * nz[i]);
+          double term[3];
+          const double vt[3] = {vjx, vjy, vjz}, vs[3] = {vix, viy, viz}, ns[3] = {nx[i], ny[i], nz[i]};
+          pnTerm(gravitational_constant, masses[i], inv_c2, -dx, -dy, -dz, r, r2, vt, vs, ns, vj2, vi2,
+                 potential[j], potential[i], term);
+          kahan_add(ax[j], cx[j], term[0]); kahan_add(ay[j], cy[j], term[1]); kahan_add(az[j], cz[j], term[2]);
         }
       }
     }
