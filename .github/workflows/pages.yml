@@ -1,4 +1,5 @@
 name: Publish Gravity Simulator 3D
+# Manual Pages republish trigger — no simulator source changes.
 
 on:
   push:
