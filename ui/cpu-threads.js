@@ -28,7 +28,7 @@
       var bodyCount = Math.max(1, Math.floor(Number(bodies) || 1));
       var automatic = choice === "auto";
       var wanted = automatic
-        ? (bodyCount <= 32 ? 1 : Math.max(1, Math.min(maxThreads, reportedCores - 1, Math.floor(bodyCount / 8))))
+        ? Math.max(1, Math.min(maxThreads, reportedCores - 1, Math.floor(bodyCount / 64)))
         : Math.max(1, Math.min(maxThreads, parseInt(choice, 10) || 1));
       return Math.min(bodyCount, wanted);
     },

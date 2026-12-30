@@ -46,7 +46,8 @@ function median(values) {
             ?Math.min(bodyCount,threads):1
         };
       };
-      const threadCounts = bodyCount === 33 ? [1,2,4,8,16,32,33] : [1,2,4];
+      const threadCounts = bodyCount === 33 ? [1,2,4,8,16,32,33]
+        : (bodyCount === 128 || bodyCount === 200) ? [1,2,3,4] : [1,2,4];
       const samples={};
       for (const threads of threadCounts) {
         samples[threads]=[];

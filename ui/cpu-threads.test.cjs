@@ -67,25 +67,33 @@ assert.equal(makeCpu(4).threads("newtonian", 31), 1,
   "Automatic mode must use one thread at 31 bodies.");
 assert.equal(makeCpu(4).threads("newtonian", 32), 1,
   "Automatic mode must use one thread at 32 bodies.");
-assert.equal(makeCpu(4).threads("newtonian", 33), 3,
-  "Automatic mode must respect both the eight-bodies-per-thread target and the processor reserve.");
-assert.equal(makeCpu(64).threads("newtonian", 33), 4,
-  "A 64-processor machine must use four Automatic threads for 33 bodies, not 33.");
-assert.equal(makeCpu(64).threads("newtonian", 64), 8,
-  "Automatic mode should target at least eight bodies per thread.");
-assert.equal(makeCpu(64).threads("newtonian", 200), 25,
-  "Automatic mode should scale thread count with available target-body work.");
+assert.equal(makeCpu(4).threads("newtonian", 33), 1,
+  "Automatic mode must keep 33-body systems serial on a four-processor machine.");
+assert.equal(makeCpu(64).threads("newtonian", 33), 1,
+  "A 64-processor machine must keep 33-body systems serial.");
+assert.equal(makeCpu(64).threads("newtonian", 64), 1,
+  "Automatic mode must keep systems below 128 bodies serial.");
+assert.equal(makeCpu(64).threads("newtonian", 127), 1,
+  "Automatic mode must remain serial through 127 bodies.");
+assert.equal(makeCpu(64).threads("newtonian", 128), 2,
+  "Automatic mode should activate a second thread at 128 bodies.");
+assert.equal(makeCpu(64).threads("newtonian", 200), 3,
+  "Automatic mode should target at least 64 bodies per thread.");
 assert.equal(makeCpu(4).threads("newtonian", 200), 3,
   "Automatic mode must still cap active threads by available processors.");
 assert.equal(makeCpu(8).threads("eih1pn", 32), 1,
   "The 32-body cutoff must also apply to EIH in Automatic mode.");
-assert.equal(makeCpu(8).threads("eih1pn", 33), 4,
-  "Automatic mode must also apply the eight-bodies-per-thread target on an eight-processor machine.");
-assert.equal(makeCpu(8).threads("newtonian", 256), 7,
-  "Automatic selection must scale with reported processors.");
+assert.equal(makeCpu(8).threads("eih1pn", 33), 1,
+  "Automatic mode must keep 33-body EIH systems serial on an eight-processor machine.");
+assert.equal(makeCpu(4).threads("eih1pn", 128), 2,
+  "A four-processor machine should use two Automatic threads at 128 bodies.");
+assert.equal(makeCpu(4).threads("eih1pn", 200), 3,
+  "A four-processor machine should use three Automatic threads at 200 bodies.");
+assert.equal(makeCpu(8).threads("newtonian", 256), 4,
+  "Automatic selection must scale with body work and reported processors.");
 assert.equal(makeCpu(1).threads("eih1pn", 33), 1,
   "Automatic selection must never return fewer than one thread.");
-assert.equal(makeCpu(128).threads("eih1pn", 512), 64,
+assert.equal(makeCpu(128).threads("eih1pn", 4096), 64,
   "Automatic mode must cap at 64 total threads.");
 assert.equal(makeCpu(4, false).threads("eih1pn", 256), 1,
   "Non-isolated pages must safely fall back to one thread.");
@@ -110,9 +118,7 @@ assert.equal(automatic.storage.writes, 0,
   "Thread choices must remain session-only and must not be persisted.");
 assert(!source.includes("localStorage.setItem"),
   "The CPU selector must not persist manual choices.");
-assert(source.includes("bodyCount <= 32"),
-  "Automatic mode must use one thread through 32 bodies.");
-assert(source.includes("Math.floor(bodyCount / 8)"),
-  "Automatic mode must target at least eight bodies per thread above 32 bodies.");
+assert(source.includes("Math.floor(bodyCount / 64)"),
+  "Automatic mode must target at least 64 bodies per thread.");
 
-console.log("CPU thread selector: Automatic serial through 32 bodies, parallel above 32, body-count cap, manual 1-64 override, reload reset, and isolation fallback passed.");
+console.log("CPU thread selector: Automatic one thread below 128 bodies, parallel from 128 at 64 bodies per thread, body-count cap, manual 1-64 override, reload reset, and isolation fallback passed.");
