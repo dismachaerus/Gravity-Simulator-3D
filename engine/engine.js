@@ -621,7 +621,7 @@ else if($("moveSelected").checked&&sel&&pick(p[0],p[1])===sel){
  drag={mode:"move-selected",sx:p[0],sy:p[1],last:p,moved:0,planeZ:planeZ};
 }
 /* touch: one finger falls through to the orbit branch below; two fingers are handled above (pan + pinch zoom) */
-else{drag={mode:"rotate",last:p,moved:0,roll:e.ctrlKey,clickCandidate:pick(p[0],p[1])}};
+else{drag={mode:"rotate",last:p,moved:0,roll:e.ctrlKey}};
 if(drag&&drag.mode!=="place")cv.classList.add("grabbing");
 });
 cv.addEventListener("pointermove",function(e){var p=pos(e),held=!!(e.buttons||drag||ptrs.size);showHand(p,held,held?0:900);if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,p);
@@ -647,7 +647,7 @@ else if(drag.mode==="move-selected"&&sel&&bodies.indexOf(sel)>=0&&drag.moved>4){
   ["m","name","vx","vy","vz"].forEach(function(k){$(k).value=pending[k]});
  }
 }
-else if(drag.mode==="rotate"&&drag.moved<=8){var candidate=drag.clickCandidate;sel=candidate&&bodies.indexOf(candidate)>=0?candidate:null;if(sel)fillForm();info()}
+else if(drag.mode==="rotate"&&drag.moved<=4){sel=pick(p[0],p[1]);fillForm();info()}
 drag=null;cv.classList.remove("grabbing")}
 cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",function(e){ptrs.delete(e.pointerId);drag=null;cv.classList.remove("grabbing");hideHand()});cv.addEventListener("pointerleave",function(){if(!drag&&ptrs.size===0)hideHand()});
 cv.addEventListener("wheel",function(e){e.preventDefault();var p=pos(e);zoomAt(p[0],p[1],Math.exp(-e.deltaY*0.0015))},{passive:false});
