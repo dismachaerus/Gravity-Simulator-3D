@@ -41,7 +41,9 @@ const assert = require("node:assert/strict");
       "/wasm/physics-worker.js",
       "/wasm/bridge.js",
       "/wasm/dist/gravity-core.js",
-      "/wasm/dist-simd/gravity-core.js"
+      "/wasm/dist/gravity-core.wasm",
+      "/wasm/dist-simd/gravity-core.js",
+      "/wasm/dist-simd/gravity-core.wasm"
     ]);
     function isExpectedWorkerStartupRequest(request) {
       if (request.isNavigationRequest()) return false;
@@ -101,9 +103,7 @@ const assert = require("node:assert/strict");
         error === "net::ERR_ABORTED" &&
         verifiedIframeTeardownRequests.has(request) &&
         !request.isNavigationRequest() &&
-        (pathname === "/wasm/physics-worker.js" ||
-         pathname === "/wasm/dist-simd/gravity-core.js" ||
-         pathname === "/physics/merge-overlap.js");
+        expectedWorkerStartupPaths.has(pathname);
 
       forgetInFlightRequest(request);
       inFlightWorkerStartupRequests.delete(request);
@@ -136,6 +136,10 @@ const assert = require("node:assert/strict");
         throw new Error("A simulator iframe teardown is already being tracked.");
       }
       iframeTeardownRequests = new Set(inFlightRequestsByFrame.get(simulatorFrame) || []);
+      // Worker importScripts() requests may not have a Playwright Frame.
+      // Carry their known startup-resource requests into the same verified
+      // teardown set when the explicit iframe reload begins.
+      inFlightWorkerStartupRequests.forEach(request => iframeTeardownRequests.add(request));
       iframeTeardownRequests.forEach(request => verifiedIframeTeardownRequests.add(request));
     });
     await page.exposeFunction("__endSimulatorIframeReload", () => {
