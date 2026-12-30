@@ -1,6 +1,8 @@
 // Verify that every dispatched thread receives its own non-overlapping body range.
+#define GRAVITY_THREAD_POOL_TEST_HOOKS
 #include "thread_pool.hpp"
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <mutex>
 #include <set>
@@ -67,8 +69,27 @@ static bool verify(std::size_t bodies, int configuredThreads,
   return true;
 }
 
+
+static bool verifyTargetedWorkerWakeups() {
+  ThreadPool pool;
+  pool.resize(64);
+  std::atomic<int> callbacks{0};
+  pool.run(4, [&](std::size_t begin, std::size_t end) {
+    if (end > begin) callbacks.fetch_add(1, std::memory_order_relaxed);
+  });
+  const std::uint32_t workerWakes = pool.worker_wake_count();
+  if (callbacks.load(std::memory_order_relaxed) != 4 || workerWakes != 3) {
+    std::fprintf(stderr,
+        "4-body job after creating 64 threads: expected 4 range callbacks / 3 worker wakes, got %d / %u\n",
+        callbacks.load(std::memory_order_relaxed), workerWakes);
+    return false;
+  }
+  return true;
+}
+
 int main() {
   bool ok = true;
+  ok = verifyTargetedWorkerWakeups() && ok;
 
   // The user's required examples.
   ok = verify(32, 4, std::vector<std::size_t>{8, 8, 8, 8}) && ok;

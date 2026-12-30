@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <condition_variable>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -18,6 +19,11 @@ class ThreadPool {
   std::uint32_t parallel_dispatch_count() const {
     return parallel_dispatches_.load(std::memory_order_relaxed);
   }
+#ifdef GRAVITY_THREAD_POOL_TEST_HOOKS
+  std::uint32_t worker_wake_count() const {
+    return worker_wakes_.load(std::memory_order_relaxed);
+  }
+#endif
 
   // Divide [0, n) into near-equal, contiguous ranges. The first 'remainder'
   // threads receive one additional body. For example, 32/4 gives four
@@ -39,7 +45,10 @@ class ThreadPool {
     if (threads < 1) threads = 1;
     const unsigned long start = generation_.load(std::memory_order_acquire);
     for (int k = static_cast<int>(workers_.size()) + 1; k < threads; ++k) {
-      workers_.emplace_back([this, k, start] { loop(k, start); });
+      auto wake = std::make_unique<std::condition_variable>();
+      auto* wakePtr = wake.get();
+      worker_wake_.push_back(std::move(wake));
+      workers_.emplace_back([this, k, start, wakePtr] { loop(k, start, wakePtr); });
     }
     std::lock_guard<std::mutex> lock(mutex_);
     active_ = threads;
@@ -73,7 +82,11 @@ class ThreadPool {
       return;
     }
 
-    wake_.notify_all();
+    // Each worker has its own condition variable. Wake only those workers
+    // assigned a non-empty range; notify_all() would wake dormant workers too.
+    for (std::size_t worker = 0; worker + 1 < parts; ++worker) {
+      worker_wake_[worker]->notify_one();
+    }
     std::size_t begin = 0, end = 0;
     partition_range(n, parts, 0, begin, end);
     job(begin, end);
@@ -88,13 +101,16 @@ class ThreadPool {
   ~ThreadPool() { stop(); }
 
  private:
-  void loop(int k, unsigned long seen) {
+  void loop(int k, unsigned long seen, std::condition_variable* wake) {
     for (;;) {
       std::unique_lock<std::mutex> lock(mutex_);
-      wake_.wait(lock, [&] {
+      wake->wait(lock, [&] {
         return quit_ || generation_.load(std::memory_order_acquire) != seen;
       });
       if (quit_) return;
+#ifdef GRAVITY_THREAD_POOL_TEST_HOOKS
+      worker_wakes_.fetch_add(1, std::memory_order_relaxed);
+#endif
 
       seen = generation_.load(std::memory_order_acquire);
       const std::size_t n = n_;
@@ -122,21 +138,25 @@ class ThreadPool {
       std::lock_guard<std::mutex> lock(mutex_);
       quit_ = true;
     }
-    wake_.notify_all();
+    for (auto& wake : worker_wake_) wake->notify_all();
     for (auto& worker : workers_) {
       if (worker.joinable()) worker.join();
     }
     workers_.clear();
+    worker_wake_.clear();
   }
 
   std::vector<std::thread> workers_;
+  std::vector<std::unique_ptr<std::condition_variable>> worker_wake_;
   std::mutex mutex_;
-  std::condition_variable wake_;
   std::mutex completion_mutex_;
   std::condition_variable completion_;
   std::atomic<unsigned long> generation_{0};
   std::atomic<int> left_{0};
   std::atomic<std::uint32_t> parallel_dispatches_{0};
+#ifdef GRAVITY_THREAD_POOL_TEST_HOOKS
+  std::atomic<std::uint32_t> worker_wakes_{0};
+#endif
   std::function<void(std::size_t, std::size_t)> job_;
   std::size_t n_ = 0;
   std::size_t job_parts_ = 1;

@@ -79,8 +79,8 @@ assert.equal(makeCpu(4).threads("newtonian", 200), 3,
   "Automatic mode must still cap active threads by available processors.");
 assert.equal(makeCpu(8).threads("eih1pn", 32), 1,
   "The 32-body cutoff must also apply to EIH in Automatic mode.");
-assert.equal(makeCpu(8).threads("eih1pn", 33), 7,
-  "8 reported processors should select 7 threads above 32 bodies.");
+assert.equal(makeCpu(8).threads("eih1pn", 33), 4,
+  "Automatic mode must also apply the eight-bodies-per-thread target on an eight-processor machine.");
 assert.equal(makeCpu(8).threads("newtonian", 256), 7,
   "Automatic selection must scale with reported processors.");
 assert.equal(makeCpu(1).threads("eih1pn", 33), 1,
