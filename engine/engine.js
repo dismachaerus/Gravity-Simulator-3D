@@ -825,7 +825,7 @@ window.GravitySimulator={
     sel=selectedId!=null?nextById[selectedId]||null:null;
     followed=followedId!=null?nextById[followedId]||null:null;
     accOK=state.accelerationIsValid===true;
-    t+=timeStep;recordTrailSamples();collide();
+    t+=timeStep;recordTrailSamples();if(state.collisionManaged!==true)collide();
     return true;
   },
   snapshot:function(){
