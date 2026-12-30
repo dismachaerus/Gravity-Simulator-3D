@@ -75,6 +75,19 @@ int main() {
   std::vector<std::size_t> oneEach(64, 1);
   ok = verify(64, 64, oneEach) && ok;
 
+  // Small systems now use the same balanced partitioning rule.
+  ok = verify(16, 4, std::vector<std::size_t>{4, 4, 4, 4}) && ok;
+  std::vector<std::size_t> oneEachFor16(16, 1);
+  ok = verify(16, 16, oneEachFor16) && ok;
+
+  // Larger uneven systems remain fully covered, even with oversubscription.
+  ok = verify(100, 4, std::vector<std::size_t>{25, 25, 25, 25}) && ok;
+  std::vector<std::size_t> tenEachFor100(10, 10);
+  ok = verify(100, 10, tenEachFor100) && ok;
+  std::vector<std::size_t> sixtyFourFor100;
+  for (std::size_t i = 0; i < 64; ++i) sixtyFourFor100.push_back(i < 36 ? 2 : 1);
+  ok = verify(100, 64, sixtyFourFor100) && ok;
+
   // No empty partitions when more threads are selected than bodies.
   std::vector<std::size_t> oneEachFor32(32, 1);
   ok = verify(32, 64, oneEachFor32) && ok;
@@ -84,6 +97,6 @@ int main() {
   ok = verify(64, 4, std::vector<std::size_t>{16, 16, 16, 16}) && ok;
 
   if (!ok) return 1;
-  std::puts("Thread partition tests passed: 32/4 = 8 each; 64/64 = 1 each; no empty ranges.");
+  std::puts("Thread partition tests passed for 16, 32, 64 and 100 bodies; no gaps, overlaps or empty ranges.");
   return 0;
 }

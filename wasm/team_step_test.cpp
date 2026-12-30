@@ -6,7 +6,7 @@
 #include "gravity_core.cpp"
 int main() {
   int failed = 0;
-  for (int n : {31, 32, 54, 64, 129, 200}) for (int zonal : {0, 1}) for (int eih : {0, 1}) {
+  for (int n : {1, 2, 3, 16, 31, 32, 54, 64, 129, 200}) for (int zonal : {0, 1}) for (int eih : {0, 1}) {
     std::mt19937 gen(n);
     std::uniform_real_distribution<double> u(-100, 100);
     std::vector<double> m(n), p(3 * n), v(3 * n), r(n, 0), j2(n, 0), j4(n, 0), j6(n, 0), axes(3 * n, 0);
@@ -32,7 +32,7 @@ int main() {
         x = x1; y = y1; a = a1;
       }
       const std::uint32_t dispatches = gravity_get_parallel_dispatches() - dispatchesBefore;
-      const std::uint32_t expectedDispatches = (n >= 32 && threads > 1) ? 40u : 0u;
+      const std::uint32_t expectedDispatches = (n > 1 && threads > 1) ? 40u : 0u;
       if (dispatches != expectedDispatches) {
         std::printf("whole-step dispatch mismatch: n=%d zonal=%d eih=%d threads=%d expected=%u actual=%u\\n",
             n, zonal, eih, threads, expectedDispatches, dispatches);

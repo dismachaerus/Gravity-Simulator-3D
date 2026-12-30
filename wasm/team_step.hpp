@@ -193,8 +193,9 @@ inline bool validBody(const Step& q, std::size_t i) {
 }
 
 // A small-system/single-thread gate only. Per-body validation happens inside run().
+// A team is useful as soon as at least two target bodies can be partitioned.
 inline bool eligible(const Step& q) {
-  return g_pool.size() >= 2 && q.n >= kMinParallelBodies;
+  return g_pool.size() >= 2 && q.n > 1;
 }
 
 inline bool run(const Step& q) {

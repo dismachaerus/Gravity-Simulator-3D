@@ -10,9 +10,6 @@
 static ThreadPool g_pool;
 #endif
 
-// Both models split their force loops across threads from this many bodies.
-[[maybe_unused]] static constexpr std::size_t kMinParallelBodies = 32;
-
 // CPU threads for the EIH 1PN pass. 1 is the reference path. Returns the count in use.
 extern "C" int32_t gravity_set_threads(int32_t threads) {
 #ifdef GRAVITY_THREADS
@@ -197,12 +194,11 @@ extern "C" int32_t gravity_eih1pn_zonal(
           !finite3(velocities_xyz, 3 * i)) return kInvalidBody;
     }
 
-    /* Newtonian monopole acceleration is the leading EIH term. Threaded
-       target rows are used for systems with at least kMinParallelBodies bodies. Below that
-       measured crossover, dispatch overhead exceeded the serial force loop.
-       Neighbours remain accumulated in ascending index order. */
+    /* Newtonian monopole acceleration is the leading EIH term. For systems
+       with at least two bodies, independent target rows can use the configured
+       thread team. Neighbours remain accumulated in ascending index order. */
 #ifdef GRAVITY_THREADS
-    if (g_pool.size() > 1 && n >= kMinParallelBodies) {
+    if (g_pool.size() > 1 && n > 1) {
       g_pool.run(n, [n, gravitational_constant, masses, positions_xyz](
           std::size_t begin, std::size_t end) {
         for (std::size_t target = begin; target < end; ++target) {
@@ -300,9 +296,9 @@ extern "C" int32_t gravity_eih1pn_zonal(
     }
 
 #ifdef GRAVITY_THREADS
-    // From kMinParallelBodies bodies, each thread fills whole rows in ascending neighbour
+    // With at least two bodies, each thread fills whole rows in ascending neighbour
     // order, so results do not depend on the number of threads.
-    if (g_pool.size() > 1 && n >= kMinParallelBodies) {
+    if (g_pool.size() > 1 && n > 1) {
       g_pool.run(n, [n, masses, velocities_xyz, gravitational_constant, inv_c2](
           std::size_t begin, std::size_t end) {
         for (std::size_t t = begin; t < end; ++t) {
@@ -698,9 +694,9 @@ extern "C" int32_t gravity_newtonian_zonal(
 
     /* Match physics/newtonian.js: d^2 = |r|^2 + softening. */
 #ifdef GRAVITY_THREADS
-    if (g_pool.size() > 1 && n >= kMinParallelBodies) {
+    if (g_pool.size() > 1 && n > 1) {
       // Same neighbour order as the pair loop below: bit-identical for any thread count.
-      // Smaller systems stay serial because thread dispatch costs more than it saves.
+      // A one-body system has no independent target rows to split.
       g_pool.run(n, [&](std::size_t begin, std::size_t end) {
         for (std::size_t t = begin; t < end; ++t) {
           for (std::size_t j = 0; j < n; ++j) {
