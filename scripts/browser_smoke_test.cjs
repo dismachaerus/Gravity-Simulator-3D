@@ -173,6 +173,19 @@ const EXPECTED_PRESETS = [
     await fullTrailResolution.uncheck();
     assert.equal(await page.evaluate(() => window.GravitySimulator.snapshot().fullTrajectoryResolution), false,
       "Unchecking Full curves must restore bounded trail mode.");
+    const releasedFullResolutionSamples = await page.evaluate(() => {
+      const body = { x: 0, y: 0, z: 0, tr: [] };
+      const centre = { x: 0, y: 0, z: 0 };
+      window.GravityTrails.setFullResolution(true, [body]);
+      for (let i = 0; i < 7100; i++) {
+        body.x = i;
+        window.GravityTrails.record([body], centre);
+      }
+      window.GravityTrails.setFullResolution(false, [body]);
+      return body.tr.length;
+    });
+    assert(releasedFullResolutionSamples <= 7000,
+      "Disabling Full curves must immediately reclaim trail history above the 7,000-point safety limit.");
     const boundedResolutionSamples = await page.evaluate(() => {
       window.GravityTrails.reset();
       const body = { x: 0, y: 0, z: 0, tr: [] };

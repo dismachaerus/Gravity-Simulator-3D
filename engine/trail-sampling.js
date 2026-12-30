@@ -19,9 +19,19 @@
     reset: function () { every = 1; count = 0; live = false; },
     /* Keep the newest point for good, before an edit that must not overwrite it. */
     commit: function () { count = 0; live = false; },
-    setFullResolution: function (enabled) {
+    setFullResolution: function (enabled, bodies) {
       fullResolution = enabled === true;
       every = 1; count = 0; live = false;
+      /* Reclaim excess full-resolution history immediately, even while paused. */
+      if (!fullResolution && bodies && bodies.length) {
+        var longest = 0;
+        bodies.forEach(function (b) { if (!b.tr) b.tr = []; longest = Math.max(longest, b.tr.length); });
+        while (longest > LIMIT) {
+          bodies.forEach(halve);
+          longest = Math.ceil(longest / 2);
+          every *= 2;
+        }
+      }
     },
     isFullResolution: function () { return fullResolution; },
     /* c is the barycentre. In bounded mode, the newest point follows the body
