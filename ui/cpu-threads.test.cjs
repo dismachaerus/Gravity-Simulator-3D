@@ -52,7 +52,7 @@ function makeEnvironment(cores, isolated = true) {
 }
 
 function makeCpu(cores, isolated = true) {
-  return makeEnvironment(cores, "auto", isolated).cpu;
+  return makeEnvironment(cores, isolated).cpu;
 }
 
 assert.equal(makeCpu(8).threads("newtonian", 1), 1,
