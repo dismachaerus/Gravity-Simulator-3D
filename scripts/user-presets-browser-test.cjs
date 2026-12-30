@@ -35,10 +35,40 @@ const assert = require("node:assert/strict");
       try { sessionStorage.setItem(key, JSON.stringify(history)); } catch {}
     });
     page.on("pageerror", error => pageErrors.push(error.stack || error.message));
+    const inFlightWorkerStartupRequests = new Set();
+    const expectedWorkerStartupPaths = new Set([
+      "/physics/merge-overlap.js",
+      "/wasm/physics-worker.js",
+      "/wasm/bridge.js",
+      "/wasm/dist/gravity-core.js",
+      "/wasm/dist-simd/gravity-core.js"
+    ]);
+    function isExpectedWorkerStartupRequest(request) {
+      if (request.isNavigationRequest()) return false;
+      try {
+        return expectedWorkerStartupPaths.has(new URL(request.url()).pathname);
+      } catch {
+        return false;
+      }
+    }
     page.on("request", request => {
       let requestFrame = null;
       try { requestFrame = request.frame(); } catch {}
-      if (!requestFrame) return;
+
+      // importScripts() requests initiated by a physics Worker can have no
+      // associated Playwright Frame. Track only the known simulator startup
+      // scripts so an intentional iframe reload can account for their aborts.
+      if (!requestFrame) {
+        if (isExpectedWorkerStartupRequest(request)) {
+          inFlightWorkerStartupRequests.add(request);
+          if (iframeTeardownRequests) {
+            iframeTeardownRequests.add(request);
+            verifiedIframeTeardownRequests.add(request);
+          }
+        }
+        return;
+      }
+
       let frameRequests = inFlightRequestsByFrame.get(requestFrame);
       if (!frameRequests) {
         frameRequests = new Set();
@@ -53,6 +83,7 @@ const assert = require("node:assert/strict");
     });
     page.on("requestfinished", request => {
       forgetInFlightRequest(request);
+      inFlightWorkerStartupRequests.delete(request);
       verifiedIframeTeardownRequests.delete(request);
       if (iframeTeardownRequests) iframeTeardownRequests.delete(request);
     });
@@ -75,6 +106,7 @@ const assert = require("node:assert/strict");
          pathname === "/physics/merge-overlap.js");
 
       forgetInFlightRequest(request);
+      inFlightWorkerStartupRequests.delete(request);
       verifiedIframeTeardownRequests.delete(request);
       if (iframeTeardownRequests) iframeTeardownRequests.delete(request);
       if (verifiedIframeTeardown) return;
