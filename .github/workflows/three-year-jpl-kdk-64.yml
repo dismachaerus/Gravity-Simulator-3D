@@ -1,4 +1,4 @@
-name: Three-year Solar System JPL validation - threaded EIH KDK (64 substeps, 4 threads)
+name: Three-year Solar System JPL validation - threaded Newtonian and EIH KDK (64 substeps, 4 threads)
 
 on:
   workflow_dispatch:
@@ -78,6 +78,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - name: newtonian-kdk-64-threaded
+            engine: newtonian
+            iterations: 0
           - name: eih-kdk-64-threaded
             engine: eih
             iterations: 2

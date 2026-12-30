@@ -41,7 +41,6 @@ const ITERATIONS = Number(process.env.VALIDATION_ITERATIONS == null
   ? (ENGINE === "eih" ? 2 : 0)
   : process.env.VALIDATION_ITERATIONS);
 const ENGINE_LABEL = ENGINE === "eih" ? "EIH 1PN" : "Newtonian";
-assert.equal(ENGINE, "eih", "This threaded three-year validation is EIH-only.");
 assert(["newtonian", "eih"].includes(ENGINE),
   "VALIDATION_ENGINE must be newtonian or eih.");
 assert.equal(SUBSTEPS, 64, "This paired comparison is specifically configured for 64 KDK substeps.");
