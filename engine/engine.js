@@ -870,7 +870,7 @@ if(!document.getElementById("wasmTestPanel")&&/^https?:$/.test(location.protocol
   try{
     runtimeStepper=window.createGravityWorkerStepper({
       sim:window.GravitySimulator,
-      workerUrl:new URL("wasm/physics-worker.js",document.baseURI).href,
+      workerUrl:new URL("wasm/physics-worker.js?v=20261230-camera-cooperative-worker-scheduling-1",document.baseURI).href,
       folder:function(){return window.crossOriginIsolated?"dist-simd":"dist"},
       options:runtimeWorkerOptions,
       /* Larger bounded batches amortize Worker messaging; physics stays off the rendering thread. */
