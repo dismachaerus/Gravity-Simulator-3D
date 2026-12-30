@@ -33,8 +33,8 @@
     choice: function () { return choice; }
   };
 
-  var host = document.getElementById("cpuThreadsHost");
-  if (!host) return;
+  var speed = document.getElementById("speed");
+  if (!speed) return;
   var label = document.createElement("label");
   var select = document.createElement("select");
   label.textContent = "CPU threads ";
@@ -44,6 +44,7 @@
   });
   select.value = choice;
   select.disabled = !root.crossOriginIsolated;
+  select.title = "Automatic uses 1 thread below 32 bodies, then reserves one reported logical processor (up to 64 total). Manual values override that report.";
   select.onchange = function () {
     choice = select.value;
     /* Rebuild the Wasm Worker at a safe step boundary so its pthread pool matches the choice. */
@@ -52,5 +53,5 @@
     }
   };
   label.appendChild(select);
-  host.appendChild(label);
+  speed.parentNode.insertBefore(label, speed.nextSibling);
 })(window);
