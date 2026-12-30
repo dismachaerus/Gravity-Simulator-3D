@@ -518,8 +518,8 @@ if($("trails").checked){
 com0=com();
 ctx.lineWidth=1.35;ctx.lineJoin="round";
 bodies.forEach(function(b){var n=b.tr.length;if(n<2)return;ctx.strokeStyle=col(b,.58);ctx.beginPath();
-/* Keep the complete history in memory, but sample long paths for responsive rendering. */
-var stride=Math.pow(2,Math.max(0,Math.ceil(Math.log2((n-1)/(moving?pointBudget:3500))))),started=false,last=-1;
+/* Full-resolution mode draws every retained sample; bounded mode skips points for responsiveness. */
+var stride=window.GravityTrails.isFullResolution()?1:Math.pow(2,Math.max(0,Math.ceil(Math.log2((n-1)/(moving?pointBudget:3500))))),started=false,last=-1;
 for(var i=0;i<n;i+=stride){var w=trailPoint(b,i),p=w&&project3(w[0],w[1],w[2]);if(!p){started=false;continue}if(!started){ctx.moveTo(p.x,p.y);started=true}else ctx.lineTo(p.x,p.y);last=i}
 if(last!==n-1){var e=trailPoint(b,n-1),q=e&&project3(e[0],e[1],e[2]);if(q){if(!started)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y)}}ctx.stroke();
 });
@@ -760,6 +760,7 @@ $("zin").onclick=function(){zoomAt(W/2,H/2,1.4)};$("zout").onclick=function(){zo
 $("follow").onchange=function(){followed=null;if(this.value==="com"){/* keep the current view, then travel with the barycentre */var c=com();followOffset={x:view.cx-c.x,y:view.cy-c.y,z:view.cz-c.z}}else if(this.value==="sel")followOffset={x:0,y:0,z:0}};
 $("camYaw").oninput=function(){setCamera(+this.value,camera.pitch,camera.roll)};$("camPitch").oninput=function(){setCamera(camera.yaw,+this.value,camera.roll)};$("camRoll").oninput=function(){setCamera(camera.yaw,camera.pitch,+this.value)};
 $("topView").onclick=function(){resetCamera(true)};$("resetCamera").onclick=function(){resetCamera(false)};$("clearTrails").onclick=function(){clearTrailHistory()};
+$("fullTrailResolution").onchange=function(){window.GravityTrails.setFullResolution(this.checked)};
 $("place").onchange=function(){cv.className=this.checked?"place":""};
 $("theme").onclick=function(){nebulaOn=!nebulaOn};
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",colors);
@@ -831,7 +832,8 @@ window.GravitySimulator={
       zonalHarmonics:activePhysicsSettings().zonalHarmonics===true,integrationMethod:config.method,
       integrationSubsteps:config.substeps,fixedPointIterations:config.fixedPointIterations,
       elapsedSimulationTime:t,accelerationIsValid:accOK,selectedId:sel?sel.id:null,
-      followedId:followedBody?followedBody.id:null,bodies:bodies};
+      followedId:followedBody?followedBody.id:null,
+      fullTrajectoryResolution:window.GravityTrails.isFullResolution(),bodies:bodies};
   },
   executionBackend:function(){return runtimeExecutionBackend},
   refreshPresets:refreshPresets,

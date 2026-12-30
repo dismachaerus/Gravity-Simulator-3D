@@ -150,6 +150,44 @@ const EXPECTED_PRESETS = [
     assert.equal(await page.evaluate(() => window.GravitySimulator.snapshot().integrationSubsteps), 8,
       "The KDK selector must return to 8 when selected.");
 
+    const fullTrailResolution = page.locator("#fullTrailResolution");
+    assert.equal(await fullTrailResolution.isChecked(), false,
+      "Adaptive trail thinning must remain enabled by default.");
+    assert.equal(await page.evaluate(() => window.GravitySimulator.snapshot().fullTrajectoryResolution), false,
+      "The simulator snapshot must report bounded trail mode by default.");
+    await fullTrailResolution.check();
+    assert.equal(await page.evaluate(() => window.GravitySimulator.snapshot().fullTrajectoryResolution), true,
+      "Selecting Full curves must enable full-resolution trajectory mode.");
+    const fullResolutionSamples = await page.evaluate(() => {
+      window.GravityTrails.reset();
+      const body = { x: 0, y: 0, z: 0, tr: [] };
+      const centre = { x: 0, y: 0, z: 0 };
+      for (let i = 0; i < 7100; i++) {
+        body.x = i;
+        window.GravityTrails.record([body], centre);
+      }
+      return body.tr.length;
+    });
+    assert.equal(fullResolutionSamples, 7100,
+      "Full curves must retain every new sample beyond the normal 7,000-point threshold.");
+    await fullTrailResolution.uncheck();
+    assert.equal(await page.evaluate(() => window.GravitySimulator.snapshot().fullTrajectoryResolution), false,
+      "Unchecking Full curves must restore bounded trail mode.");
+    const boundedResolutionSamples = await page.evaluate(() => {
+      window.GravityTrails.reset();
+      const body = { x: 0, y: 0, z: 0, tr: [] };
+      const centre = { x: 0, y: 0, z: 0 };
+      for (let i = 0; i < 7100; i++) {
+        body.x = i;
+        window.GravityTrails.record([body], centre);
+      }
+      const retained = body.tr.length;
+      window.GravityTrails.reset();
+      return retained;
+    });
+    assert(boundedResolutionSamples < 7100,
+      "Default bounded mode must still reduce stored samples on long trails.");
+
     // Changing only CPU-thread configuration while the simulation is running
     // must not pause it, discard in-flight outer steps, or lose queued work.
     const cpuThreadSelect = page.locator("#cpuThreads");

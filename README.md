@@ -150,10 +150,11 @@ The camera is a perspective view of the simulated three-dimensional coordinates;
 
 ### 6. Trajectories and velocity vectors
 
-- Persistent trajectory history stores x, y, and z for every sample.
-- Trails are projected from their full spatial coordinates.
-- Optional velocity arrows use all three velocity components.
-- Speed labels report the magnitude of the full 3D velocity.
+- Trajectories store x, y, and z coordinates and are projected from their full spatial positions.
+- By default, adaptive thinning bounds trail memory: after a trail exceeds 7,000 points, stored samples are reduced and subsequent samples are retained at a lower cadence. The renderer also skips points on long curves to keep drawing responsive.
+- **Full curves (no thinning)** in **View & Trails** disables both storage reduction and rendering point-skipping for every new sample after the option is enabled.
+- Full-resolution trails can consume substantial memory and drawing time; very long runs may make the browser unresponsive or crash it. The option is off by default and lasts until the page is reloaded.
+- Samples removed before full resolution is enabled cannot be recovered. Enable it before a run, or enable it and clear/reset the trails before starting, to capture the complete curve from the beginning.
 - Trail history can be cleared explicitly.
 
 ### 7. Collisions and merging
