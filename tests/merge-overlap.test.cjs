@@ -4,7 +4,7 @@ global.window=global;
 require("../physics/merge-overlap.js");
 
 function referenceResolve(q){
-  var bodies=q.bodies,scale=q.massRadiusScale;
+  var bodies=q.bodies,selected=q.selected,followed=q.followed,scale=q.massRadiusScale;
   if(!Number.isFinite(scale)||scale<0)throw new Error("Collision mass-radius scale must be non-negative.");
   var changed=false,i,j,a,b,d,M,swap,merges=[];
   function radius(body){return body.solidRadius!=null?body.solidRadius:scale*Math.cbrt(body.m)}
@@ -20,10 +20,12 @@ function referenceResolve(q){
       combineRadii(a,b,M);
       a.vx=(a.m*a.vx+b.m*b.vx)/M;a.vy=(a.m*a.vy+b.m*b.vy)/M;a.vz=(a.m*a.vz+b.m*b.vz)/M;
       a.x=(a.m*a.x+b.m*b.x)/M;a.y=(a.m*a.y+b.m*b.y)/M;a.z=(a.m*a.z+b.m*b.z)/M;a.m=M;
+      if(selected===b)selected=a;
+      if(followed===b)followed=a;
       merges.push({removedId:b.id,survivorId:a.id});var removeIndex=bodies.indexOf(b);if(removeIndex!==-1)bodies.splice(removeIndex,1);changed=true;i=-1;break;
     }
   }}
-  return{bodies:bodies,changed:changed,merges:merges};
+  return{bodies:bodies,selected:selected,followed:followed,changed:changed,merges:merges};
 }
 function random(seed){let s=seed>>>0;return()=>{s=(1664525*s+1013904223)>>>0;return s/4294967296;};}
 function clone(x){return JSON.parse(JSON.stringify(x));}
@@ -49,4 +51,27 @@ for(let seed=1;seed<=250;seed++){
   assert.deepStrictEqual(actual,expected,"Collision merge result differs for deterministic case "+seed);
 }
 assert.throws(()=>GravityCollisionModels.mergeOverlap.resolve({bodies:[],massRadiusScale:-1}),/non-negative/);
+
+/* The main-thread engine relies on these references being returned on every
+   collision check, including checks where no bodies overlap. */
+{
+  const a={id:1001,m:1,x:0,y:0,z:0,vx:0,vy:0,vz:0};
+  const b={id:1002,m:1,x:1000,y:0,z:0,vx:0,vy:0,vz:0};
+  const unchanged=GravityCollisionModels.mergeOverlap.resolve({
+    bodies:[a,b],selected:a,followed:b,massRadiusScale:1
+  });
+  assert.strictEqual(unchanged.selected,a,"A no-collision check must preserve the selected body.");
+  assert.strictEqual(unchanged.followed,b,"A no-collision check must preserve the followed body.");
+}
+{
+  const survivor={id:2001,m:2,x:0,y:0,z:0,vx:0,vy:0,vz:0};
+  const removed={id:2002,m:1,x:0,y:0,z:0,vx:0,vy:0,vz:0};
+  const merged=GravityCollisionModels.mergeOverlap.resolve({
+    bodies:[survivor,removed],selected:removed,followed:removed,massRadiusScale:1
+  });
+  assert.strictEqual(merged.bodies.length,1,"Overlapping bodies must still merge.");
+  assert.strictEqual(merged.selected,survivor,"Selection must follow a removed body to its survivor.");
+  assert.strictEqual(merged.followed,survivor,"Camera follow must follow a removed body to its survivor.");
+}
+
 console.log("Collision broad-phase equivalence: 250 deterministic cases passed.");

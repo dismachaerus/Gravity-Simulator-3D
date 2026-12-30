@@ -888,6 +888,107 @@ const EXPECTED_PRESETS = [
     assert.equal(Number(afterSelectedDrag.form.z), 7,
       "The z box must display the new z coordinate after the drag.");
 
+    // Regression: the main-thread collision pass must not clear selection.
+    // Test the Add Body button and an existing-body canvas click while the
+    // WebAssembly Worker is advancing the simulation.
+    currentPresetUnderTest = "Worker-backed Add Body and canvas selection";
+    await page.evaluate(() => {
+      window.GravitySimulator.startEmpty("Binary star and a planet");
+      document.querySelector("#place").checked = false;
+      document.querySelector("#moveSelected").checked = false;
+    });
+
+    await page.locator("#name").fill("Worker click target");
+    await page.locator("#m").fill("1");
+    await page.locator("#x").fill("0");
+    await page.locator("#y").fill("0");
+    await page.locator("#z").fill("0");
+    await page.locator("#vx").fill("0");
+    await page.locator("#vy").fill("0");
+    await page.locator("#vz").fill("0");
+    await page.locator("#add").click();
+    const firstBody = await page.evaluate(() => {
+      const snapshot = window.GravitySimulator.snapshot();
+      return { id: snapshot.bodies[0].id, selectedId: snapshot.selectedId };
+    });
+    assert.equal(firstBody.selectedId, firstBody.id,
+      "Add Body must select the body it creates before playback.");
+
+    await page.locator("#play").click();
+    await page.waitForFunction(() => {
+      const stepper = window.GravityStepper;
+      return window.GravitySimulator.isRunning() &&
+        stepper && stepper.stats().completedSteps > 0;
+    }, null, { timeout: 30000 });
+
+    const beforeLiveAdd = await page.evaluate(() => ({
+      elapsed: window.GravitySimulator.snapshot().elapsedSimulationTime,
+      completed: window.GravityStepper.stats().completedSteps
+    }));
+    await page.locator("#name").fill("Worker add target");
+    await page.locator("#x").fill("10000");
+    await page.locator("#y").fill("0");
+    await page.locator("#z").fill("0");
+    await page.locator("#add").click();
+    const secondBodyHandle = await page.waitForFunction(() => {
+      const snapshot = window.GravitySimulator.snapshot();
+      const body = snapshot.bodies.find(item => item.name === "Worker add target");
+      return body && snapshot.selectedId === body.id ? { id: body.id } : false;
+    }, null, { timeout: 10000 });
+    const secondBody = await secondBodyHandle.jsonValue();
+    await page.waitForFunction(({ id, elapsed, completed }) => {
+      const snapshot = window.GravitySimulator.snapshot();
+      const stats = window.GravityStepper.stats();
+      return snapshot.bodies.length === 2 &&
+        snapshot.elapsedSimulationTime > elapsed &&
+        stats.completedSteps > completed &&
+        snapshot.selectedId === id &&
+        document.querySelector("#sel")?.textContent.includes("Worker add target");
+    }, {
+      id: secondBody.id,
+      elapsed: beforeLiveAdd.elapsed,
+      completed: beforeLiveAdd.completed
+    }, { timeout: 30000 });
+    const liveAddState = await page.evaluate(() => ({
+      bodyCount: window.GravitySimulator.snapshot().bodies.length,
+      selectedId: window.GravitySimulator.snapshot().selectedId,
+      label: document.querySelector("#sel")?.textContent || ""
+    }));
+    assert.equal(liveAddState.bodyCount, 2,
+      "The Add Body button must retain the new body during Worker updates.");
+    assert.equal(liveAddState.selectedId, secondBody.id,
+      "The newly added body must remain selected after Worker updates.");
+    assert(liveAddState.label.includes("Worker add target"),
+      "The selected-body panel must show the newly added body after Worker updates.");
+
+    const workerClickCanvas = await page.locator("#c").boundingBox();
+    assert(workerClickCanvas && workerClickCanvas.width > 0 && workerClickCanvas.height > 0,
+      "The live-selection canvas must have a usable size.");
+    const beforeCanvasClick = await page.evaluate(() => ({
+      elapsed: window.GravitySimulator.snapshot().elapsedSimulationTime,
+      completed: window.GravityStepper.stats().completedSteps
+    }));
+    await page.mouse.click(
+      workerClickCanvas.x + workerClickCanvas.width / 2,
+      workerClickCanvas.y + workerClickCanvas.height / 2
+    );
+    await page.waitForFunction(id =>
+      window.GravitySimulator.snapshot().selectedId === id, firstBody.id,
+      { timeout: 10000 });
+    await page.waitForFunction(({ id, elapsed, completed }) => {
+      const snapshot = window.GravitySimulator.snapshot();
+      const stats = window.GravityStepper.stats();
+      return snapshot.elapsedSimulationTime > elapsed &&
+        stats.completedSteps > completed &&
+        snapshot.selectedId === id &&
+        document.querySelector("#sel")?.textContent.includes("Worker click target");
+    }, {
+      id: firstBody.id,
+      elapsed: beforeCanvasClick.elapsed,
+      completed: beforeCanvasClick.completed
+    }, { timeout: 30000 });
+    await page.locator("#play").click();
+
     assert.deepEqual(pageErrors, [], "Browser JavaScript errors.");
     const isolationVerification = await page.evaluate(() => ({
       history: JSON.parse(sessionStorage.getItem("__gravitySmokeIsolationHistory") || "[]"),
