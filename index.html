@@ -85,7 +85,6 @@ aside section{
   border-top:1px solid transparent;
   border-image:linear-gradient(90deg,rgba(49,226,255,.7),rgba(176,82,255,.7),rgba(255,69,190,.55)) 1;
 }
-#cameraPanel{margin-top:-2px}
 aside h2{color:#f5dcff;text-shadow:0 0 12px rgba(173,98,255,.28)}
 aside label{color:#d8d1f6}
 aside .hint{color:#a99bcf}
@@ -183,10 +182,10 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
 <p class="hint" style="margin-bottom:12px">Subtracts the centre-of-mass velocity from every body, removing common drift while preserving relative velocities. Trail history is restarted in the new reference frame.</p>
 <label for="speed">Speed <span id="speedVal">8.0×</span></label><input type="range" id="speed" min="1" max="60" value="8">
 <p id="speedActual" class="hint" aria-live="polite" style="margin:3px 0 8px">Actual: 0.0×</p>
-<p id="cpuThreadsHint" class="hint" style="margin:0 0 8px">Automatic uses 1 thread below 32 bodies; at 32 or more, it uses the browser-reported logical processors minus one (up to 64). A manual selection overrides Automatic.</p>
+<p id="cpuThreadsHint" class="hint" style="margin:0 0 6px">Automatic uses 1 thread below 32 bodies; at 32 or more, it uses the browser-reported logical processors minus one (up to 64). A manual selection overrides Automatic.</p>
 </section>
 
-<section id="cameraPanel"><h2>3D Camera</h2>
+<section><h2>3D Camera</h2>
 <label for="camYaw">Yaw <span id="yawVal">−25°</span></label><input type="range" id="camYaw" min="-180" max="180" value="-25">
 <label for="camPitch">Pitch <span id="pitchVal">60°</span></label><input type="range" id="camPitch" min="-90" max="90" value="60">
 <label for="camRoll">Roll <span id="rollVal">0°</span></label><input type="range" id="camRoll" min="-180" max="180" value="0">
