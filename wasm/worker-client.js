@@ -15,12 +15,67 @@
     return out;
   }
 
+  /* Hash IEEE-754 values directly without cloning bodies or serializing large JSON. */
+  var fingerprintBuffer = new ArrayBuffer(8);
+  var fingerprintFloat = new Float64Array(fingerprintBuffer);
+  var fingerprintWords = new Uint32Array(fingerprintBuffer);
+
+  function bodyFingerprint(bodies) {
+    var h1 = 2166136261;
+    var h2 = 2246822519;
+
+    function mixWord(word) {
+      h1 = Math.imul(h1 ^ word, 16777619) >>> 0;
+      h2 = Math.imul(h2 ^ word, 2246822519) >>> 0;
+    }
+    function mixValue(value) {
+      if (value === undefined) { mixWord(0x7f800001); return; }
+      if (value === null) { mixWord(0x7f800002); return; }
+      if (typeof value === "boolean") { mixWord(value ? 0x7f800003 : 0x7f800004); return; }
+      if (typeof value === "string") {
+        mixWord(0x535452);
+        for (var c = 0; c < value.length; c++) mixWord(value.charCodeAt(c));
+        mixWord(value.length);
+        return;
+      }
+      var number = Number(value);
+      if (Number.isNaN(number)) { mixWord(0x7ff80000); return; }
+      if (number === Infinity) { mixWord(0x7ff00000); return; }
+      if (number === -Infinity) { mixWord(0xfff00000); return; }
+      fingerprintFloat[0] = number;
+      mixWord(fingerprintWords[0]);
+      mixWord(fingerprintWords[1]);
+    }
+
+    mixValue(bodies.length);
+    for (var i = 0; i < bodies.length; i++) {
+      var body = bodies[i];
+      mixValue(body.id);
+      mixValue(body.m);
+      mixValue(body.x); mixValue(body.y); mixValue(body.z);
+      mixValue(body.vx); mixValue(body.vy); mixValue(body.vz);
+      mixValue(body.ax); mixValue(body.ay); mixValue(body.az);
+      mixValue(body.solidRadius);
+      mixValue(body.presetRadiusUnits);
+      mixValue(body.visualRadius);
+      var field = body.zonalGravity;
+      mixValue(field != null);
+      if (field) {
+        mixValue(field.referenceRadius);
+        mixValue(field.J2); mixValue(field.J4); mixValue(field.J6);
+        var axis = field.spinAxis;
+        mixValue(axis && axis[0]); mixValue(axis && axis[1]); mixValue(axis && axis[2]);
+      }
+    }
+    return bodies.length + ":" + h1 + ":" + h2;
+  }
+
   /* CPU thread count is execution configuration, not part of the physical state. */
   function signature(bodies, options) {
     var physicsOptions = Object.assign({}, options || {});
     delete physicsOptions.threads;
     delete physicsOptions.debugMulticore;
-    return JSON.stringify(physicsOptions) + "|" + JSON.stringify(bodies.map(bare));
+    return JSON.stringify(physicsOptions) + "|" + bodyFingerprint(bodies);
   }
 
   root.createGravityWorkerStepper = function (config) {
@@ -203,9 +258,9 @@
       if (stillRunning) launch();
     }
 
-    /* Cheap check that nobody added, deleted or edited a body between two slices. */
+    /* Zero-allocation numeric check that bodies have not changed between apply slices. */
     function motionKey(bodies) {
-      return bodies.map(function (b) { return [b.id, b.m, b.x, b.y, b.z, b.vx, b.vy, b.vz].join(); }).join(";");
+      return bodyFingerprint(bodies);
     }
 
     function discardFallback() {
