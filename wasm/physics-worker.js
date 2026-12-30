@@ -25,6 +25,11 @@ function packBodyState(target, offset, body) {
 }
 
 var modules = Object.create(null);
+var cameraPriorityActive = false;
+
+function yieldToBrowser() {
+  return new Promise(function (resolve) { setTimeout(resolve, 0); });
+}
 
 function debugMulticore(request, eventName, detail) {
   if (self.__GRAVITY_MULTICORE_DEBUG === true &&
@@ -105,6 +110,10 @@ function collide(job, mergeEvents) {
 
 self.onmessage = async function (event) {
   var request = event.data;
+  if (request && request.type === "camera-priority") {
+    cameraPriorityActive = request.active === true;
+    return;
+  }
   if (request && request.type === "prepare-scalar") {
     try {
       var scalarFolder = request.folder || "dist-simd";
@@ -184,6 +193,10 @@ self.onmessage = async function (event) {
     var states = [];
     var maxBodies = job.bodies.length;
     var packed = new Float64Array(request.steps * maxBodies * PACKED_BODY_STRIDE);
+    var chunkStarted = performance.now();
+    var cooperativeYieldCount = 0;
+    var cameraPriorityYieldCount = 0;
+    var maxUninterruptedMs = 0;
 
     for (var step = 0; step < request.steps; step++) {
       if (step > 0 && collide(job)) valid = false;
@@ -196,6 +209,17 @@ self.onmessage = async function (event) {
         advance.call(bridge, call);
         if (step === 0 && k === 0) debugMulticore(request, "first-native-call-complete", { model: options.model });
         valid = true;
+
+        /* Yield between short KDK compute slices. The integration order and all
+           physical calculations remain identical; only Worker scheduling changes. */
+        var uninterruptedMs = performance.now() - chunkStarted;
+        if (uninterruptedMs >= (cameraPriorityActive ? 2 : 6)) {
+          maxUninterruptedMs = Math.max(maxUninterruptedMs, uninterruptedMs);
+          cooperativeYieldCount++;
+          if (cameraPriorityActive) cameraPriorityYieldCount++;
+          await yieldToBrowser();
+          chunkStarted = performance.now();
+        }
       }
       var offset = step * maxBodies * PACKED_BODY_STRIDE;
       for (var bodyIndex = 0; bodyIndex < job.bodies.length; bodyIndex++) {
@@ -219,7 +243,10 @@ self.onmessage = async function (event) {
       configuredThreads: configuredThreads,
       activeThreads: parallelDispatches > 0 ? configuredThreads : 1,
       parallelDispatches: parallelDispatches,
-      threadedModuleLoaded: threadedModuleLoaded
+      threadedModuleLoaded: threadedModuleLoaded,
+      cooperativeYieldCount: cooperativeYieldCount,
+      cameraPriorityYieldCount: cameraPriorityYieldCount,
+      maxUninterruptedMs: maxUninterruptedMs
     };
     self.postMessage({
       id: request.id,
