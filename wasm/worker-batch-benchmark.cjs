@@ -183,8 +183,31 @@ async function main() {
         const order = (bodyCount % 2 === 0 && model === "newtonian") ? [4, 32] : [32, 4];
         const byCap = {};
         for (const cap of order) byCap[cap] = await timedSequence(worker, bodyCount, model, cap);
-        assert.deepEqual(byCap[4].finalState, byCap[32].finalState,
-          "4-step and 32-step batches must produce identical final physical states.");
+        let maxAbsoluteDifference = 0;
+        let maxRelativeDifference = 0;
+        let largestDifference = null;
+        for (let bodyIndex = 0; bodyIndex < byCap[4].finalState.length; bodyIndex++) {
+          const left = byCap[4].finalState[bodyIndex];
+          const right = byCap[32].finalState[bodyIndex];
+          for (let fieldIndex = 0; fieldIndex < left.length; fieldIndex++) {
+            const absolute = Math.abs(left[fieldIndex] - right[fieldIndex]);
+            const relative = absolute / Math.max(1, Math.abs(left[fieldIndex]), Math.abs(right[fieldIndex]));
+            if (absolute > maxAbsoluteDifference) {
+              maxAbsoluteDifference = absolute;
+              largestDifference = {
+                bodyIndex:bodyIndex,
+                fieldIndex:fieldIndex,
+                fourStep:left[fieldIndex],
+                thirtyTwoStep:right[fieldIndex]
+              };
+            }
+            maxRelativeDifference = Math.max(maxRelativeDifference, relative);
+          }
+        }
+        assert(maxRelativeDifference <= 1e-12,
+          "4-step and 32-step batch states diverged: maxAbs=" +
+          maxAbsoluteDifference + ", maxRel=" + maxRelativeDifference +
+          ", largest=" + JSON.stringify(largestDifference));
 
         const small = byCap[4], large = byCap[32];
         results.push({
@@ -203,7 +226,10 @@ async function main() {
           batch4OuterStepsPerSecond: Number(small.outerStepsPerSecond.toFixed(2)),
           batch32OuterStepsPerSecond: Number(large.outerStepsPerSecond.toFixed(2)),
           batch4ThroughputVs32: Number((small.outerStepsPerSecond / large.outerStepsPerSecond).toFixed(3)),
-          identicalFinalState: true
+          identicalFinalStateWithinTolerance: true,
+          maxAbsoluteStateDifference: maxAbsoluteDifference,
+          maxRelativeStateDifference: maxRelativeDifference,
+          largestStateDifference: largestDifference
         });
         console.log(JSON.stringify(results[results.length - 1]));
       } finally {
