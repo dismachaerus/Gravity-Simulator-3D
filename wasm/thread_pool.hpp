@@ -1,8 +1,9 @@
-// A small persistent pool: run(n, job) calls job(begin, end) on each thread and waits for all.
+// A persistent pool: the caller and each worker own one disjoint body range.
 // Builds without WebAssembly threads stay single-threaded.
 #pragma once
 #if !defined(__EMSCRIPTEN__) || defined(__EMSCRIPTEN_PTHREADS__)
 #define GRAVITY_THREADS 1
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <condition_variable>
@@ -16,6 +17,22 @@ class ThreadPool {
   int size() const { return active_; }
   std::uint32_t parallel_dispatch_count() const {
     return parallel_dispatches_.load(std::memory_order_relaxed);
+  }
+
+  // Divide [0, n) into near-equal, contiguous ranges. The first 'remainder'
+  // threads receive one additional body. For example, 32/4 gives four
+  // ranges of 8, and 64/64 gives 64 ranges of 1.
+  static void partition_range(std::size_t n, std::size_t parts,
+                              std::size_t part,
+                              std::size_t& begin, std::size_t& end) {
+    if (parts == 0 || part >= parts) {
+      begin = end = 0;
+      return;
+    }
+    const std::size_t base = n / parts;
+    const std::size_t remainder = n % parts;
+    begin = part * base + std::min(part, remainder);
+    end = begin + base + (part < remainder ? 1 : 0);
   }
 
   void resize(int threads) {
@@ -33,7 +50,10 @@ class ThreadPool {
     std::size_t parts = 1;
     {
       std::lock_guard<std::mutex> lock(mutex_);
-      parts = static_cast<std::size_t>(active_);
+      // Never schedule empty body ranges. When there are more configured
+      // threads than bodies, use one thread per body at most.
+      parts = std::min<std::size_t>(
+          static_cast<std::size_t>(active_), std::max<std::size_t>(1, n));
       if (parts > 1) {
         parallel_dispatches_.fetch_add(1, std::memory_order_relaxed);
         // Own the callable for the whole generation; worker threads never
@@ -54,7 +74,9 @@ class ThreadPool {
     }
 
     wake_.notify_all();
-    job(0, n / parts);
+    std::size_t begin = 0, end = 0;
+    partition_range(n, parts, 0, begin, end);
+    job(begin, end);
     {
       std::unique_lock<std::mutex> lock(completion_mutex_);
       completion_.wait(lock, [this] {
@@ -81,8 +103,9 @@ class ThreadPool {
       const auto* job = &job_;
 
       lock.unlock();
-      (*job)(n * static_cast<std::size_t>(k) / parts,
-             n * static_cast<std::size_t>(k + 1) / parts);
+      std::size_t begin = 0, end = 0;
+      partition_range(n, parts, static_cast<std::size_t>(k), begin, end);
+      (*job)(begin, end);
       bool lastWorker = false;
       {
         // Pair the predicate update with the wait mutex so the final wake-up
