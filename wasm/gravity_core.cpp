@@ -1081,3 +1081,202 @@ extern "C" int32_t gravity_eih1pn_zonal_kdk_step(
     return kInternalError;
   }
 }
+
+
+/*
+ * Advance a complete outer KDK step inside one Wasm call.
+ * The Worker sends the body arrays once; all KDK substeps, optional collision
+ * checks, and collision compaction remain inside the physics module.
+ *
+ * physics_model: 0 = Newtonian KDK, 1 = EIH 1PN KDK (exactly two Picard iterations).
+ * Merge pairs are emitted in the same sequential index order as mergeOverlap:
+ * (survivor_index, removed_index) before each stable erase.
+ */
+extern "C" int32_t gravity_kdk_advance_frame(
+    int32_t body_count,
+    int32_t substeps,
+    double substep_time_step,
+    int32_t physics_model,
+    double gravitational_constant,
+    double speed_of_light,
+    double softening,
+    double* masses,
+    double* positions_xyz,
+    double* velocities_xyz,
+    double* zonal_reference_radii,
+    double* zonal_j2,
+    double* zonal_j4,
+    double* zonal_j6,
+    double* spin_axes_xyz,
+    int32_t include_zonal,
+    int32_t enable_collisions,
+    double* collision_radii,
+    double* accelerations_xyz,
+    int32_t acceleration_is_valid,
+    double* next_positions_xyz,
+    double* next_velocities_xyz,
+    double* next_accelerations_xyz,
+    int32_t* out_body_count,
+    int32_t* merge_pairs_out,
+    int32_t max_merges,
+    int32_t* out_merge_count,
+    int32_t* out_acceleration_is_valid) {
+  if (body_count < 0 || substeps <= 0 ||
+      !std::isfinite(substep_time_step) || substep_time_step <= 0.0 ||
+      (physics_model != 0 && physics_model != 1) ||
+      !std::isfinite(gravitational_constant) || gravitational_constant < 0.0 ||
+      !std::isfinite(softening) || softening < 0.0 ||
+      (physics_model == 1 && (!std::isfinite(speed_of_light) || speed_of_light <= 0.0)) ||
+      (include_zonal != 0 && include_zonal != 1) ||
+      (enable_collisions != 0 && enable_collisions != 1) ||
+      (acceleration_is_valid != 0 && acceleration_is_valid != 1) ||
+      max_merges < 0 || !out_body_count || !out_merge_count ||
+      !out_acceleration_is_valid ||
+      (max_merges > 0 && !merge_pairs_out)) {
+    return kInvalidArgument;
+  }
+  *out_body_count = body_count;
+  *out_merge_count = 0;
+  *out_acceleration_is_valid = acceleration_is_valid;
+  if (body_count == 0) return kOk;
+  if (!masses || !positions_xyz || !velocities_xyz || !accelerations_xyz ||
+      !next_positions_xyz || !next_velocities_xyz || !next_accelerations_xyz ||
+      (include_zonal != 0 &&
+       (!zonal_reference_radii || !zonal_j2 || !zonal_j4 || !zonal_j6 ||
+        !spin_axes_xyz)) ||
+      (enable_collisions != 0 && !collision_radii)) {
+    return kInvalidArgument;
+  }
+  if (include_zonal != 0 && softening != 0.0) return kUnsupportedSoftening;
+  if (enable_collisions != 0 && max_merges < body_count - 1) return kInvalidArgument;
+
+  try {
+    std::size_t n = static_cast<std::size_t>(body_count);
+    const std::size_t capacity = n;
+    const std::size_t initial_dof = 3 * capacity;
+    for (std::size_t i = 0; i < n; ++i) {
+      if (!std::isfinite(masses[i]) || masses[i] < 0.0 ||
+          !finite3(positions_xyz, 3 * i) ||
+          !finite3(velocities_xyz, 3 * i) ||
+          (enable_collisions != 0 &&
+           (!std::isfinite(collision_radii[i]) || collision_radii[i] < 0.0))) {
+        return kInvalidBody;
+      }
+    }
+
+    bool valid = acceleration_is_valid != 0;
+    int32_t merge_count = 0;
+    for (int32_t step = 0; step < substeps; ++step) {
+      const int32_t count = static_cast<int32_t>(n);
+      int32_t status;
+      if (physics_model == 0) {
+        status = gravity_newtonian_zonal_kdk_step(
+            count, substep_time_step, gravitational_constant, softening,
+            masses, positions_xyz, velocities_xyz, zonal_reference_radii,
+            zonal_j2, zonal_j4, zonal_j6, spin_axes_xyz,
+            accelerations_xyz, valid ? 1 : 0,
+            next_positions_xyz, next_velocities_xyz, next_accelerations_xyz,
+            include_zonal);
+      } else {
+        status = gravity_eih1pn_zonal_kdk_step(
+            count, substep_time_step, gravitational_constant, speed_of_light,
+            softening, masses, positions_xyz, velocities_xyz,
+            zonal_reference_radii, zonal_j2, zonal_j4, zonal_j6,
+            spin_axes_xyz, accelerations_xyz, valid ? 1 : 0, 2,
+            next_positions_xyz, next_velocities_xyz, next_accelerations_xyz,
+            include_zonal);
+      }
+      if (status != kOk) return status;
+
+      const std::size_t dof = 3 * n;
+      std::copy(next_positions_xyz, next_positions_xyz + dof, positions_xyz);
+      std::copy(next_velocities_xyz, next_velocities_xyz + dof, velocities_xyz);
+      std::copy(next_accelerations_xyz, next_accelerations_xyz + dof, accelerations_xyz);
+      valid = true;
+
+      if (enable_collisions == 0 || n < 2) continue;
+
+      // Match mergeOverlap's stable splice-and-restart ordering. A merge can
+      // create a new overlap with another body, so restart the pair scan.
+      bool merged = true;
+      while (merged) {
+        merged = false;
+        for (std::size_t i = 0; i < n && !merged; ++i) {
+          for (std::size_t j = i + 1; j < n; ++j) {
+            const double dx = positions_xyz[3 * i] - positions_xyz[3 * j];
+            const double dy = positions_xyz[3 * i + 1] - positions_xyz[3 * j + 1];
+            const double dz = positions_xyz[3 * i + 2] - positions_xyz[3 * j + 2];
+            if (!(std::hypot(dx, dy, dz) < collision_radii[i] + collision_radii[j])) continue;
+
+            std::size_t survivor = i;
+            std::size_t removed = j;
+            if (masses[j] > masses[i]) {
+              survivor = j;
+              removed = i;
+            }
+            const double survivor_mass = masses[survivor];
+            const double removed_mass = masses[removed];
+            const double combined_mass = survivor_mass + removed_mass;
+            if (!(combined_mass > 0.0) || !std::isfinite(combined_mass)) {
+              return kInvalidBody;
+            }
+
+            const double inv_mass = 1.0 / combined_mass;
+            for (int component = 0; component < 3; ++component) {
+              const std::size_t si = 3 * survivor + static_cast<std::size_t>(component);
+              const std::size_t ri = 3 * removed + static_cast<std::size_t>(component);
+              positions_xyz[si] =
+                  (survivor_mass * positions_xyz[si] +
+                   removed_mass * positions_xyz[ri]) * inv_mass;
+              velocities_xyz[si] =
+                  (survivor_mass * velocities_xyz[si] +
+                   removed_mass * velocities_xyz[ri]) * inv_mass;
+            }
+            masses[survivor] = combined_mass;
+            const double rs = collision_radii[survivor];
+            const double rr = collision_radii[removed];
+            collision_radii[survivor] = std::cbrt(rs * rs * rs + rr * rr * rr);
+
+            if (merge_count >= max_merges) return kInternalError;
+            merge_pairs_out[2 * merge_count] = static_cast<int32_t>(survivor);
+            merge_pairs_out[2 * merge_count + 1] = static_cast<int32_t>(removed);
+            ++merge_count;
+
+            // Stable erase: keep body ordering identical to the existing JS
+            // collision model, including all force-field metadata.
+            for (std::size_t k = removed; k + 1 < n; ++k) {
+              masses[k] = masses[k + 1];
+              collision_radii[k] = collision_radii[k + 1];
+              for (int component = 0; component < 3; ++component) {
+                const std::size_t dst = 3 * k + static_cast<std::size_t>(component);
+                const std::size_t src = dst + 3;
+                positions_xyz[dst] = positions_xyz[src];
+                velocities_xyz[dst] = velocities_xyz[src];
+                accelerations_xyz[dst] = accelerations_xyz[src];
+                if (include_zonal != 0) spin_axes_xyz[dst] = spin_axes_xyz[src];
+              }
+              if (include_zonal != 0) {
+                zonal_reference_radii[k] = zonal_reference_radii[k + 1];
+                zonal_j2[k] = zonal_j2[k + 1];
+                zonal_j4[k] = zonal_j4[k + 1];
+                zonal_j6[k] = zonal_j6[k + 1];
+              }
+            }
+            --n;
+            valid = false;  // the next KDK substep must rebuild accelerations
+            merged = true;
+            break;
+          }
+        }
+      }
+    }
+
+    *out_body_count = static_cast<int32_t>(n);
+    *out_merge_count = merge_count;
+    *out_acceleration_is_valid = valid ? 1 : 0;
+    (void)initial_dof;
+    return kOk;
+  } catch (...) {
+    return kInternalError;
+  }
+}
