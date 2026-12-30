@@ -1,6 +1,8 @@
-// One thread team runs a whole KDK step. Each thread owns a block of bodies and computes
-// everything they need; it writes only to its own rows and waits only where a later value
-// depends on another thread's. Neighbours are added in the serial code's order.
+// One thread team runs a whole KDK step. Each compute thread owns a balanced,
+// disjoint block of target bodies and performs every body-wise phase for those targets.
+// For 32 bodies / 4 threads this is 8 bodies per thread; for 64 / 64 it is 1 each.
+// It writes only to its own rows and waits only where a later value depends on another
+// thread's. Neighbours are added in the serial code's order.
 #pragma once
 #ifdef GRAVITY_THREADS
 #include <memory>
@@ -204,7 +206,10 @@ inline bool run(const Step& q) {
   w.potential.resize(q.n); w.speed2.resize(q.n); w.nx.resize(dof);
   static ScratchVector<Sum> sum;
   sum.resize(dof);
-  const int parties = g_pool.size();
+  // run() uses no more compute threads than there are bodies; the team
+  // barrier must use that same number (including the calling thread).
+  const int parties = static_cast<int>(
+      std::min<std::size_t>(q.n, static_cast<std::size_t>(g_pool.size())));
   std::atomic<bool> inputsValid{true};
   g_pool.run(q.n, [&](std::size_t begin, std::size_t end) {
     bool localValid = true;
