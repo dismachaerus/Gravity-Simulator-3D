@@ -438,8 +438,9 @@ const EXPECTED_PRESETS = [
       "Main-thread camera yaw must respond while physics Worker work is pending.");
     assert.notEqual(cameraAfterStressDrag.pitch, cameraBeforeStressDrag.pitch,
       "Main-thread camera pitch must respond while physics Worker work is pending.");
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve())));
     assert(Date.now() - cameraInputStarted < 1500,
-      "Camera orbit input took too long to update during Worker computation.");
+      "Camera input and its next rendered frame took too long during Worker computation.");
     await page.locator("#kdkSubsteps").selectOption("8");
     await page.locator("#speed").evaluate(element => {
       element.value = "8";

@@ -232,8 +232,6 @@ The application is a self-contained browser page:
 
 No application server or dedicated GPU is required.
 
-The C++/WebAssembly Worker is dedicated to physics calculations. Camera controls, orbit/pan/zoom input, 3D projection and canvas rendering remain in main-thread JavaScript; camera state is never sent to or controlled by the physics Worker. Worker results are applied in short slices, while nebulae, starfield and trail rendering temporarily reduce detail during active camera movement and restore the fuller view when movement settles.
-
 ## Universe Studio: create and manage your own universes
 
 Open **Universe Studio** directly beneath **Read me** in the simulator’s left side panel. It brings the system builder, step-by-step guidance, and saved-universe manager together in one place.

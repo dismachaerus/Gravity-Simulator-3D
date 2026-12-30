@@ -374,7 +374,7 @@ spaceCtx.fillRect(0,0,W,H);
 function seededRandom(seed){return function(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}}
 
 /* ---------- nebulae v2: smooth flowing clouds, fixed to the sky, colours drift and pulse (Theme button toggles) ---------- */
-var nebulaOn=true,nebCanvas=document.createElement("canvas"),nebCtx=nebCanvas.getContext("2d"),nebImg=null,nebDither=null,nebGrain=null,nebRGB=[0,0,0],nebReduce=matchMedia("(prefers-reduced-motion: reduce)").matches,nebulaFrame=0;
+var nebulaOn=true,nebCanvas=document.createElement("canvas"),nebCtx=nebCanvas.getContext("2d"),nebImg=null,nebDither=null,nebGrain=null,nebRGB=[0,0,0],nebReduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
 var nebTable=(function(){var r=seededRandom(77031977),t=new Float32Array(1024);for(var i=0;i<1024;i++)t[i]=r();return t})();
 function nebVal(ix,iy,iz){return nebTable[((ix*73856093)^(iy*19349663)^(iz*83492791))&1023]}
 function nebNoise(x,y,z){
@@ -420,22 +420,16 @@ function nebRender(data,nw,nh,W,H,focal,b,panX,panY,time,dither){
     }
   }
 }
-function drawNebulae(moving){
+function drawNebulae(){
   if(!nebulaOn||!W||!H)return;
-  /* During camera motion render a quarter as many noise samples for a responsive preview.
-     At rest, refresh the detailed nebula every third frame; the cached layer remains visible. */
-  var divisor=moving?24:12,nw=Math.max(8,Math.round(W/divisor)),nh=Math.max(8,Math.round(H/divisor)),resized=false;
+  var nw=Math.max(8,Math.round(W/12)),nh=Math.max(8,Math.round(H/12));
   if(nebCanvas.width!==nw||nebCanvas.height!==nh){
     nebCanvas.width=nw;nebCanvas.height=nh;nebImg=nebCtx.createImageData(nw,nh);
     nebDither=new Float32Array(nw*nh);for(var q=0;q<nebDither.length;q++)nebDither[q]=Math.random()-.5;
-    resized=true;
   }
-  nebulaFrame++;
-  if(resized||moving||nebulaFrame%3===0){
-    var b=basis(),focal=Math.max(80,Math.min(W,H)*.58),time=nebReduce?0:performance.now()/1000;
-    nebRender(nebImg.data,nw,nh,W,H,focal,b,backgroundPanX,backgroundPanY,time,nebDither);
-    nebCtx.putImageData(nebImg,0,0);
-  }
+  var b=basis(),focal=Math.max(80,Math.min(W,H)*.58),time=nebReduce?0:performance.now()/1000;
+  nebRender(nebImg.data,nw,nh,W,H,focal,b,backgroundPanX,backgroundPanY,time,nebDither);
+  nebCtx.putImageData(nebImg,0,0);
   ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";ctx.drawImage(nebCanvas,0,0,W,H);
   if(!nebGrain){var gc=document.createElement("canvas");gc.width=gc.height=128;var gx=gc.getContext("2d"),gi=gx.createImageData(128,128);
     for(var m=0;m<gi.data.length;m+=4){var gv=Math.floor(Math.random()*3);gi.data[m]=gi.data[m+1]=gi.data[m+2]=gv;gi.data[m+3]=255}
@@ -443,12 +437,10 @@ function drawNebulae(moving){
   ctx.globalCompositeOperation="lighter";ctx.fillStyle=nebGrain;ctx.fillRect(0,0,W,H);ctx.restore();
 }
 
-function drawStarfield(maxStars){
+function drawStarfield(){
   starTick++;
   var b=basis(),focal=Math.max(80,Math.min(W,H)*.58);
-  /* Use a deterministic subset while orbiting; full density returns when interaction settles. */
-  var starStride=Math.max(1,Math.ceil(backgroundStars.length/Math.max(1,maxStars||10000)));
-  for(var i=0;i<backgroundStars.length;i+=starStride){
+  for(var i=0;i<backgroundStars.length;i++){
     var star=backgroundStars[i];
     /* Project each fixed sky direction through the current yaw, pitch and roll. */
     var forward=-(star.dx*b.n[0]+star.dy*b.n[1]+star.dz*b.n[2]);
@@ -516,19 +508,16 @@ function drawMobileLabels(list,discs){
   ctx.restore();
 }
 
-var cameraInputAt=-1e9;
-function noteCameraInput(e){if(e.type==="wheel"||e.buttons)cameraInputAt=performance.now()}
 function draw(){
-var moving=performance.now()-cameraInputAt<250;
-var pointBudget=Math.min(3500,Math.max(24,Math.floor((moving?6000:24000)/Math.max(1,bodies.length))));
+var pointBudget=Math.min(3500,Math.max(24,Math.floor(24000/Math.max(1,bodies.length))));
 updateExtent();
 ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(spaceCanvas,0,0,W,H);
-drawNebulae(moving);drawStarfield(moving?4000:10000);
+drawNebulae();drawStarfield();
 if($("trails").checked){
 com0=com();
 ctx.lineWidth=1.35;ctx.lineJoin="round";
 bodies.forEach(function(b){var n=b.tr.length;if(n<2)return;ctx.strokeStyle=col(b,.58);ctx.beginPath();
-/* Full-resolution mode draws every retained sample; bounded mode skips points for responsiveness. */
+/* Full-resolution mode draws every retained sample; bounded mode uses the same point budget at all times. */
 var stride=window.GravityTrails.isFullResolution()?1:Math.pow(2,Math.max(0,Math.ceil(Math.log2((n-1)/pointBudget)))),started=false,last=-1;
 for(var i=0;i<n;i+=stride){var w=trailPoint(b,i),p=w&&project3(w[0],w[1],w[2]);if(!p){started=false;continue}if(!started){ctx.moveTo(p.x,p.y);started=true}else ctx.lineTo(p.x,p.y);last=i}
 if(last!==n-1){var e=trailPoint(b,n-1),q=e&&project3(e[0],e[1],e[2]);if(q){if(!started)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y)}}ctx.stroke();
@@ -609,7 +598,6 @@ function syncSpeedUI(now){
 
 /* ---------- loop ---------- */
 var frame=0;
-["pointerdown","pointermove","wheel"].forEach(function(type){cv.addEventListener(type,noteCameraInput,{passive:true})});
 function loop(now){var n=window.GravityFrameClock.steps(now,+$("speed").value,running);var ext=window.GravityStepper;if(running){/* Check collisions after every fixed integration step. */if(ext&&ext.active())ext.request(n);else for(var i=0;i<n;i++){step();collide();fallbackCompleted++}frame++}
 syncSpeedUI(now);
 var f=$("follow").value;if(f==="com"){var c=com();view.cx=c.x+followOffset.x;view.cy=c.y+followOffset.y;view.cz=c.z+followOffset.z}else if(f==="sel"&&fsel()){var fb=fsel();view.cx=fb.x+followOffset.x;view.cy=fb.y+followOffset.y;view.cz=fb.z+followOffset.z}
@@ -873,10 +861,8 @@ function runtimeWorkerOptions(){
   };
 }
 
-/* Official Pages uses the C++/Wasm Worker for physics only. Camera controls, projection and
-   canvas rendering stay in this main-thread JavaScript engine; no camera state enters Worker jobs.
-   The isolated test-drive page owns its backend selector; downloaded file:// standalone copies
-   intentionally retain the JavaScript physics fallback. */
+/* Official Pages uses the C++/Wasm Worker. The isolated test-drive page owns its backend selector;
+   downloaded file:// standalone copies intentionally retain the JavaScript physics fallback. */
 if(!document.getElementById("wasmTestPanel")&&/^https?:$/.test(location.protocol)&&window.createGravityWorkerStepper){
   try{
     runtimeStepper=window.createGravityWorkerStepper({
