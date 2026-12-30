@@ -1,0 +1,114 @@
+diff --git a/bootstrap.js b/bootstrap.js
+index b71739b..c34ddf0 100644
+--- a/bootstrap.js
++++ b/bootstrap.js
+@@ -26,6 +26,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
+   "engine/trail-sampling.js",
+   "wasm/worker-client.js",
+   "ui/cpu-threads.js",
++  "ui/trail-path.js",
+   "engine/engine.js"
+ ];
+ 
+@@ -34,7 +35,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
+   var files = root.GRAVITY_SIMULATOR_SCRIPT_FILES;
+   var currentScript = document.currentScript;
+   var baseUrl = currentScript && currentScript.src ? currentScript.src : document.baseURI;
+-  var assetVersion = "20261230-selection-preserving-collision-1";
++  var assetVersion = "20261230-camera-trails-1";
+ 
+   function showLoadError(path) {
+     var hud = document.getElementById("hud");
+diff --git a/engine/engine.js b/engine/engine.js
+index 866f885..f94cbd7 100644
+--- a/engine/engine.js
++++ b/engine/engine.js
+@@ -508,18 +508,17 @@ function drawMobileLabels(list,discs){
+ 
+ var cameraInputAt=-1e9;
+ function noteCameraInput(e){if(e.type==="wheel"||e.buttons)cameraInputAt=performance.now()}
++/* While the camera is being moved, physics results get less of the page thread. */
++window.GravityCameraBusy=function(){return performance.now()-cameraInputAt<250};
+ function draw(){
+-var moving=performance.now()-cameraInputAt<250,pointBudget=Math.max(200,Math.floor(12000/Math.max(1,bodies.length)));
+ updateExtent();
+ ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(spaceCanvas,0,0,W,H);drawNebulae();drawStarfield();
+ if($("trails").checked){
+ com0=com();
+ ctx.lineWidth=1.35;ctx.lineJoin="round";
+ bodies.forEach(function(b){var n=b.tr.length;if(n<2)return;ctx.strokeStyle=col(b,.58);ctx.beginPath();
+-/* Keep the complete history in memory, but sample long paths for responsive rendering. */
+-var stride=Math.pow(2,Math.max(0,Math.ceil(Math.log2((n-1)/(moving?pointBudget:3500))))),started=false,last=-1;
+-for(var i=0;i<n;i+=stride){var w=trailPoint(b,i),p=w&&project3(w[0],w[1],w[2]);if(!p){started=false;continue}if(!started){ctx.moveTo(p.x,p.y);started=true}else ctx.lineTo(p.x,p.y);last=i}
+-if(last!==n-1){var e=trailPoint(b,n-1),q=e&&project3(e[0],e[1],e[2]);if(q){if(!started)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y)}}ctx.stroke();
++window.drawTrailPath(ctx,n,function(i){var w=trailPoint(b,i);return w&&project3(w[0],w[1],w[2])},W,H);
++ctx.stroke();
+ });
+ }
+ /* Painter's order: draw farther visible body centres first, nearer ones last.
+diff --git a/index.html b/index.html
+index 5352451..c3e5e2d 100644
+--- a/index.html
++++ b/index.html
+@@ -182,7 +182,7 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
+ <p class="hint" style="margin-bottom:12px">Subtracts the centre-of-mass velocity from every body, removing common drift while preserving relative velocities. Trail history is restarted in the new reference frame.</p>
+ <label for="speed">Speed <span id="speedVal">8.0×</span></label><input type="range" id="speed" min="1" max="60" value="8">
+ <p id="speedActual" class="hint" aria-live="polite" style="margin:3px 0 8px">Actual: 0.0×</p>
+-<p id="cpuThreadsHint" class="hint" style="margin:0 0 8px">Automatic uses 1 thread below 32 bodies; at 32 or more, it uses the browser-reported logical processors minus one (up to 64). A manual selection overrides Automatic.</p>
++<p id="cpuThreadsHint" class="hint" style="margin:0 0 6px">Automatic uses 1 thread below 32 bodies; at 32 or more, it uses the browser-reported logical processors minus one (up to 64). A manual selection overrides Automatic.</p>
+ </section>
+ 
+ <section><h2>3D Camera</h2>
+@@ -227,6 +227,6 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
+ </div>
+ </aside>
+ </div>
+-<script src="bootstrap.js?v=20261230-selection-preserving-collision-1"></script>
++<script src="bootstrap.js?v=20261230-camera-trails-1"></script>
+ </body>
+ </html>
+diff --git a/ui/trail-path.js b/ui/trail-path.js
+new file mode 100644
+index 0000000..f88f4f3
+--- /dev/null
++++ b/ui/trail-path.js
+@@ -0,0 +1,26 @@
++/* Draws one trail with only as many points as the screen needs: neighbouring drawn points stay
++   about 3 px apart on screen, however many samples are stored; far off screen it strides faster. */
++(function (root) {
++  "use strict";
++  root.drawTrailPath = function (ctx, count, at, width, height) {
++    var i = 0, step = 1, last = null, used = 0;
++    while (i < count) {
++      var p = at(i);
++      used++;
++      if (!p) { last = null; step = 1; i++; continue; }
++      var outside = Math.max(-p.x, p.x - width, -p.y, p.y - height, 0);
++      if (!last) { ctx.moveTo(p.x, p.y); step = 1; }
++      else {
++        var gap = Math.hypot(p.x - last.x, p.y - last.y), want = Math.max(3, outside * 0.5);
++        /* a long jump after a big stride: go back and follow the path closely */
++        if (gap > 3 * want && i - last.i > 1) { i = last.i + 1; step = 1; continue; }
++        ctx.lineTo(p.x, p.y);
++        step = Math.max(1, Math.min(64, step * 2, Math.floor(want * (i - last.i) / Math.max(gap, 0.001))));
++      }
++      last = { x: p.x, y: p.y, i: i };
++      if (i === count - 1) break;
++      i = Math.min(count - 1, i + step);
++    }
++    return used;
++  };
++})(window);
+diff --git a/wasm/worker-client.js b/wasm/worker-client.js
+index 4ffccc8..e0c0423 100644
+--- a/wasm/worker-client.js
++++ b/wasm/worker-client.js
+@@ -141,7 +141,7 @@
+         do {
+           config.sim.applyWorkerStep(reply.states[next], job.timeStep, packed);
+           next++;
+-        } while (next < reply.states.length && performance.now() - started < 8);
++        } while (next < reply.states.length && performance.now() - started < (root.GravityCameraBusy && root.GravityCameraBusy() ? 2 : 8));
+       } catch (error) {
+         pending = null;
+         stats.completedSteps += next - first;
