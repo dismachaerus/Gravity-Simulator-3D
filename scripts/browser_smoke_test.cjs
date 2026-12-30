@@ -888,6 +888,90 @@ const EXPECTED_PRESETS = [
     assert.equal(Number(afterSelectedDrag.form.z), 7,
       "The z box must display the new z coordinate after the drag.");
 
+    // Deterministic hit-testing: bodies are stationary, one at the viewport
+    // centre and one well outside it. A click at centre must select the first.
+    currentPresetUnderTest = "canvas body selection";
+    await page.evaluate(() => {
+      window.GravitySimulator.startEmpty("Binary star and a planet");
+    });
+    await page.locator("#name").fill("Canvas selection target");
+    await page.locator("#x").fill("0");
+    await page.locator("#y").fill("0");
+    await page.locator("#z").fill("0");
+    await page.locator("#add").click();
+    await page.waitForFunction(() => window.GravitySimulator.snapshot().bodies.length === 1);
+
+    await page.locator("#name").fill("Offscreen selection decoy");
+    await page.locator("#x").fill("10000");
+    await page.locator("#y").fill("0");
+    await page.locator("#z").fill("0");
+    await page.locator("#add").click();
+    await page.waitForFunction(() => window.GravitySimulator.snapshot().bodies.length === 2);
+    assert((await page.locator("#sel").textContent()).includes("Offscreen selection decoy"),
+      "Add Body must select the body it just created.");
+
+    const selectionCanvas = await page.locator("#c").boundingBox();
+    assert(selectionCanvas && selectionCanvas.width > 0 && selectionCanvas.height > 0,
+      "The selection canvas must have a usable size.");
+    await page.mouse.click(
+      selectionCanvas.x + selectionCanvas.width / 2,
+      selectionCanvas.y + selectionCanvas.height / 2
+    );
+    await page.waitForFunction(() =>
+      document.querySelector("#sel")?.textContent.includes("Canvas selection target")
+    );
+    const canvasSelectionResult = await page.evaluate(() => ({
+      selectedId: window.GravitySimulator.snapshot().selectedId,
+      selectedLabel: document.querySelector("#sel")?.textContent || "",
+      bodies: window.GravitySimulator.snapshot().bodies.map(body => ({ id: body.id, name: body.name }))
+    }));
+    assert(canvasSelectionResult.selectedLabel.includes("Canvas selection target"),
+      "Clicking an existing rendered body must select it.");
+    assert.equal(canvasSelectionResult.bodies.length, 2,
+      "Canvas selection must not add or remove a body.");
+
+    // Exercise the Add Body button while the real physics Worker is running,
+    // then verify that the new body survives subsequent Worker state handoffs.
+    currentPresetUnderTest = "Add Body while Worker is running";
+    const workerProgressBefore = await page.evaluate(() => ({
+      elapsed: window.GravitySimulator.snapshot().elapsedSimulationTime,
+      completed: window.GravityStepper ? window.GravityStepper.stats().completedSteps : 0
+    }));
+    await page.locator("#play").click();
+    await page.waitForFunction(() => window.GravitySimulator.isRunning());
+    await page.locator("#name").fill("Live add probe");
+    await page.locator("#x").fill("20000");
+    await page.locator("#y").fill("0");
+    await page.locator("#z").fill("0");
+    await page.locator("#add").click();
+    await page.waitForFunction(() => {
+      const bodies = window.GravitySimulator.snapshot().bodies;
+      return bodies.length === 3 && bodies.some(body => body.name === "Live add probe");
+    }, null, { timeout: 10000 });
+    await page.waitForFunction(({ elapsed, completed }) => {
+      const simulator = window.GravitySimulator;
+      const stats = window.GravityStepper && window.GravityStepper.stats();
+      return simulator.snapshot().elapsedSimulationTime > elapsed &&
+        stats && stats.completedSteps > completed &&
+        simulator.snapshot().bodies.length === 3 &&
+        simulator.snapshot().bodies.some(body => body.name === "Live add probe");
+    }, workerProgressBefore, { timeout: 30000 });
+    const runningAddResult = await page.evaluate(() => ({
+      running: window.GravitySimulator.isRunning(),
+      bodyCount: window.GravitySimulator.snapshot().bodies.length,
+      selectedLabel: document.querySelector("#sel")?.textContent || "",
+      addedBody: window.GravitySimulator.snapshot().bodies.find(body => body.name === "Live add probe") || null
+    }));
+    assert.equal(runningAddResult.running, true,
+      "Adding a body must not pause the simulation.");
+    assert.equal(runningAddResult.bodyCount, 3,
+      "The Add Body button must preserve the new body during Worker updates.");
+    assert(runningAddResult.selectedLabel.includes("Live add probe"),
+      "The newly added body must remain selected after Worker updates.");
+    assert(runningAddResult.addedBody,
+      "The live-added body must still exist after the Worker advances physics.");
+    await page.locator("#play").click();
+
     assert.deepEqual(pageErrors, [], "Browser JavaScript errors.");
     const isolationVerification = await page.evaluate(() => ({
       history: JSON.parse(sessionStorage.getItem("__gravitySmokeIsolationHistory") || "[]"),
