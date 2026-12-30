@@ -13,7 +13,7 @@ int main() {
     for (int i = 0; i < n; ++i) m[i] = i % 9 == 4 ? 0 : 1 + std::fabs(u(gen));
     for (double& q : p) q = u(gen);
     for (double& q : v) q = u(gen) / 50;
-    for (int i = 0; i < 6; ++i) { r[i] = 0.5; j2[i] = 0.01; j4[i] = -0.001; j6[i] = 0.0001; axes[3 * i + 1] = 0.3; axes[3 * i + 2] = 1; if (m[i] == 0) m[i] = 5; }
+    for (int i = 0; i < 6 && i < n; ++i) { r[i] = 0.5; j2[i] = 0.01; j4[i] = -0.001; j6[i] = 0.0001; axes[3 * i + 1] = 0.3; axes[3 * i + 2] = 1; if (m[i] == 0) m[i] = 5; }
     std::vector<double> reference;
     for (int threads : {1, 2, 3, 4, 8, 16, 32, 64}) {
       if (gravity_set_threads(threads) != threads) {
