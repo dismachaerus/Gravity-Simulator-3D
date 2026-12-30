@@ -17,7 +17,7 @@ function median(values) {
       "The threaded Wasm build must accept "+threads+" total C++ threads.");
   }
   module._gravity_set_threads(1);
-  for (const bodyCount of [1,2,3,16,31,32,54,64,128,200]) {
+  for (const bodyCount of [1,2,3,16,31,32,33,54,64,128,200]) {
     const make = () => Array.from({ length: bodyCount }, (_, i) => ({
       m: i ? 1 + i % 5 : 1e6,
       x: i * 100 + 1, y: i % 7, z: i % 3,
@@ -46,13 +46,14 @@ function median(values) {
             ?Math.min(bodyCount,threads):1
         };
       };
+      const threadCounts = bodyCount === 33 ? [1,2,4,8,16,32,33] : [1,2,4];
       const samples={};
-      for (const threads of [1,2,4]) {
+      for (const threads of threadCounts) {
         samples[threads]=[];
         for (let repeat=0;repeat<3;repeat++) samples[threads].push(run(threads));
       }
       const baseline=samples[1][0].state;
-      for (const threads of [1,2,4]) for (const sample of samples[threads]) {
+      for (const threads of threadCounts) for (const sample of samples[threads]) {
         assert.strictEqual(sample.configuredThreads,threads,
           name+" did not configure "+threads+" native worker threads.");
         assert.strictEqual(sample.state,baseline,
@@ -71,7 +72,7 @@ function median(values) {
         }
       }
       const baseMs=median(samples[1].map(x=>x.ms));
-      for (const threads of [2,4]) {
+      for (const threads of threadCounts.slice(1)) {
         const ms=median(samples[threads].map(x=>x.ms));
         console.log(name+" · "+bodyCount+" bodies · "+threads+" threads; "+
           samples[threads][0].parallelDispatches+" dispatches/sample; "+ms.toFixed(1)+

@@ -233,9 +233,17 @@ inline bool run(const Step& q) {
     const int passes = q.eih ? 3 : 1;  // two Picard iterations and the final refresh
     for (int pass = 0; pass < passes; ++pass) {
       accelerate(q, w, sum, q.p1, w.guess.data(), q.a1, begin, end, parties);
-      w.barrier.wait(parties);  // all threads have finished reading the velocity guesses
-      if (pass < 2 || !q.eih) for (std::size_t i = first; i < last; ++i) w.guess[i] = w.half[i] + q.h * 0.5 * q.a1[i];
-      w.barrier.wait(parties);
+      if (!q.eih) {
+        // Newtonian acceleration rows are independent; each owner can finish its own kick.
+        for (std::size_t i = first; i < last; ++i) w.guess[i] = w.half[i] + q.h * 0.5 * q.a1[i];
+      } else if (pass < 2) {
+        // Finish all reads of the old guesses before owners overwrite their ranges.
+        w.barrier.wait(parties);
+        for (std::size_t i = first; i < last; ++i) w.guess[i] = w.half[i] + q.h * 0.5 * q.a1[i];
+        // The next Picard pass must see every updated velocity guess.
+        w.barrier.wait(parties);
+      }
+      // The final EIH pass only refreshes acceleration; no later phase reads q.a1.
     }
     for (std::size_t i = first; i < last; ++i) q.v1[i] = w.guess[i];
   });
