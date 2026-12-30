@@ -261,7 +261,7 @@
       }
       var massRadiusScale = options.massRadiusScale == null ? 1.2 : options.massRadiusScale;
       var collisionEnabled = options.mergeOnCollision === true;
-      if (!Number.isFinite(massRadiusScale) || massRadiusScale < 0) {
+      if (collisionEnabled && (!Number.isFinite(massRadiusScale) || massRadiusScale < 0)) {
         throw new Error("Collision mass-radius scale must be finite and non-negative.");
       }
 
