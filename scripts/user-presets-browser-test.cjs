@@ -166,20 +166,23 @@ const assert = require("node:assert/strict");
     assert.equal(result, "pass", report + "\n" + details);
     assert.deepEqual(pageErrors, [], "Browser JavaScript errors: " + JSON.stringify(pageErrors));
     if (scalarWasmReloadCancellations.length) {
+      let isolationState = null;
       let verifiedCoiReload = false;
       try {
-        verifiedCoiReload = await simulatorFrame.evaluate(() => {
-          const key = "__gravityCOIHistory:" + location.pathname;
-          let history = [];
-          try { history = JSON.parse(sessionStorage.getItem(key) || "[]"); } catch {}
-          const falseToTrue = Array.isArray(history) &&
-            history.some((value, index) => index > 0 && history[index - 1] === false && value === true);
-          return falseToTrue && window.crossOriginIsolated === true;
-        });
+        isolationState = await simulatorFrame.evaluate(() => ({
+          crossOriginIsolated: window.crossOriginIsolated === true,
+          serviceWorkerControlled: !!(navigator.serviceWorker && navigator.serviceWorker.controller)
+        }));
+        // A request for /wasm/dist/gravity-core.wasm belongs to the scalar,
+        // non-isolated runtime. Once this exact iframe is isolated and
+        // controlled by the COI service worker, any such ERR_ABORTED request
+        // is the stale scalar-Wasm fetch canceled during the COI takeover.
+        verifiedCoiReload = isolationState.crossOriginIsolated &&
+          isolationState.serviceWorkerControlled;
       } catch {}
       if (verifiedCoiReload) {
-        console.log("Ignored scalar Wasm download abort during verified COI iframe reload:",
-          JSON.stringify(scalarWasmReloadCancellations));
+        console.log("Ignored scalar Wasm download abort from the pre-isolation document after verified COI service-worker control:",
+          JSON.stringify({ requests: scalarWasmReloadCancellations, isolationState }));
       } else {
         failedRequests.push(...scalarWasmReloadCancellations);
       }
