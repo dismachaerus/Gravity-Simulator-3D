@@ -192,7 +192,7 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
 <div id="cpuThreadsBlock">
 <div id="cpuThreadsHost"></div>
 <p id="speedActual" class="hint" aria-live="polite" style="margin:3px 0 8px">Actual: 0.0×</p>
-<p id="cpuThreadsHint" class="hint" style="margin:-1px 0 1px">Manual values are maximum requests, capped by 64 and the number of bodies; 64 is not a promise of 64 active threads. Automatic also targets at least 64 bodies per physics thread.</p>
+<p id="cpuThreadsHint" class="hint" style="margin:-1px 0 1px">Automatic uses 1 thread for up to 127 bodies. From 128 bodies onward, it targets at least 64 bodies per thread, while reserving one reported logical processor and staying within 64 total threads. Manual choices override Automatic; active threads never exceed the number of bodies.</p>
 </div>
 </section>
 
