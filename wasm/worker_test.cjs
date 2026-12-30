@@ -74,7 +74,7 @@ function runWorker(worker, message) {
     // Verify that the Worker can process a camera-priority message during a long
     // batch instead of waiting for the complete outer-step request to finish.
     const cameraPriorityJob = runWorker(worker, {
-      id: "camera-priority-yield", steps: 1, folder,
+      id: "camera-priority-yield", steps: 4, folder,
       bodies: Array.from({ length: 200 }, (_, i) => ({
         id: i + 1, m: i ? 1 : 1e6, x: i * 100, y: 0, z: i % 3,
         vx: 0, vy: i ? Math.sqrt(1e4 / i) : 0, vz: 0, ax: 0, ay: 0, az: 0
