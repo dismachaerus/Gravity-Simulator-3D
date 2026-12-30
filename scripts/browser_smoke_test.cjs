@@ -133,6 +133,23 @@ const EXPECTED_PRESETS = [
     assert.equal(startup.manifest.at(-1), "engine/engine.js", "Engine must load last.");
     assert.equal(startup.executionBackend, "wasm-worker", "Official production page must advance physics in the WebAssembly Worker.");
 
+    const kdkSubstepsSelect = page.locator("#kdkSubsteps");
+    assert.deepEqual(
+      await kdkSubstepsSelect.locator("option").evaluateAll(options => options.map(option => option.value)),
+      ["8", "16", "32", "64"],
+      "KDK substep selector must expose 8, 16, 32 and 64."
+    );
+    assert.equal(await kdkSubstepsSelect.inputValue(), "8",
+      "The production page must start with the faster 8-substep default.");
+    assert.equal(await page.evaluate(() => window.GravitySimulator.snapshot().integrationSubsteps), 8,
+      "The active integrator must use the visible 8-substep default.");
+    await kdkSubstepsSelect.selectOption("64");
+    assert.equal(await page.evaluate(() => window.GravitySimulator.snapshot().integrationSubsteps), 64,
+      "Selecting 64 must change the active integration configuration.");
+    await kdkSubstepsSelect.selectOption("8");
+    assert.equal(await page.evaluate(() => window.GravitySimulator.snapshot().integrationSubsteps), 8,
+      "The KDK selector must return to 8 when selected.");
+
     // Changing only CPU-thread configuration while the simulation is running
     // must not pause it, discard in-flight outer steps, or lose queued work.
     const cpuThreadSelect = page.locator("#cpuThreads");

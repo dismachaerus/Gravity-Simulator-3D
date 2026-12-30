@@ -2,7 +2,7 @@
 var cv=document.getElementById("c"),ctx=cv.getContext("2d");
 var $=function(i){return document.getElementById(i)};
 var BODY_HUE_STEP=137.50776405003785;
-var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0,nextBodyHue=42,nextBodySaturation=90,nextBodyLightness=66,currentPreset=null,selectedPhysicsModel=null,selectedZonalHarmonics=false;
+var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0,nextBodyHue=42,nextBodySaturation=90,nextBodyLightness=66,currentPreset=null,selectedPhysicsModel=null,selectedZonalHarmonics=false,selectedKdkSubsteps=8;
 var presets=window.GravitySimulatorPresets;
 function activePresetDefinition(){return presets[currentPreset]||loadedDefinition}
 var loadedDefinition=null,isEmptySpace=false;/* still valid if the running preset is deleted */
@@ -14,30 +14,32 @@ function activePhysicsSettings(){
  return settings;
 }
 function syncPhysicsModelUI(){
- var select=$("physicsModel"),hint=$("physicsModelHint");
+ var select=$("physicsModel"),hint=$("physicsModelHint"),substepsSelect=$("kdkSubsteps"),substepsHint=$("kdkSubstepsHint");
  var physics=activePresetSettings().physics||{};
  var model=selectedPhysicsModel||physics.model||"newtonian";
  var zonalControl=$("zonalHarmonicsControl"),zonalInput=$("zonalHarmonics"),zonalHint=$("zonalHarmonicsHint");
  var zonalAvailable=physics.zonalHarmonicsAvailable===true&&!isEmptySpace;
  if(select&&select.value!==model)select.value=model;
+ if(substepsSelect&&substepsSelect.value!==String(selectedKdkSubsteps))substepsSelect.value=String(selectedKdkSubsteps);
  var showZonalControl=zonalAvailable&&model==="newtonian";
  if(zonalControl){zonalControl.hidden=!showZonalControl;zonalControl.style.display=showZonalControl?"":"none"}
  if(zonalInput)zonalInput.checked=selectedZonalHarmonics;
  if(zonalHint){zonalHint.hidden=!showZonalControl;zonalHint.style.display=showZonalControl?"":"none"}
  if(hint)hint.textContent=model==="eih1pn"
-  ?"Full N-body EIH 1PN point-mass gravity. Uses unsoftened implicit KDK with exactly 64 substeps and 2 final-kick iterations; this is not exact General Relativity."
+  ?"Full N-body EIH 1PN point-mass gravity. Uses unsoftened implicit KDK with "+selectedKdkSubsteps+" substeps per outer timestep and exactly 2 final-kick Picard iterations; this is not exact General Relativity."
   :(zonalAvailable&&selectedZonalHarmonics
-    ?"Newtonian gravity with planetary oblateness and fixed spin-axis zonal harmonics (J2/J4/J6 where available), using the existing KDK integrator."
-    :"Newtonian point-mass gravity with the preset’s existing softening and KDK integration.");
+    ?"Newtonian gravity with planetary oblateness and fixed spin-axis zonal harmonics (J2/J4/J6 where available), using KDK with "+selectedKdkSubsteps+" substeps per outer timestep."
+    :"Newtonian point-mass gravity with the preset’s existing softening and KDK integration using "+selectedKdkSubsteps+" substeps per outer timestep.");
+ if(substepsHint)substepsHint.textContent=selectedKdkSubsteps===64
+  ?"64 substeps selected: the highest available integration resolution and eight times as many substeps as the 8-step default. This is the most computationally expensive option. EIH still uses exactly two final-kick Picard iterations per substep."
+  :selectedKdkSubsteps+" substeps selected. Higher counts divide the same outer timestep more finely but require more force evaluations. 64 is the most computationally expensive option; EIH always uses exactly two final-kick Picard iterations per substep.";
 }
 function activeIntegrationSettings(){return activePresetSettings().integration||{}}
 function activeIntegratorConfiguration(){
  var physics=activePhysicsSettings(),model=window.GravityPhysicsModels[physics.model],isEih=physics.model==="eih1pn";
- var configuredSubsteps=Number(activeIntegrationSettings().substeps);
- if(!Number.isInteger(configuredSubsteps)||configuredSubsteps<1)configuredSubsteps=64;
  return {
   method:model&&model.integrator||activeIntegrationSettings().method,
-  substeps:configuredSubsteps,
+  substeps:selectedKdkSubsteps,
   fixedPointIterations:isEih?2:0
  };
 }
@@ -704,6 +706,12 @@ $("physicsModel").onchange=function(){
  var model=this.value;
  if(!window.GravityPhysicsModels[model]){syncPhysicsModelUI();return}
  selectedPhysicsModel=model;accOK=false;syncPhysicsModelUI();info();
+};
+$("kdkSubsteps").onchange=function(){
+ var value=Number(this.value);
+ if([8,16,32,64].indexOf(value)<0){syncPhysicsModelUI();return}
+ if(value===selectedKdkSubsteps)return;
+ selectedKdkSubsteps=value;accOK=false;syncPhysicsModelUI();info();
 };
 $("zonalHarmonics").onchange=function(){
  selectedZonalHarmonics=!!this.checked;accOK=false;syncPhysicsModelUI();info();
