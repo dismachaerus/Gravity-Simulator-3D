@@ -1,7 +1,11 @@
-/* Main-thread queue and state handoff for the C++/WebAssembly physics Worker. */
+/* Main-thread queue and state handoff for the C++/WebAssembly physics Worker.
+   This protocol carries only physics options and body states: camera input, view state,
+   projection and canvas rendering belong exclusively to main-thread JavaScript. */
 (function (root) {
   "use strict";
   var HISTORY = ["tr", "anchor"];
+  /* Keep each main-thread result-application slice short so input and drawing get priority. */
+  var APPLY_SLICE_BUDGET_MS = 2;
 
   function bare(body) {
     var out = {};
@@ -141,7 +145,8 @@
         do {
           config.sim.applyWorkerStep(reply.states[next], job.timeStep, packed);
           next++;
-        } while (next < reply.states.length && performance.now() - started < 8);
+        } while (next < reply.states.length &&
+          performance.now() - started < APPLY_SLICE_BUDGET_MS);
       } catch (error) {
         pending = null;
         stats.completedSteps += next - first;

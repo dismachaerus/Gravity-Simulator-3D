@@ -405,6 +405,42 @@ const EXPECTED_PRESETS = [
         diagnostics: after.stats.threadDiagnostics
       });
     }
+    // Stress the physics Worker while checking that camera orbit remains responsive on
+    // the main thread. Camera state is not part of Worker messages or physics options.
+    await page.locator("#kdkSubsteps").selectOption("64");
+    await page.evaluate(() => window.GravityStepper.request(4));
+    await page.waitForFunction(() => {
+      const stats = window.GravityStepper && window.GravityStepper.stats();
+      return stats && stats.pendingSteps > 0;
+    }, null, { timeout: 10000 });
+    const cameraBeforeStressDrag = await page.evaluate(() => ({
+      yaw: document.querySelector("#camYaw").value,
+      pitch: document.querySelector("#camPitch").value,
+      pending: window.GravityStepper.stats().pendingSteps
+    }));
+    assert(cameraBeforeStressDrag.pending > 0,
+      "The camera stress test must begin while a physics Worker batch is pending.");
+    const stressCanvas = await page.locator("#c").boundingBox();
+    assert(stressCanvas && stressCanvas.width > 0 && stressCanvas.height > 0,
+      "The canvas must be visible for the Worker/camera independence test.");
+    const stressX = stressCanvas.x + stressCanvas.width / 2;
+    const stressY = stressCanvas.y + stressCanvas.height / 2;
+    const cameraInputStarted = Date.now();
+    await page.mouse.move(stressX, stressY);
+    await page.mouse.down();
+    await page.mouse.move(stressX + 80, stressY + 45, { steps: 3 });
+    await page.mouse.up();
+    const cameraAfterStressDrag = await page.evaluate(() => ({
+      yaw: document.querySelector("#camYaw").value,
+      pitch: document.querySelector("#camPitch").value
+    }));
+    assert.notEqual(cameraAfterStressDrag.yaw, cameraBeforeStressDrag.yaw,
+      "Main-thread camera yaw must respond while physics Worker work is pending.");
+    assert.notEqual(cameraAfterStressDrag.pitch, cameraBeforeStressDrag.pitch,
+      "Main-thread camera pitch must respond while physics Worker work is pending.");
+    assert(Date.now() - cameraInputStarted < 1500,
+      "Camera orbit input took too long to update during Worker computation.");
+    await page.locator("#kdkSubsteps").selectOption("8");
     await page.locator("#speed").evaluate(element => {
       element.value = "8";
       element.dispatchEvent(new Event("input", { bubbles: true }));
