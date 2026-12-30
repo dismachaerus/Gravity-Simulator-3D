@@ -6,6 +6,7 @@ const assert = require("node:assert/strict");
   let page;
   const pageErrors = [];
   const failedRequests = [];
+  const scalarWasmReloadCancellations = [];
   const inFlightRequestsByFrame = new Map();
   const requestFrameByRequest = new WeakMap();
   let simulatorFrame = null;
@@ -23,6 +24,16 @@ const assert = require("node:assert/strict");
   try {
     browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
     page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    await page.addInitScript(() => {
+      const key = "__gravityCOIHistory:" + location.pathname;
+      let history = [];
+      try {
+        history = JSON.parse(sessionStorage.getItem(key) || "[]");
+        if (!Array.isArray(history)) history = [];
+      } catch {}
+      history.push(!!window.crossOriginIsolated);
+      try { sessionStorage.setItem(key, JSON.stringify(history)); } catch {}
+    });
     page.on("pageerror", error => pageErrors.push(error.stack || error.message));
     page.on("request", request => {
       let requestFrame = null;
@@ -67,6 +78,12 @@ const assert = require("node:assert/strict");
       verifiedIframeTeardownRequests.delete(request);
       if (iframeTeardownRequests) iframeTeardownRequests.delete(request);
       if (verifiedIframeTeardown) return;
+      if (error === "net::ERR_ABORTED" &&
+          !request.isNavigationRequest() &&
+          pathname === "/wasm/dist/gravity-core.wasm") {
+        scalarWasmReloadCancellations.push({ url, error });
+        return;
+      }
       failedRequests.push({ url, error });
     });
 
@@ -113,6 +130,25 @@ const assert = require("node:assert/strict");
 
     assert.equal(result, "pass", report + "\n" + details);
     assert.deepEqual(pageErrors, [], "Browser JavaScript errors: " + JSON.stringify(pageErrors));
+    if (scalarWasmReloadCancellations.length) {
+      let verifiedCoiReload = false;
+      try {
+        verifiedCoiReload = await simulatorFrame.evaluate(() => {
+          const key = "__gravityCOIHistory:" + location.pathname;
+          let history = [];
+          try { history = JSON.parse(sessionStorage.getItem(key) || "[]"); } catch {}
+          const falseToTrue = Array.isArray(history) &&
+            history.some((value, index) => index > 0 && history[index - 1] === false && value === true);
+          return falseToTrue && window.crossOriginIsolated === true;
+        });
+      } catch {}
+      if (verifiedCoiReload) {
+        console.log("Ignored scalar Wasm download abort during verified COI iframe reload:",
+          JSON.stringify(scalarWasmReloadCancellations));
+      } else {
+        failedRequests.push(...scalarWasmReloadCancellations);
+      }
+    }
     assert.deepEqual(failedRequests, [], "Failed browser requests: " + JSON.stringify(failedRequests));
     console.log(JSON.stringify({ result: "PASS", checks: details.split("\n").filter(Boolean).length }, null, 2));
   } catch (error) {

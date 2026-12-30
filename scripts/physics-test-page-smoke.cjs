@@ -14,6 +14,16 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
     if (frame === page.mainFrame()) mainFrameNavigations++;
   });
 
+  await page.addInitScript(() => {
+    const key = "__gravityCOIHistory:" + location.pathname;
+    let history = [];
+    try {
+      history = JSON.parse(sessionStorage.getItem(key) || "[]");
+      if (!Array.isArray(history)) history = [];
+    } catch {}
+    history.push(!!window.crossOriginIsolated);
+    try { sessionStorage.setItem(key, JSON.stringify(history)); } catch {}
+  });
   page.on("pageerror", error => pageErrors.push(error.stack || error.message));
   page.on("console", message => {
     if (message.type() === "error") consoleErrors.push(message.text());
@@ -214,24 +224,35 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
 
     assert.deepEqual(pageErrors, [], "Physics test page raised a browser JavaScript error.");
     assert.deepEqual(consoleErrors, [], "Physics test page logged a browser console error.");
-    const pageIsCrossOriginIsolated = await page.evaluate(() => window.crossOriginIsolated === true);
+    const isolationState = await page.evaluate(() => {
+      const key = "__gravityCOIHistory:" + location.pathname;
+      let history = [];
+      try { history = JSON.parse(sessionStorage.getItem(key) || "[]"); } catch {}
+      const falseToTrue = Array.isArray(history) &&
+        history.some((value, index) => index > 0 && history[index - 1] === false && value === true);
+      return { crossOriginIsolated: window.crossOriginIsolated === true, falseToTrue, history };
+    });
     const verifiedIsolationReload = mainFrameNavigations === 2 &&
-      pageIsCrossOriginIsolated;
-    const expectedIsolationReloadCancellations = failedRequests.filter(request =>
-      request.error === "net::ERR_ABORTED" &&
-      request.isNavigationRequest === false &&
-      request.resourceType === "other" &&
-      new URL(request.url).pathname.endsWith("/physics/merge-overlap.js") &&
-      verifiedIsolationReload
-    );
+      isolationState.falseToTrue && isolationState.crossOriginIsolated;
+    const expectedIsolationReloadCancellations = failedRequests.filter(request => {
+      const pathname = new URL(request.url).pathname;
+      const cancelledMergeModule = request.resourceType === "other" &&
+        pathname.endsWith("/physics/merge-overlap.js");
+      const cancelledScalarWasm = pathname.endsWith("/wasm/dist/gravity-core.wasm");
+      return request.error === "net::ERR_ABORTED" &&
+        request.isNavigationRequest === false &&
+        verifiedIsolationReload &&
+        (cancelledMergeModule || cancelledScalarWasm);
+    });
     const unexpectedFailedRequests = failedRequests.filter(request =>
       !expectedIsolationReloadCancellations.includes(request)
     );
     assert.deepEqual(unexpectedFailedRequests, [],
       "Physics test page had unexpected failed resource requests.");
     if (expectedIsolationReloadCancellations.length) {
-      console.log("Ignored merge-overlap.js cancellation during verified COI reload:",
-        JSON.stringify({ requests: expectedIsolationReloadCancellations, mainFrameNavigations }));
+      console.log("Ignored expected startup-resource cancellation during verified COI reload:",
+        JSON.stringify({ requests: expectedIsolationReloadCancellations, mainFrameNavigations,
+          isolationHistory: isolationState.history }));
     }
     console.log("Physics test page browser checks: all passed", JSON.stringify({
       preset: initial.presetName, bodyCount: initial.bodyCount,

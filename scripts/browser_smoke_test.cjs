@@ -913,10 +913,13 @@ const EXPECTED_PRESETS = [
         request.resourceType === "script" && pathname.endsWith("/engine/engine.js");
       const cancelledInitialWorkerDependency =
         request.resourceType === "other" && pathname.endsWith("/physics/merge-overlap.js");
+      const cancelledScalarWasmStartup =
+        pathname.endsWith("/wasm/dist/gravity-core.wasm") ||
+        pathname.endsWith("/wasm/dist/gravity-core.js");
       return request.error === "net::ERR_ABORTED" &&
         request.isNavigationRequest === false &&
         verifiedIsolationReload &&
-        (cancelledEngineBootstrap || cancelledInitialWorkerDependency);
+        (cancelledEngineBootstrap || cancelledInitialWorkerDependency || cancelledScalarWasmStartup);
     });
     const expectedCancellations = expectedWorkerCancellations.concat(expectedIsolationReloadCancellations);
     const unexpectedFailedRequests = failedRequests.filter(request =>
