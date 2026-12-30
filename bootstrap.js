@@ -34,7 +34,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
   var files = root.GRAVITY_SIMULATOR_SCRIPT_FILES;
   var currentScript = document.currentScript;
   var baseUrl = currentScript && currentScript.src ? currentScript.src : document.baseURI;
-  var assetVersion = "20261230-full-quality-camera-scheduling-2";
+  var assetVersion = "20261230-camera-reserved-cpu-1";
 
   function showLoadError(path) {
     var hud = document.getElementById("hud");
