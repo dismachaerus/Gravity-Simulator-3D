@@ -1,18 +1,11 @@
-/* Main-thread queue and state handoff for the C++/WebAssembly physics Worker. */
+/* Main-thread queue and state handoff for the C++/WebAssembly physics Worker.
+   This protocol carries only physics options and body states: camera input, view state,
+   projection and canvas rendering belong exclusively to main-thread JavaScript. */
 (function (root) {
   "use strict";
   var HISTORY = ["tr", "anchor"];
-  /* Bound each result-application slice; schedule follow-up slices when the page is idle. */
+  /* Keep each main-thread result-application slice short so input and drawing get priority. */
   var APPLY_SLICE_BUDGET_MS = 2;
-
-  function scheduleApplySlice(callback) {
-    if (typeof root.requestIdleCallback === "function") {
-      root.requestIdleCallback(function (deadline) { callback(deadline); }, { timeout: 50 });
-      return;
-    }
-    var later = root.requestAnimationFrame || function (fn) { root.setTimeout(fn, 16); };
-    later.call(root, function () { callback(null); });
-  }
 
   function bare(body) {
     var out = {};
@@ -133,14 +126,12 @@
         return;
       }
       pending = job; /* no new request until this batch has been applied */
-      var packed = new Float64Array(reply.packed);
-      scheduleApplySlice(function (deadline) {
-        applySlice(job, reply, packed, 0, null, deadline);
-      });
+      applySlice(job, reply, new Float64Array(reply.packed), 0, null);
     }
 
-    /* Applying results is main-thread work; keep it short and let higher-priority page work run. */
-    function applySlice(job, reply, packed, next, expected, deadline) {
+    /* Applying results runs on the page, so do a few milliseconds at a time: camera input and
+       drawing run between slices, and the bodies may lag instead. */
+    function applySlice(job, reply, packed, next, expected) {
       if (pending !== job) return; /* cancelled, reset or switched off meanwhile */
       var bodies = config.sim.snapshot().bodies || [];
       if (!on || !config.sim.isRunning() || (expected !== null && expected !== motionKey(bodies))) {
@@ -149,20 +140,13 @@
         cancelQueued();
         return;
       }
-      if (deadline && !deadline.didTimeout && deadline.timeRemaining() < 1) {
-        scheduleApplySlice(function (nextDeadline) {
-          applySlice(job, reply, packed, next, expected, nextDeadline);
-        });
-        return;
-      }
       var started = performance.now(), first = next;
       try {
         do {
           config.sim.applyWorkerStep(reply.states[next], job.timeStep, packed);
           next++;
         } while (next < reply.states.length &&
-          performance.now() - started < APPLY_SLICE_BUDGET_MS &&
-          (!deadline || deadline.didTimeout || deadline.timeRemaining() >= 1));
+          performance.now() - started < APPLY_SLICE_BUDGET_MS);
       } catch (error) {
         pending = null;
         stats.completedSteps += next - first;
@@ -173,9 +157,8 @@
       stats.completedSteps += next - first;
       if (next < reply.states.length) {
         var key = motionKey(config.sim.snapshot().bodies || []);
-        scheduleApplySlice(function (nextDeadline) {
-          applySlice(job, reply, packed, next, key, nextDeadline);
-        });
+        var later = root.requestAnimationFrame || function (f) { setTimeout(f, 16); };
+        later.call(root, function () { applySlice(job, reply, packed, next, key); });
         return;
       }
       pending = null;
