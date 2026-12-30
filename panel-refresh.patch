@@ -1,0 +1,42 @@
+diff --git a/bootstrap.js b/bootstrap.js
+index 6b3b71f..b17c930 100644
+--- a/bootstrap.js
++++ b/bootstrap.js
+@@ -34,7 +34,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
+   var files = root.GRAVITY_SIMULATOR_SCRIPT_FILES;
+   var currentScript = document.currentScript;
+   var baseUrl = currentScript && currentScript.src ? currentScript.src : document.baseURI;
+-  var assetVersion = "20261230-camera-reserved-cpu-trails-restored-1";
++  var assetVersion = "20261230-panel-refresh-1";
+ 
+   function showLoadError(path) {
+     var hud = document.getElementById("hud");
+diff --git a/engine/engine.js b/engine/engine.js
+index 25b6199..48f8f89 100644
+--- a/engine/engine.js
++++ b/engine/engine.js
+@@ -601,10 +601,11 @@ function syncSpeedUI(now){
+ /* ---------- loop ---------- */
+ var frame=0;
+ ["pointerdown","pointermove","wheel"].forEach(function(type){cv.addEventListener(type,noteCameraInput,{passive:true})});
++var infoAt=0;
+ function loop(now){var n=window.GravityFrameClock.steps(now,+$("speed").value,running);var ext=window.GravityStepper;if(running){/* Check collisions after every fixed integration step. */if(ext&&ext.active())ext.request(n);else for(var i=0;i<n;i++){step();collide();fallbackCompleted++}frame++}
+ syncSpeedUI(now);
+ var f=$("follow").value;if(f==="com"){var c=com();view.cx=c.x+followOffset.x;view.cy=c.y+followOffset.y;view.cz=c.z+followOffset.z}else if(f==="sel"&&fsel()){var fb=fsel();view.cx=fb.x+followOffset.x;view.cy=fb.y+followOffset.y;view.cz=fb.z+followOffset.z}
+-draw();if(frame%3===0||!running)info();requestAnimationFrame(loop)}
++draw();/* Rebuilding the panels is costly for the page: 5 times a second is enough. */if(!(now-infoAt<200)){infoAt=now;info()}requestAnimationFrame(loop)}
+ 
+ /* ---------- interaction ---------- */
+ function resize(){var r=cv.getBoundingClientRect();dpr=window.devicePixelRatio||1;W=r.width;H=r.height;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);paintSpaceBackground()}
+diff --git a/index.html b/index.html
+index 29fb660..266b3cd 100644
+--- a/index.html
++++ b/index.html
+@@ -239,6 +239,6 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
+ </div>
+ </aside>
+ </div>
+-<script src="bootstrap.js?v=20261230-camera-reserved-cpu-trails-restored-1"></script>
++<script src="bootstrap.js?v=20261230-panel-refresh-1"></script>
+ </body>
+ </html>
