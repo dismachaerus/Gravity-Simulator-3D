@@ -33,13 +33,12 @@
     choice: function () { return choice; }
   };
 
-  var host = document.getElementById("cpuThreadsHost");
-  if (!host) return;
+  var speed = document.getElementById("speed");
+  if (!speed) return;
   var label = document.createElement("label");
   var select = document.createElement("select");
   label.textContent = "CPU threads ";
   select.id = "cpuThreads";
-  label.htmlFor = select.id;
   ["auto", "1", "2", "4", "8", "16", "32", "64"].forEach(function (value) {
     select.add(new Option(value === "auto" ? "Automatic" : value, value));
   });
@@ -53,5 +52,5 @@
     }
   };
   label.appendChild(select);
-  host.appendChild(label);
+  speed.parentNode.insertBefore(label, speed.nextSibling);
 })(window);
