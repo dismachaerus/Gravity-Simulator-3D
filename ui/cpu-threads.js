@@ -34,7 +34,8 @@
   };
 
   var speed = document.getElementById("speed");
-  if (!speed) return;
+  var host = document.getElementById("cpuThreadsHost");
+  if (!speed || !host) return;
   var label = document.createElement("label");
   var select = document.createElement("select");
   label.textContent = "CPU threads ";
@@ -53,5 +54,5 @@
     }
   };
   label.appendChild(select);
-  speed.parentNode.insertBefore(label, speed.nextSibling);
+  host.appendChild(label);
 })(window);
