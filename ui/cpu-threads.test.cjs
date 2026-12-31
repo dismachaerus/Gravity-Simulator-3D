@@ -107,6 +107,8 @@ assert.equal(makeCpu(8).threads("eih1pn", 160, true), 4,
   "A larger CPU budget should allow four zonal EIH threads at 160 bodies.");
 assert.equal(makeCpu(8).threads("newtonian", 200, false), 2,
   "Point-mass Newtonian should prefer two threads at 200 bodies.");
+assert.equal(makeCpu(8).threads("newtonian", 256, false), 4,
+  "Automatic mode should resume body-work scaling beyond the measured range.");
 assert.equal(makeCpu(128).threads("eih1pn", 4096), 64,
   "Automatic mode must scale beyond the measured 200-body range and cap at 64 total threads.");
 assert.equal(makeCpu(4, false).threads("eih1pn", 256), 1,
@@ -141,4 +143,4 @@ assert(!source.includes("localStorage.setItem"),
 assert(source.includes("Math.floor(bodyCount / 64)"),
   "Automatic mode must target at least 64 bodies per thread.");
 
-console.log("CPU thread selector: Automatic one thread below 128 bodies, parallel from 128 at 64 bodies per thread, body-count cap, manual 1-64 request with core cap, reload reset, and isolation fallback passed.");
+console.log("CPU thread selector: measured model/zonal Automatic profiles, body-count and CPU caps, manual 1-64 request, reload reset, and isolation fallback passed.");
