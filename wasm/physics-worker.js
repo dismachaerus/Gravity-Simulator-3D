@@ -175,12 +175,7 @@ self.onmessage = async function (event) {
     };
     var advance = options.model === "eih1pn"
       ? bridge.advanceEihKdkSubstep : bridge.advanceNewtonianSubstep;
-    var advanceBatch = options.model === "eih1pn"
-      ? bridge.advanceEihKdkSubsteps : bridge.advanceNewtonianSubsteps;
     if (typeof advance !== "function") throw new Error("The selected WebAssembly integrator is unavailable.");
-    var canBatchSubsteps = !options.mergeOnCollision &&
-      typeof advanceBatch === "function";
-    var substepsPerBatch = canBatchSubsteps ? 8 : 1;
     var call = Object.assign({}, options, {
       bodies: job.bodies,
       timeStep: options.timeStep / options.substeps
@@ -214,18 +209,15 @@ self.onmessage = async function (event) {
     for (var step = 0; step < request.steps; step++) {
       if (step > 0 && collide(job)) valid = false;
       var mergeEvents = [];
-      for (var k = 0; k < options.substeps;) {
-        if (k > 0 && !canBatchSubsteps && collide(job, mergeEvents)) valid = false;
+      for (var k = 0; k < options.substeps; k++) {
+        if (k > 0 && collide(job, mergeEvents)) valid = false;
         call.bodies = job.bodies;
         call.accelerationIsValid = valid;
-        var batchCount = Math.min(substepsPerBatch, options.substeps - k);
         if (step === 0 && k === 0) debugMulticore(request, "first-native-call-start", { model: options.model });
-        if (batchCount > 1) advanceBatch.call(bridge, call, batchCount);
-        else advance.call(bridge, call);
+        advance.call(bridge, call);
         if (step === 0 && k === 0) debugMulticore(request, "first-native-call-complete", { model: options.model });
         valid = true;
-        k += batchCount;
-        reportProgress(step, k, false);
+        reportProgress(step, k + 1, false);
       }
       var offset = step * maxBodies * PACKED_BODY_STRIDE;
       for (var bodyIndex = 0; bodyIndex < job.bodies.length; bodyIndex++) {
