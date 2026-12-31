@@ -30,6 +30,8 @@
   root.createGravityWorkerStepper = function (config) {
     var worker = null, pending = null, applying = null, queuedSteps = 0, nextId = 0;
     var on = false, failed = false, generation = 0, watchdogTimer = null;
+    /* Do not recreate a pool that has already stopped making progress in this page session. */
+    var forceSingleThreadFallback = false;
     var restartTimes = [];
     /* Emscripten's pthread pool is fixed when the module is first instantiated. */
     var loadedWorkerFolder = null, loadedWorkerThreads = null;
@@ -573,6 +575,10 @@
       }
       restartTimes.push(now);
 
+      /* A replacement pthread pool would repeat the same stall. Keep the physics
+         on a dedicated non-threaded Wasm Worker until the user changes thread choice. */
+      if (pending && pending.threads > 1) forceSingleThreadFallback = true;
+
       var retrySteps = remainingPendingSteps();
       clearWatchdog();
       cancelApply();
@@ -628,6 +634,7 @@
       }
 
       var options = config.options() || {};
+      if (forceSingleThreadFallback) options = Object.assign({}, options, { threads: 1 });
       var folder = folderName();
       if (loadedWorkerFolder === null) {
         loadedWorkerFolder = String(folder);
@@ -652,6 +659,7 @@
         id: ++nextId,
         generation: generation,
         steps: steps,
+        threads: requestedThreads(options),
         timeStep: options.timeStep,
         signature: signature(bodies, options)
       };
@@ -759,6 +767,8 @@
       /* Call after execution-only settings (for example CPU threads) change. */
       reconfigure: function () {
         if (failed) return;
+        /* An explicit CPU-selector change is the user's request to try the new pool. */
+        forceSingleThreadFallback = false;
         if (!worker && on) {
           try { spawnWorker(); }
           catch (error) {
