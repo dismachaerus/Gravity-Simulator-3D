@@ -264,6 +264,49 @@ function latestMessage(worker) {
     "Reset must not silently re-enable a pool that just stalled.");
   fallbackStepper.setActive(false);
 
+  /* If a single-thread SIMD Worker itself stops progressing, the next tier is
+     the non-SIMD Wasm build. Reset must retain that proven-safe engine choice. */
+  const simdFallbackStepper = window.createGravityWorkerStepper({
+    sim: {
+      isRunning: () => true,
+      snapshot: () => ({ bodies: fallbackBodies }),
+      applyWorkerStep: () => { fallbackBodies[0].x += 1; }
+    },
+    folder: () => "dist-simd",
+    options: () => ({
+      model: "newtonian", timeStep: 1, substeps: 64, threads: 1,
+      G: 1, softening: 0, accelerationIsValid: false
+    }),
+    maxBatchSteps: () => 1,
+    watchdogTimeoutMs: 40
+  });
+  assert.equal(simdFallbackStepper.setActive(true), true);
+  simdFallbackStepper.request(1);
+  const simdWorker = workers[workers.length - 1];
+  const simdJob = latestMessage(simdWorker);
+  assert(simdJob && simdJob.folder === "dist-simd" && simdJob.options.threads === 1,
+    "The first single-thread attempt should use the configured SIMD Wasm build.");
+  await delay(80);
+  assert.equal(simdWorker.terminated, true);
+  const plainWorker = workers[workers.length - 1];
+  const plainJob = latestMessage(plainWorker);
+  assert(plainJob && plainJob.folder === "dist" && plainJob.options.threads === 1,
+    "A stalled single-thread SIMD Worker must retry with non-SIMD Wasm.");
+  plainWorker.emit({
+    id: plainJob.id,
+    generation: plainJob.generation,
+    states: [{ offset: 0, bodyCount: 1, merges: [], accelerationIsValid: true }],
+    packed: new Float64Array(14).buffer
+  });
+  simdFallbackStepper.reset();
+  const plainResetWorker = workers[workers.length - 1];
+  simdFallbackStepper.request(1);
+  const plainResetJob = latestMessage(plainResetWorker);
+  assert(plainResetJob && plainResetJob.folder === "dist" &&
+    plainResetJob.options.threads === 1,
+    "Reset must retain the non-SIMD fallback after a SIMD Worker stall.");
+  simdFallbackStepper.setActive(false);
+
   console.log("Physics Worker client lifecycle tests passed: bounded backlog, stale-reply rejection, watchdog restart, Reset recovery, and Newtonian/EIH result-handoff recovery.");
 })().catch(error => {
   console.error(error.stack || error);
