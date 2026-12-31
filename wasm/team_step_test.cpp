@@ -71,9 +71,9 @@ int main() {
               nullptr, nullptr, nullptr, nullptr, nullptr, initial.data(), badInput == 1,
               x1.data(), y1.data(), a1.data(), 0);
         const std::uint32_t dispatches = gravity_get_parallel_dispatches() - before;
-        const std::uint32_t expectedInvalidDispatches = threads > 1 ? 1u : 0u;
+        const std::uint32_t expectedInvalidDispatches = 0u;
         if (status != 2 || dispatches != expectedInvalidDispatches) {
-          std::printf("manual-thread validation mismatch: eih=%d badInput=%d threads=%d status=%d dispatches=%u\n",
+          std::printf("pre-dispatch input validation mismatch: eih=%d badInput=%d threads=%d status=%d dispatches=%u\n",
               eih, badInput, threads, status, dispatches);
           ++failed;
         }
