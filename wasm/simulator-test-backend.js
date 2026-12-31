@@ -133,7 +133,7 @@
           var collision = c.definition.settings.collision || {};
           return { model: snapshot.physicsModel, timeStep: c.timeStep, substeps: selectedSubsteps(snapshot.physicsModel),
             fixedPointIterations: selectedIterations(),
-            threads: root.GravityCpu ? root.GravityCpu.threads(snapshot.physicsModel, snapshot.bodies.length) : 1,
+            threads: root.GravityCpu ? root.GravityCpu.threads(snapshot.physicsModel, snapshot.bodies.length, c.zonalHarmonics) : 1,
             debugMulticore: root.__GRAVITY_MULTICORE_DEBUG === true,
             G: c.G, softening: c.softening, speedOfLight: c.speedOfLight,
             zonalHarmonics: c.zonalHarmonics,
