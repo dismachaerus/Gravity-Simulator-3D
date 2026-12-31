@@ -6,6 +6,7 @@
   var HISTORY = ["tr", "anchor"];
   /* Keep each main-thread result-application slice short so input and drawing get priority. */
   var APPLY_SLICE_BUDGET_MS = 2;
+  var APPLY_FALLBACK_MS = 100;
   var DEFAULT_WATCHDOG_MS = 60000;
   var MAX_WORKER_RESTARTS = 3;
   var WORKER_RESTART_WINDOW_MS = 60000;
@@ -27,7 +28,7 @@
   }
 
   root.createGravityWorkerStepper = function (config) {
-    var worker = null, pending = null, queuedSteps = 0, nextId = 0;
+    var worker = null, pending = null, applying = null, queuedSteps = 0, nextId = 0;
     var on = false, failed = false, generation = 0, watchdogTimer = null;
     var restartTimes = [];
     /* Emscripten's pthread pool is fixed when the module is first instantiated. */
@@ -75,6 +76,29 @@
       watchdogTimer = null;
     }
 
+    function remainingPendingSteps() {
+      if (!pending) return 0;
+      if (applying && applying.job === pending) {
+        return Math.max(0, pending.steps - applying.next);
+      }
+      return pending.steps;
+    }
+
+    function clearApplySchedule(state) {
+      if (!state) return;
+      if (state.fallbackTimer !== null) clearTimeout(state.fallbackTimer);
+      state.fallbackTimer = null;
+      state.scheduled = false;
+      state.scheduleToken++;
+    }
+
+    function cancelApply() {
+      if (!applying) return;
+      var state = applying;
+      applying = null;
+      clearApplySchedule(state);
+    }
+
     function armWatchdog(job) {
       clearWatchdog();
       var timeout = Number(config.watchdogTimeoutMs);
@@ -117,7 +141,8 @@
       failed = true;
       on = false;
       clearWatchdog();
-      if (pending) stats.cancelledSteps += pending.steps;
+      if (pending) stats.cancelledSteps += remainingPendingSteps();
+      cancelApply();
       pending = null;
       cancelQueued();
       var old = worker;
@@ -191,49 +216,112 @@
         return;
       }
       pending = job; /* no new request until this batch has been applied */
-      applySlice(job, reply, new Float64Array(reply.packed), 0, null);
+      applying = {
+        job: job,
+        reply: reply,
+        packed: new Float64Array(reply.packed),
+        next: 0,
+        expected: null,
+        scheduled: false,
+        scheduleToken: 0,
+        fallbackTimer: null
+      };
+      applySlice(applying);
     }
 
-    /* Applying results runs on the page, so do a few milliseconds at a time: camera input and
-       drawing run between slices, and the bodies may lag instead. */
-    function applySlice(job, reply, packed, next, expected) {
-      if (pending !== job) return; /* cancelled, reset or switched off meanwhile */
-      var bodies = config.sim.snapshot().bodies || [];
-      if (!on || !config.sim.isRunning()) {
+    /* Apply returned states in short slices. Race animation-frame scheduling with a
+       timer fallback so a stalled frame queue cannot leave the physics handoff pending. */
+    function scheduleApply(state) {
+      if (applying !== state || pending !== state.job || state.scheduled) return;
+      state.scheduled = true;
+      var token = ++state.scheduleToken;
+      var fired = false;
+      var delay = Number(config.applyFallbackTimeoutMs);
+      if (!Number.isFinite(delay) || delay < 1) delay = APPLY_FALLBACK_MS;
+
+      function run() {
+        if (fired) return;
+        fired = true;
+        clearTimeout(fallbackTimer);
+        if (state.fallbackTimer === fallbackTimer) state.fallbackTimer = null;
+        if (applying !== state || pending !== state.job ||
+            state.scheduleToken !== token) return;
+        state.scheduled = false;
+        applySlice(state);
+      }
+
+      var fallbackTimer = setTimeout(run, delay);
+      state.fallbackTimer = fallbackTimer;
+      if (typeof root.requestAnimationFrame === "function") {
+        try { root.requestAnimationFrame.call(root, run); }
+        catch (_) { run(); }
+      }
+    }
+
+    function applySlice(state) {
+      var job = state.job, reply = state.reply;
+      if (pending !== job || applying !== state) return;
+      var bodies;
+      try {
+        bodies = config.sim.snapshot().bodies || [];
+      } catch (error) {
+        stats.cancelledSteps += job.steps - state.next;
         pending = null;
-        stats.cancelledSteps += job.steps - next;
+        cancelApply();
+        fail(error && error.message ? error.message : String(error));
+        return;
+      }
+      if (!on || !config.sim.isRunning()) {
+        stats.cancelledSteps += job.steps - state.next;
+        pending = null;
+        cancelApply();
         cancelQueued();
         return;
       }
-      if (expected !== null && expected !== motionKey(bodies)) {
-        pending = null;
-        var retrySteps = job.steps - next;
+      if (state.expected !== null && state.expected !== motionKey(bodies)) {
+        var retrySteps = job.steps - state.next;
         stats.cancelledSteps += retrySteps;
+        pending = null;
+        cancelApply();
         if (requeueSteps(retrySteps)) launch();
         else cancelQueued();
         return;
       }
-      var started = performance.now(), first = next;
+
+      var started = performance.now(), first = state.next, next = state.next;
       try {
         do {
-          config.sim.applyWorkerStep(reply.states[next], job.timeStep, packed);
+          config.sim.applyWorkerStep(reply.states[next], job.timeStep, state.packed);
           next++;
+          state.next = next;
         } while (next < reply.states.length &&
           performance.now() - started < APPLY_SLICE_BUDGET_MS);
       } catch (error) {
-        pending = null;
         stats.completedSteps += next - first;
         stats.cancelledSteps += job.steps - next;
+        pending = null;
+        cancelApply();
         fail(error && error.message ? error.message : String(error));
         return;
       }
       stats.completedSteps += next - first;
+
       if (next < reply.states.length) {
-        var key = motionKey(config.sim.snapshot().bodies || []);
-        var later = root.requestAnimationFrame || function (f) { setTimeout(f, 16); };
-        later.call(root, function () { applySlice(job, reply, packed, next, key); });
+        try {
+          state.expected = motionKey(config.sim.snapshot().bodies || []);
+        } catch (error) {
+          stats.cancelledSteps += job.steps - next;
+          pending = null;
+          cancelApply();
+          fail(error && error.message ? error.message : String(error));
+          return;
+        }
+        scheduleApply(state);
         return;
       }
+
+      clearApplySchedule(state);
+      applying = null;
       pending = null;
       stats.threadDiagnostics = reply.threadDiagnostics || null;
       var stillRunning = config.sim.isRunning();
@@ -485,8 +573,9 @@
       }
       restartTimes.push(now);
 
-      var retrySteps = pending ? pending.steps : 0;
+      var retrySteps = remainingPendingSteps();
       clearWatchdog();
+      cancelApply();
       pending = null;
       generation++;
 
@@ -587,6 +676,11 @@
       setActive: function (value) {
         if (!value) {
           on = false;
+          if (applying) {
+            stats.cancelledSteps += remainingPendingSteps();
+            cancelApply();
+            pending = null;
+          }
           cancelQueued();
           return false;
         }
@@ -608,7 +702,8 @@
       reset: function () {
         generation++;
         clearWatchdog();
-        if (pending) stats.cancelledSteps += pending.steps;
+        if (pending) stats.cancelledSteps += remainingPendingSteps();
+        cancelApply();
         pending = null;
         cancelQueued();
         var old = worker;
@@ -651,7 +746,7 @@
           completedSteps: stats.completedSteps,
           lastBatchSteps: stats.lastBatchSteps,
           maxQueuedSteps: stats.maxQueuedSteps,
-          pendingSteps: pending ? pending.steps : 0,
+          pendingSteps: remainingPendingSteps(),
           queuedSteps: queuedSteps,
           threadDiagnostics: stats.threadDiagnostics,
           threadSwitchError: stats.threadSwitchError || null,
