@@ -17,6 +17,40 @@
   }
   var edgeRevealArmed = true;
 
+  /* Draw the upright chevron as symmetric strokes, centered by its actual geometry. */
+  function renderArrow(visible) {
+    if (!upright.matches) {
+      toggle.textContent = visible ? "›" : "‹";
+      return;
+    }
+
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "drawer-chevron");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    svg.style.position = "absolute";
+    svg.style.left = "50%";
+    svg.style.top = "50%";
+    svg.style.width = "18px";
+    svg.style.height = "18px";
+    svg.style.display = "block";
+    svg.style.transform = "translate(-50%, -50%)";
+    svg.style.pointerEvents = "none";
+
+    var path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", visible ? "M4 8 L12 16 L20 8" : "M4 16 L12 8 L20 16");
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "#fff4ff");
+    path.setAttribute("stroke-width", "2.5");
+    path.setAttribute("stroke-linecap", "round");
+    path.setAttribute("stroke-linejoin", "round");
+    svg.appendChild(path);
+
+    toggle.textContent = "";
+    toggle.appendChild(svg);
+  }
+
   function setVisible(visible) {
     app.classList.toggle("panel-collapsed", !visible);
     /* Visibility only: do not alter drawer size, position, spacing or scroll layout. */
@@ -28,9 +62,7 @@
     toggle.setAttribute("aria-expanded", String(visible));
     toggle.setAttribute("aria-label", visible ? "Hide controls panel" : "Show controls panel");
     toggle.title = visible ? "Hide controls panel" : "Show controls panel";
-    toggle.textContent = upright.matches
-      ? (visible ? "⌄" : "⌃")
-      : (visible ? "›" : "‹");
+    renderArrow(visible);
   }
 
   /* Keep the chevron aligned with the active drawer edge after device rotation. */

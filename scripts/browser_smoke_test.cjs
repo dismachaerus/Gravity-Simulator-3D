@@ -1377,7 +1377,19 @@ const EXPECTED_PRESETS = [
             return results.every(Boolean);
           })(),
           tabWidth: tab.width,
-          tabHeight: tab.height
+          tabHeight: tab.height,
+          arrowCentered: (() => {
+            const svg = toggle.querySelector("svg.drawer-chevron");
+            const path = svg && svg.querySelector("path");
+            if (!svg || !path) return false;
+            const icon = svg.getBoundingClientRect();
+            const bounds = path.getBBox();
+            return Math.abs(icon.left + icon.width / 2 - (tab.left + tab.width / 2)) < 0.1 &&
+              Math.abs(icon.top + icon.height / 2 - (tab.top + tab.height / 2)) < 0.1 &&
+              Math.abs(bounds.x + bounds.width / 2 - 12) < 0.001 &&
+              Math.abs(bounds.y + bounds.height / 2 - 12) < 0.001;
+          })(),
+          arrowPointsDown: toggle.querySelector("svg.drawer-chevron path")?.getAttribute("d") === "M4 8 L12 16 L20 8"
         };
       });
       const upright = size.height > size.width;
@@ -1402,6 +1414,8 @@ const EXPECTED_PRESETS = [
           state.tabHeight >= 14 && state.tabHeight <= 18 &&
           state.tabHeight <= state.tabWidth * 0.28,
           "The upright mobile tab must be a wide, short handle (56–72px by 14–18px): " + JSON.stringify(state));
+        assert(state.arrowCentered && state.arrowPointsDown,
+          "The open upright chevron's stroke midpoint must be exactly at the tab's 50%/50% point and point down: " + JSON.stringify(state));
         assert.equal(state.scrollTop, 0,
           "Switching to the upright layout must reset the controls drawer to its start: " + JSON.stringify(state));
         assert(state.headingText.length > 0 && state.headingVisible,
@@ -1422,6 +1436,12 @@ const EXPECTED_PRESETS = [
         document.querySelector("#controlsPanel").inert === true &&
         document.querySelector("#app").classList.contains("panel-collapsed")
       );
+      if (upright) {
+        const pointsUp = await page.evaluate(() =>
+          document.querySelector("#panelToggle svg.drawer-chevron path")?.getAttribute("d") === "M4 16 L12 8 L20 16"
+        );
+        assert(pointsUp, "The closed upright chevron must point up.");
+      }
     }
 
     console.log(JSON.stringify({
