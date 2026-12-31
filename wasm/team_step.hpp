@@ -64,11 +64,7 @@ struct Step {
   double *p1, *v1, *a1;
 };
 
-struct Shared {
-  ScratchVector<double> positions[2], velocities[2], accelerations[2];
-  ScratchVector<double> half, guess, potential, speed2, nx;
-  Barrier barrier;
-};
+struct Shared { ScratchVector<double> a0, half, guess, potential, speed2, nx; Barrier barrier; };
 
 struct Sum {
   double value, carry;
@@ -172,25 +168,17 @@ inline bool eligible(const Step& q) {
   return g_pool.size() >= 2 && q.n >= 2;
 }
 
-inline bool runBatch(const Step& q, int substeps) {
-  if (substeps < 1) return false;
+inline bool run(const Step& q) {
   static Shared w;
   const std::size_t dof = 3 * q.n;
-  for (int buffer = 0; buffer < 2; ++buffer) {
-    w.positions[buffer].resize(dof);
-    w.velocities[buffer].resize(dof);
-    w.accelerations[buffer].resize(dof);
-  }
-  w.half.resize(dof);
-  w.guess.resize(dof);
-  w.potential.resize(q.n);
-  w.speed2.resize(q.n);
-  w.nx.resize(dof);
+  // Resize without serially zeroing scratch arrays. Workers initialize their
+  // owned elements before the first phase that reads those elements.
+  w.a0.resize(dof); w.half.resize(dof); w.guess.resize(dof);
+  w.potential.resize(q.n); w.speed2.resize(q.n); w.nx.resize(dof);
   static ScratchVector<Sum> sum;
   sum.resize(dof);
-
-  // One pool dispatch owns the complete substep group. Workers remain inside
-  // the team across KDK substeps instead of sleeping and waking for each one.
+  // run() uses no more compute threads than there are bodies; the team
+  // barrier must use that same number (including the calling thread).
   const int parties = static_cast<int>(
       std::min<std::size_t>(q.n, static_cast<std::size_t>(g_pool.size())));
   std::atomic<bool> inputsValid{true};
@@ -204,65 +192,32 @@ inline bool runBatch(const Step& q, int substeps) {
     if (!inputsValid.load(std::memory_order_relaxed)) return;
 
     const std::size_t first = 3 * begin, last = 3 * end;
+    if (q.valid) { for (std::size_t i = first; i < last; ++i) w.a0[i] = q.initial[i]; }
+    else accelerate(q, w, sum, q.p0, q.v0, w.a0.data(), begin, end, parties);
     for (std::size_t i = first; i < last; ++i) {
-      w.positions[0][i] = q.p0[i];
-      w.velocities[0][i] = q.v0[i];
-      if (q.valid) w.accelerations[0][i] = q.initial[i];
+      w.half[i] = q.v0[i] + q.h * 0.5 * w.a0[i];
+      q.p1[i] = q.p0[i] + q.h * w.half[i];
+      w.guess[i] = w.half[i];
     }
-    if (!q.valid) {
-      accelerate(q, w, sum, w.positions[0].data(), w.velocities[0].data(),
-                 w.accelerations[0].data(), begin, end, parties);
-    }
-
-    for (int substep = 0; substep < substeps; ++substep) {
-      const int current = substep & 1;
-      const int next = 1 - current;
-      for (std::size_t i = first; i < last; ++i) {
-        w.half[i] = w.velocities[current][i] + q.h * 0.5 * w.accelerations[current][i];
-        w.positions[next][i] = w.positions[current][i] + q.h * w.half[i];
-        w.guess[i] = w.half[i];
+    w.barrier.wait(parties);  // every new position is ready
+    const int passes = q.eih ? 3 : 1;  // two Picard iterations and the final refresh
+    for (int pass = 0; pass < passes; ++pass) {
+      accelerate(q, w, sum, q.p1, w.guess.data(), q.a1, begin, end, parties);
+      if (!q.eih) {
+        // Newtonian acceleration rows are independent; each owner can finish its own kick.
+        for (std::size_t i = first; i < last; ++i) w.guess[i] = w.half[i] + q.h * 0.5 * q.a1[i];
+      } else if (pass < 2) {
+        // Finish all reads of the old guesses before owners overwrite their ranges.
+        w.barrier.wait(parties);
+        for (std::size_t i = first; i < last; ++i) w.guess[i] = w.half[i] + q.h * 0.5 * q.a1[i];
+        // The next Picard pass must see every updated velocity guess.
+        w.barrier.wait(parties);
       }
-      w.barrier.wait(parties);  // all drifted positions are ready
-
-      const int passes = q.eih ? 3 : 1;  // two Picard iterations, then final acceleration refresh
-      for (int pass = 0; pass < passes; ++pass) {
-        accelerate(q, w, sum, w.positions[next].data(), w.guess.data(),
-                   w.accelerations[next].data(), begin, end, parties);
-        if (!q.eih) {
-          for (std::size_t i = first; i < last; ++i) {
-            w.guess[i] = w.half[i] + q.h * 0.5 * w.accelerations[next][i];
-          }
-        } else if (pass < 2) {
-          // Finish every read of the previous guess before replacing it, then
-          // publish the updated guess before the next EIH force evaluation.
-          w.barrier.wait(parties);
-          for (std::size_t i = first; i < last; ++i) {
-            w.guess[i] = w.half[i] + q.h * 0.5 * w.accelerations[next][i];
-          }
-          w.barrier.wait(parties);
-        }
-      }
-
-      for (std::size_t i = first; i < last; ++i) {
-        w.velocities[next][i] = w.guess[i];
-      }
-      // The next substep reads all positions, velocities and cached
-      // accelerations from the completed state.
-      w.barrier.wait(parties);
+      // The final EIH pass only refreshes acceleration; no later phase reads q.a1.
     }
-
-    const int finalBuffer = substeps & 1;
-    for (std::size_t i = first; i < last; ++i) {
-      q.p1[i] = w.positions[finalBuffer][i];
-      q.v1[i] = w.velocities[finalBuffer][i];
-      q.a1[i] = w.accelerations[finalBuffer][i];
-    }
+    for (std::size_t i = first; i < last; ++i) q.v1[i] = w.guess[i];
   });
   return inputsValid.load(std::memory_order_relaxed);
-}
-
-inline bool run(const Step& q) {
-  return runBatch(q, 1);
 }
 
 bool tryForces(std::size_t n, bool eih, double G, double c, double softening, bool zonal, const double* m,
