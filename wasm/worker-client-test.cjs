@@ -214,6 +214,56 @@ function latestMessage(worker) {
     }
   }
 
+  /* A threaded Worker that stops progressing must not be relaunched with the
+     same pthread pool. Its retry and subsequent Reset stay on non-threaded Wasm. */
+  let fallbackBodies = [{ id: 99, m: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }];
+  const fallbackStepper = window.createGravityWorkerStepper({
+    sim: {
+      isRunning: () => true,
+      snapshot: () => ({ bodies: fallbackBodies }),
+      applyWorkerStep: () => { fallbackBodies[0].x += 1; }
+    },
+    folder: () => "dist-simd",
+    options: () => ({
+      model: "eih1pn", timeStep: 1, substeps: 64, fixedPointIterations: 2,
+      threads: 4, G: 1, softening: 0, accelerationIsValid: false
+    }),
+    maxBatchSteps: () => 1,
+    watchdogTimeoutMs: 40
+  });
+  assert.equal(fallbackStepper.setActive(true), true);
+  fallbackStepper.request(1);
+  const threadedWorker = workers[workers.length - 1];
+  const threadedJob = latestMessage(threadedWorker);
+  assert(threadedJob && threadedJob.options.threads === 4,
+    "The first attempt must use the requested four-thread configuration.");
+  await delay(80);
+  assert.equal(threadedWorker.terminated, true,
+    "A non-progressing threaded Worker must be terminated.");
+  const serialWorker = workers[workers.length - 1];
+  assert.notEqual(serialWorker, threadedWorker);
+  const serialJob = latestMessage(serialWorker);
+  assert(serialJob && serialJob.options.threads === 1,
+    "A stalled threaded job must retry on one-thread Wasm, not recreate the same pool.");
+  serialWorker.emit({
+    id: serialJob.id,
+    generation: serialJob.generation,
+    states: [{ offset: 0, bodyCount: 1, merges: [], accelerationIsValid: true }],
+    packed: new Float64Array(14).buffer,
+    threadDiagnostics: { model: "eih1pn", requestedThreads: 1, configuredThreads: 1, activeThreads: 1 }
+  });
+  assert.equal(fallbackBodies[0].x, 1);
+  assert.equal(fallbackStepper.stats().completedSteps, 1);
+
+  assert.equal(fallbackStepper.reset(), true,
+    "Reset must keep the known-safe non-threaded fallback after a threaded stall.");
+  const resetWorker = workers[workers.length - 1];
+  fallbackStepper.request(1);
+  const resetJob = latestMessage(resetWorker);
+  assert(resetJob && resetJob.options.threads === 1,
+    "Reset must not silently re-enable a pool that just stalled.");
+  fallbackStepper.setActive(false);
+
   console.log("Physics Worker client lifecycle tests passed: bounded backlog, stale-reply rejection, watchdog restart, Reset recovery, and Newtonian/EIH result-handoff recovery.");
 })().catch(error => {
   console.error(error.stack || error);
