@@ -6,6 +6,11 @@ const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "worker-client.js"), "utf8");
 const workers = [];
+const watchdogDelays = [];
+function trackedSetTimeout(callback, delay, ...args) {
+  watchdogDelays.push(delay);
+  return setTimeout(callback, delay, ...args);
+}
 const heldFrames = [];
 let holdAnimationFrames = false;
 let syntheticTime = 0;
@@ -31,7 +36,7 @@ const window = {
 vm.runInNewContext(source, {
   window,
   Worker: FakeWorker,
-  setTimeout,
+  setTimeout: trackedSetTimeout,
   clearTimeout,
   Date,
   JSON,
@@ -306,6 +311,40 @@ function latestMessage(worker) {
     plainResetJob.options.threads === 1,
     "Reset must retain the non-SIMD fallback after a SIMD Worker stall.");
   simdFallbackStepper.setActive(false);
+
+  /* Small systems keep the full initialization grace, then use a shorter
+     no-progress watchdog once the Worker has proved it is running. */
+  const smallBodies = Array.from({ length: 4 }, (_, index) => ({
+    id: index + 1, m: 1, x: index, y: 0, z: 0, vx: 0, vy: 0, vz: 0
+  }));
+  const smallWatchdogStepper = window.createGravityWorkerStepper({
+    sim: {
+      isRunning: () => true,
+      snapshot: () => ({ bodies: smallBodies }),
+      applyWorkerStep: () => {}
+    },
+    folder: () => "dist-simd",
+    options: () => ({
+      model: "newtonian", timeStep: 1, substeps: 64, threads: 1,
+      G: 1, softening: 0, accelerationIsValid: false
+    }),
+    maxBatchSteps: () => 1
+  });
+  assert.equal(smallWatchdogStepper.setActive(true), true);
+  smallWatchdogStepper.request(1);
+  const smallWorker = workers[workers.length - 1];
+  const smallJob = latestMessage(smallWorker);
+  assert(smallJob, "A small-system physics job should be dispatched.");
+  assert.equal(watchdogDelays.at(-1), 60000,
+    "The first Wasm module load must retain the 60-second initialization grace.");
+  smallWorker.emit({
+    type: "progress", id: smallJob.id, generation: smallJob.generation,
+    completedSteps: 1
+  });
+  assert.equal(watchdogDelays.at(-1), 10000,
+    "After first progress, a small scene must use the 10-second watchdog.");
+  smallWatchdogStepper.reset();
+  smallWatchdogStepper.setActive(false);
 
   console.log("Physics Worker client lifecycle tests passed: bounded backlog, stale-reply rejection, watchdog restart, Reset recovery, and Newtonian/EIH result-handoff recovery.");
 })().catch(error => {
