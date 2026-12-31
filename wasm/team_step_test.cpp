@@ -48,6 +48,36 @@ int main() {
         std::printf("DIFFERS n=%d zonal=%d eih=%d threads=%d max %g\n", n, zonal, eih, threads, worst);
         ++failed;
       }
+
+      std::vector<double> batchP(3 * n), batchV(3 * n), batchA(3 * n);
+      const std::uint32_t batchBefore = gravity_get_parallel_dispatches();
+      const int batchStatus = eih
+          ? gravity_eih1pn_zonal_kdk_advance(n, 40, 1e-3, 1, 300, 0,
+              m.data(), p.data(), v.data(), r.data(), j2.data(), j4.data(), j6.data(),
+              axes.data(), a1.data(), 0, 2, batchP.data(), batchV.data(), batchA.data(), zonal)
+          : gravity_newtonian_zonal_kdk_advance(n, 40, 1e-3, 1, 0,
+              m.data(), p.data(), v.data(), r.data(), j2.data(), j4.data(), j6.data(),
+              axes.data(), a1.data(), 0, batchP.data(), batchV.data(), batchA.data(), zonal);
+      const std::uint32_t batchDispatches = gravity_get_parallel_dispatches() - batchBefore;
+      const std::uint32_t expectedBatchDispatches = (n >= 2 && threads > 1) ? 1u : 0u;
+      if (batchStatus != 0 || batchDispatches != expectedBatchDispatches) {
+        std::printf("BATCH DISPATCH mismatch n=%d zonal=%d eih=%d threads=%d status=%d dispatches=%u\\n",
+            n, zonal, eih, threads, batchStatus, batchDispatches);
+        ++failed;
+      }
+      std::vector<double> batchState = batchP;
+      batchState.insert(batchState.end(), batchV.begin(), batchV.end());
+      batchState.insert(batchState.end(), batchA.begin(), batchA.end());
+      if (batchStatus == 0 &&
+          std::memcmp(batchState.data(), reference.data(), batchState.size() * sizeof(double))) {
+        double worst = 0;
+        for (std::size_t i = 0; i < batchState.size(); ++i) {
+          worst = std::max(worst, std::fabs(batchState[i] - reference[i]));
+        }
+        std::printf("BATCH DIFFERS n=%d zonal=%d eih=%d threads=%d max %g\\n",
+            n, zonal, eih, threads, worst);
+        ++failed;
+      }
     }
   }
 
