@@ -14,6 +14,7 @@ function trackedSetTimeout(callback, delay, ...args) {
 const heldFrames = [];
 let holdAnimationFrames = false;
 let syntheticTime = 0;
+let syntheticWallClock = 1000;
 class FakeWorker {
   constructor(url) {
     this.url = url;
@@ -38,7 +39,7 @@ vm.runInNewContext(source, {
   Worker: FakeWorker,
   setTimeout: trackedSetTimeout,
   clearTimeout,
-  Date,
+  Date: { now: () => syntheticWallClock },
   JSON,
   Number,
   Math,
@@ -274,16 +275,6 @@ function latestMessage(worker) {
   });
   fallbackStepper.request(1);
   const restoredJob = latestMessage(replacementWorker);
-  console.log("THREAD RESTORE DEBUG", JSON.stringify({
-    workers: workers.map((worker, index) => ({
-      index, terminated: worker.terminated,
-      messages: worker.messages.map(message => ({
-        type: message.type, threads: message.threads,
-        steps: message.steps, optionThreads: message.options && message.options.threads
-      }))
-    })),
-    stats: fallbackStepper.stats()
-  }));
   assert(restoredJob && restoredJob.options.threads === 4,
     "After a successful recovery retry, subsequent work must return to the selected thread count.");
 
@@ -338,6 +329,52 @@ function latestMessage(worker) {
     plainResetJob.options.threads === 1,
     "Reset must retain the non-SIMD fallback after a SIMD Worker stall.");
   simdFallbackStepper.setActive(false);
+
+  /* The watchdog learns real progress intervals: fast substeps approach a
+     1-second floor, while expensive substeps receive proportionally more time. */
+  const adaptiveStepper = window.createGravityWorkerStepper({
+    sim: {
+      isRunning: () => true,
+      snapshot: () => ({ bodies }),
+      applyWorkerStep: () => {}
+    },
+    folder: () => "dist-simd",
+    options: () => ({
+      model: "newtonian", timeStep: 1, substeps: 64, threads: 4,
+      G: 1, softening: 0, accelerationIsValid: false
+    }),
+    maxBatchSteps: () => 1
+  });
+  assert.equal(adaptiveStepper.setActive(true), true);
+  adaptiveStepper.request(1);
+  const adaptiveWorker = workers[workers.length - 1];
+  const adaptiveJob = latestMessage(adaptiveWorker);
+  assert(adaptiveJob);
+  assert.equal(watchdogDelays.at(-1), 60000,
+    "Wasm initialization keeps its separate 60-second allowance.");
+  adaptiveWorker.emit({
+    type: "progress", id: adaptiveJob.id, generation: adaptiveJob.generation,
+    stage: "ready", completedSteps: 0, completedSubsteps: 0
+  });
+  assert.equal(watchdogDelays.at(-1), 5000,
+    "The first native substep gets a conservative unmeasured allowance.");
+  syntheticWallClock += 2000;
+  adaptiveWorker.emit({
+    type: "progress", id: adaptiveJob.id, generation: adaptiveJob.generation,
+    completedSteps: 0, completedSubsteps: 1
+  });
+  assert.equal(watchdogDelays.at(-1), 6250,
+    "A 2-second observed progress interval expands the watchdog adaptively.");
+  for (let i = 0; i < 12; i++) {
+    syntheticWallClock += 100;
+    adaptiveWorker.emit({
+      type: "progress", id: adaptiveJob.id, generation: adaptiveJob.generation,
+      completedSteps: i + 1, completedSubsteps: i + 1
+    });
+  }
+  assert.equal(watchdogDelays.at(-1), 1000,
+    "Sustained fast progress decays the adaptive watchdog to its 1-second floor.");
+  adaptiveStepper.setActive(false);
 
   /* Every body count gets the same post-initialization watchdog. */
   for (const bodyCount of [1, 4, 32, 64, 200]) {
