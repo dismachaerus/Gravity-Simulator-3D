@@ -19,6 +19,10 @@
 
   function setVisible(visible) {
     app.classList.toggle("panel-collapsed", !visible);
+    /* Visibility only: do not alter drawer size, position, spacing or scroll layout. */
+    panel.style.setProperty("visibility", visible ? "visible" : "hidden", "important");
+    panel.style.setProperty("opacity", visible ? "1" : "0", "important");
+    panel.style.setProperty("pointer-events", visible ? "auto" : "none", "important");
     panel.setAttribute("aria-hidden", String(!visible));
     panel.inert = !visible;
     toggle.setAttribute("aria-expanded", String(visible));

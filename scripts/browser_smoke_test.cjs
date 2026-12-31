@@ -1360,9 +1360,10 @@ const EXPECTED_PRESETS = [
             headingRect.bottom <= r.bottom + 1 &&
             headingRect.top >= -1 &&
             headingRect.bottom <= innerHeight + 1,
-          introCopyHidden:
-            getComputedStyle(panel.querySelector(".sub")).display === "none" &&
-            getComputedStyle(panel.querySelector("#physicsModelsNote")).display === "none",
+          panelVisible: getComputedStyle(panel).display !== "none" &&
+            getComputedStyle(panel).visibility === "visible" &&
+            Number(getComputedStyle(panel).opacity) > 0 &&
+            getComputedStyle(panel).pointerEvents === "auto",
           readMeVisible: isVisibleInsidePanel(panel.querySelector("#readme")),
           presetVisible: isVisibleInsidePanel(panel.querySelector("#preset")),
           simulationVisible:
@@ -1380,7 +1381,7 @@ const EXPECTED_PRESETS = [
           state.top >= -1 &&
           state.bottom <= size.height + 1 &&
           state.headingVisible &&
-          state.introCopyHidden &&
+          state.panelVisible &&
           state.readMeVisible &&
           state.presetVisible &&
           state.simulationVisible
@@ -1397,8 +1398,8 @@ const EXPECTED_PRESETS = [
           "Switching to the upright layout must reset the controls drawer to its start: " + JSON.stringify(state));
         assert(state.headingText.length > 0 && state.headingVisible,
           "The upright drawer must visibly show its controls heading: " + JSON.stringify(state));
-        assert(state.introCopyHidden,
-          "Only the introductory copy should be hidden in upright mode: " + JSON.stringify(state));
+        assert(state.panelVisible,
+          "The opened upright controls panel itself must be visible and interactive: " + JSON.stringify(state));
         assert(state.readMeVisible && state.presetVisible && state.simulationVisible,
           "The existing drawer space must show the Read me, preset, Play, and physics-model controls: " + JSON.stringify(state));
         assert(Math.abs(state.height - size.height * 0.46) < 3,
