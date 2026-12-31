@@ -64,7 +64,10 @@ struct Step {
   double *p1, *v1, *a1;
 };
 
-struct Shared { ScratchVector<double> a0, half, guess, potential, speed2, nx; Barrier barrier; };
+struct Shared {
+  ScratchVector<double> a0, half, guess, potential, speed2, nx, unitAxes;
+  Barrier barrier;
+};
 
 struct Sum {
   double value, carry;
@@ -72,14 +75,31 @@ struct Sum {
 };
 
 // Oblateness of body s acting on body t. False when there is nothing to add.
-inline bool zonalTerm(const Step& q, const double* p, std::size_t s, std::size_t t, double* out) {
+inline bool zonalTerm(const Step& q, const double* p, const double* unitAxes,
+                        std::size_t s, std::size_t t, double* out) {
   if (q.radius[s] == 0.0) return false;
-  const double* a = q.axes + 3 * s;
-  const double length = std::sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
-  const double axis[3] = {a[0] / length, a[1] / length, a[2] / length};
   const double coefficients[3] = {q.j2[s], q.j4[s], q.j6[s]};
-  return zonalCorrection(q.G, q.m[s], q.radius[s], axis, coefficients,
+  return zonalCorrection(q.G, q.m[s], q.radius[s], unitAxes + 3 * s, coefficients,
                          p[3 * t] - p[3 * s], p[3 * t + 1] - p[3 * s + 1], p[3 * t + 2] - p[3 * s + 2], out);
+}
+
+// Normalize each fixed spin pole once per KDK call, not once per body pair
+// and force pass. The original component-wise arithmetic is preserved.
+inline void prepareUnitAxes(const Step& q, ScratchVector<double>& unitAxes) {
+  if (!q.zonal) return;
+  unitAxes.resize(3 * q.n);
+  for (std::size_t i = 0; i < q.n; ++i) {
+    const std::size_t k = 3 * i;
+    if (q.radius[i] == 0.0) {
+      unitAxes[k] = unitAxes[k + 1] = unitAxes[k + 2] = 0.0;
+      continue;
+    }
+    const double* a = q.axes + k;
+    const double length = std::sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+    unitAxes[k] = a[0] / length;
+    unitAxes[k + 1] = a[1] / length;
+    unitAxes[k + 2] = a[2] / length;
+  }
 }
 
 // Accelerations of bodies [begin, end) at positions p and velocities v.
@@ -130,11 +150,11 @@ inline void accelerate(const Step& q, Shared& w, ScratchVector<Sum>& sum, const 
     if (q.zonal) {
       for (std::size_t s = 0; s < q.n; ++s) {
         if (s != t) {
-          if (zonalTerm(q, p, s, t, term)) for (int k = 0; k < 3; ++k) extra[k].add(term[k]);
+          if (zonalTerm(q, p, w.unitAxes.data(), s, t, term)) for (int k = 0; k < 3; ++k) extra[k].add(term[k]);
         } else if (q.radius[t] != 0.0) {
           // the reaction on an oblate body, worked out again here so no other thread writes to it
           for (std::size_t other = 0; other < q.n; ++other) {
-            if (other == t || !zonalTerm(q, p, t, other, term)) continue;
+            if (other == t || !zonalTerm(q, p, w.unitAxes.data(), t, other, term)) continue;
             const double reaction = -q.m[other] / q.m[t];
             for (int k = 0; k < 3; ++k) extra[k].add(reaction * term[k]);
           }
@@ -187,6 +207,7 @@ inline bool run(const Step& q) {
   for (std::size_t i = 0; i < q.n; ++i) {
     if (!validBody(q, i)) return false;
   }
+  prepareUnitAxes(q, w.unitAxes);
 
   g_pool.run(q.n, [&](std::size_t begin, std::size_t end) {
     const std::size_t first = 3 * begin, last = 3 * end;
@@ -237,6 +258,7 @@ bool tryForces(std::size_t n, bool eih, double G, double c, double softening, bo
     static Shared w;
     static ScratchVector<Sum> sum;
     w.potential.resize(n); w.speed2.resize(n); w.nx.resize(3 * n); sum.resize(3 * n);
+    prepareUnitAxes(q, w.unitAxes);
     const int parties = static_cast<int>(std::min<std::size_t>(n, static_cast<std::size_t>(g_pool.size())));
     g_pool.run(n, [&](std::size_t begin, std::size_t end) {
       accelerate(q, w, sum, p, v, out, begin, end, parties);
