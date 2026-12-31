@@ -1339,6 +1339,7 @@ const EXPECTED_PRESETS = [
           view: [innerWidth, innerHeight],
           expanded: toggle.getAttribute("aria-expanded"),
           inert: panel.inert,
+          scrollTop: panel.scrollTop,
           headingText: heading?.textContent?.trim() || "",
           headingVisible: !!headingRect &&
             headingStyle.display !== "none" &&
@@ -1369,6 +1370,8 @@ const EXPECTED_PRESETS = [
       if (upright) {
         assert(state.tabWidth >= 40 && state.tabHeight <= state.tabWidth * 0.6,
           "The upright mobile tab must be compact and proportionate to its width: " + JSON.stringify(state));
+        assert.equal(state.scrollTop, 0,
+          "Switching to the upright layout must reset the controls drawer to its start: " + JSON.stringify(state));
         assert(state.headingText.length > 0 && state.headingVisible,
           "The upright drawer must visibly show its controls heading: " + JSON.stringify(state));
       }

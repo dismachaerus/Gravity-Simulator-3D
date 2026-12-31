@@ -32,10 +32,12 @@
   /* Keep the chevron aligned with the active drawer edge after device rotation. */
   if (typeof upright.addEventListener === "function") {
     upright.addEventListener("change", function () {
+      if (upright.matches) panel.scrollTop = 0;
       setVisible(!app.classList.contains("panel-collapsed"));
     });
   } else if (typeof upright.addListener === "function") {
     upright.addListener(function () {
+      if (upright.matches) panel.scrollTop = 0;
       setVisible(!app.classList.contains("panel-collapsed"));
     });
   }
