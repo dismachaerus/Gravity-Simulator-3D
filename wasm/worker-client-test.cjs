@@ -274,6 +274,16 @@ function latestMessage(worker) {
   });
   fallbackStepper.request(1);
   const restoredJob = latestMessage(replacementWorker);
+  console.log("THREAD RESTORE DEBUG", JSON.stringify({
+    workers: workers.map((worker, index) => ({
+      index, terminated: worker.terminated,
+      messages: worker.messages.map(message => ({
+        type: message.type, threads: message.threads,
+        steps: message.steps, optionThreads: message.options && message.options.threads
+      }))
+    })),
+    stats: fallbackStepper.stats()
+  }));
   assert(restoredJob && restoredJob.options.threads === 4,
     "After a successful recovery retry, subsequent work must return to the selected thread count.");
 
