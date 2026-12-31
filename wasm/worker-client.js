@@ -619,6 +619,8 @@
         loadedWorkerFolder = null;
         loadedWorkerThreads = null;
         stats.threadDiagnostics = null;
+        stats.threadSwitchError = null;
+        restartTimes = [];
         failed = false;
         on = true;
         try {
