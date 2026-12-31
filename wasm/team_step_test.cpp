@@ -32,7 +32,7 @@ int main() {
         x = x1; y = y1; a = a1;
       }
       const std::uint32_t dispatches = gravity_get_parallel_dispatches() - dispatchesBefore;
-      const std::uint32_t expectedDispatches = (n >= 128 && threads > 1) ? 40u : 0u;
+      const std::uint32_t expectedDispatches = (n >= 2 && threads > 1) ? 40u : 0u;
       if (dispatches != expectedDispatches) {
         std::printf("whole-step dispatch mismatch: n=%d zonal=%d eih=%d threads=%d expected=%u actual=%u\\n",
             n, zonal, eih, threads, expectedDispatches, dispatches);
@@ -51,8 +51,8 @@ int main() {
     }
   }
 
-  // Below the measured crossover, invalid body data is reported by the serial
-  // validation path without waking the thread team.
+  // With a manual multi-thread selection, invalid body data is checked by the
+  // thread team even for small systems; no integration state is committed.
   {
     const int n = 32;
     std::vector<double> m(n, 1.0), p(3 * n, 0.0), v(3 * n, 0.0);
@@ -71,8 +71,9 @@ int main() {
               nullptr, nullptr, nullptr, nullptr, nullptr, initial.data(), badInput == 1,
               x1.data(), y1.data(), a1.data(), 0);
         const std::uint32_t dispatches = gravity_get_parallel_dispatches() - before;
-        if (status != 2 || dispatches != 0) {
-          std::printf("parallel validation mismatch: eih=%d badInput=%d threads=%d status=%d dispatches=%u\n",
+        const std::uint32_t expectedInvalidDispatches = threads > 1 ? 1u : 0u;
+        if (status != 2 || dispatches != expectedInvalidDispatches) {
+          std::printf("manual-thread validation mismatch: eih=%d badInput=%d threads=%d status=%d dispatches=%u\n",
               eih, badInput, threads, status, dispatches);
           ++failed;
         }
