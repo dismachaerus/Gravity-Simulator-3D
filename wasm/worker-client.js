@@ -791,7 +791,14 @@
           queueLimit: queueLimit(),
           generation: generation,
           workerRestarts: stats.workerRestarts,
-          watchdogRestarts: stats.watchdogRestarts
+          watchdogRestarts: stats.watchdogRestarts,
+          fallbackDiagnostics: {
+            forcedSingleThread: forceSingleThreadFallback,
+            restoreThreadsAfterFallback: restoreThreadsAfterFallback,
+            loadedWorkerThreads: loadedWorkerThreads,
+            replacementReady: replacementReady,
+            replacementThreads: replacementThreads
+          }
         };
       },
       /* Call after execution-only settings (for example CPU threads) change. */
