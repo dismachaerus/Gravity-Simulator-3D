@@ -207,11 +207,15 @@ inline bool run(const Step& q) {
         // Newtonian acceleration rows are independent; each owner can finish its own kick.
         for (std::size_t i = first; i < last; ++i) w.guess[i] = w.half[i] + q.h * 0.5 * q.a1[i];
       } else if (pass < 2) {
-        // Finish all reads of the old guesses before owners overwrite their ranges.
+        // Finish every PN read of the old guesses before owners overwrite their ranges.
         w.barrier.wait(parties);
-        for (std::size_t i = first; i < last; ++i) w.guess[i] = w.half[i] + q.h * 0.5 * q.a1[i];
-        // The next Picard pass must see every updated velocity guess.
-        w.barrier.wait(parties);
+        for (std::size_t i = first; i < last; ++i) {
+          w.guess[i] = w.half[i] + q.h * 0.5 * q.a1[i];
+        }
+        // No second barrier is needed here: the next accelerate() computes each
+        // owner's speed2 from its own updated guess, then its internal barrier
+        // publishes all speed2 values before any PN term reads another body's
+        // velocity. That barrier also guarantees every guess update is visible.
       }
       // The final EIH pass only refreshes acceleration; no later phase reads q.a1.
     }
