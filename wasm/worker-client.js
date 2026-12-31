@@ -107,7 +107,7 @@
       if (!Number.isFinite(timeout) || timeout < 1) {
         /* Small systems should finish an outer step quickly; do not leave a
            four-body scene appearing frozen for a full minute before recovery. */
-        timeout = job.bodyCount <= 32 ? 10000 : DEFAULT_WATCHDOG_MS;
+        timeout = job.progressSeen && job.bodyCount <= 32 ? 10000 : DEFAULT_WATCHDOG_MS;
       }
       watchdogTimer = setTimeout(function () {
         watchdogTimer = null;
@@ -165,6 +165,7 @@
           job.generation !== generation ||
           (reply.generation != null && reply.generation !== job.generation)) return;
       if (reply.type === "progress") {
+        job.progressSeen = true;
         armWatchdog(job);
         return;
       }
@@ -674,6 +675,7 @@
         threads: requestedThreads(options),
         folder: folder,
         bodyCount: bodies.length,
+        progressSeen: false,
         timeStep: options.timeStep,
         signature: signature(bodies, options)
       };
