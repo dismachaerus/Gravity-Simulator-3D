@@ -181,16 +181,14 @@ inline bool run(const Step& q) {
   // barrier must use that same number (including the calling thread).
   const int parties = static_cast<int>(
       std::min<std::size_t>(q.n, static_cast<std::size_t>(g_pool.size())));
-  std::atomic<bool> inputsValid{true};
-  g_pool.run(q.n, [&](std::size_t begin, std::size_t end) {
-    bool localValid = true;
-    for (std::size_t i = begin; i < end; ++i) {
-      if (!validBody(q, i)) localValid = false;
-    }
-    if (!localValid) inputsValid.store(false, std::memory_order_relaxed);
-    w.barrier.wait(parties);
-    if (!inputsValid.load(std::memory_order_relaxed)) return;
+  // Validate before dispatching. This is linear in body count, whereas the
+  // force phase is pairwise; doing it here avoids waking the team for a
+  // validation barrier on every substep. tryForces() already uses this pattern.
+  for (std::size_t i = 0; i < q.n; ++i) {
+    if (!validBody(q, i)) return false;
+  }
 
+  g_pool.run(q.n, [&](std::size_t begin, std::size_t end) {
     const std::size_t first = 3 * begin, last = 3 * end;
     if (q.valid) { for (std::size_t i = first; i < last; ++i) w.a0[i] = q.initial[i]; }
     else accelerate(q, w, sum, q.p0, q.v0, w.a0.data(), begin, end, parties);
@@ -221,7 +219,7 @@ inline bool run(const Step& q) {
     }
     for (std::size_t i = first; i < last; ++i) q.v1[i] = w.guess[i];
   });
-  return inputsValid.load(std::memory_order_relaxed);
+  return true;
 }
 
 bool tryForces(std::size_t n, bool eih, double G, double c, double softening, bool zonal, const double* m,
