@@ -11,6 +11,7 @@ on:
       - "wasm/team_step.hpp"
       - "wasm/thread_pool.hpp"
       - "wasm/build-and-test.sh"
+      - "wasm/mt_test.cjs"
       - ".github/workflows/worker-batch-benchmark.yml"
 
 permissions:
