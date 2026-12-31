@@ -8,11 +8,10 @@ const { Worker } = require("node:worker_threads");
 const TOTAL_OUTER_STEPS = 32;
 const BODY_COUNTS = [32, 64, 201];
 const THREADS = 4;
-const PARALLEL_MIN_BODIES = 128;
 const SUBSTEPS = 64;
 
 function expectedActiveThreads(bodyCount) {
-  return bodyCount >= PARALLEL_MIN_BODIES ? Math.min(bodyCount, THREADS) : 1;
+  return Math.min(bodyCount, THREADS);
 }
 const STRIDE = 14;
 const FIELD_OFFSETS = { x:2, y:3, z:4, vx:5, vy:6, vz:7, ax:8, ay:9, az:10 };
@@ -56,7 +55,7 @@ function percentile(values, fraction) {
 function runMessage(worker, message) {
   return new Promise((resolve, reject) => {
     const onMessage = value => {
-      if (!value || value.id !== message.id) return;
+      if (!value || value.id !== message.id || value.type === "progress") return;
       cleanup();
       resolve(value);
     };
@@ -135,7 +134,7 @@ async function timedSequence(worker, bodyCount, model, batchCap) {
     assert.equal(reply.threadDiagnostics.requestedThreads, THREADS);
     assert.equal(reply.threadDiagnostics.configuredThreads, THREADS);
     assert.equal(reply.threadDiagnostics.activeThreads, expectedActiveThreads(bodyCount),
-      "Reported active threads must match the measured small-system crossover.");
+      "Reported active threads must match the manual request capped by body count.");
     accelerationIsValid = updateBodiesFromReply(bodies, reply);
     batchTimes.push(batchMs);
     completed += steps;
