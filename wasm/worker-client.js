@@ -8,7 +8,11 @@
   var APPLY_SLICE_BUDGET_MS = 2;
   var APPLY_FALLBACK_MS = 100;
   var DEFAULT_WATCHDOG_MS = 60000;
-  var PROGRESS_WATCHDOG_MS = 5000;
+  var INITIAL_PROGRESS_WATCHDOG_MS = 5000;
+  var MIN_PROGRESS_WATCHDOG_MS = 1000;
+  var MAX_PROGRESS_WATCHDOG_MS = 60000;
+  var WATCHDOG_SAFETY_MULTIPLIER = 3;
+  var WATCHDOG_MARGIN_MS = 250;
   var MAX_WORKER_RESTARTS = 3;
   var WORKER_RESTART_WINDOW_MS = 60000;
 
@@ -31,6 +35,9 @@
   root.createGravityWorkerStepper = function (config) {
     var worker = null, pending = null, applying = null, queuedSteps = 0, nextId = 0;
     var on = false, failed = false, generation = 0, watchdogTimer = null;
+    /* Learn the slowest recent progress interval and give real workloads proportional
+       headroom. The estimate survives batch boundaries for this Worker session. */
+    var adaptiveProgressIntervalMs = null;
     /* A failed threaded batch gets a serial retry, then returns to the selected pool size. */
     var forceSingleThreadFallback = false, forceScalarFallback = false;
     var restoreThreadsAfterFallback = false;
@@ -111,9 +118,19 @@
       clearWatchdog();
       var timeout = Number(config.watchdogTimeoutMs);
       if (!Number.isFinite(timeout) || timeout < 1) {
-        /* Allow Wasm initialization, then use one progress timeout for every
-           body count. The Worker emits throttled substep heartbeats while busy. */
-        timeout = job.progressSeen ? PROGRESS_WATCHDOG_MS : DEFAULT_WATCHDOG_MS;
+        if (!job.progressSeen) {
+          /* Module and thread-pool initialization can legitimately take longer. */
+          timeout = DEFAULT_WATCHDOG_MS;
+        } else if (adaptiveProgressIntervalMs !== null) {
+          timeout = Math.max(MIN_PROGRESS_WATCHDOG_MS,
+            Math.min(MAX_PROGRESS_WATCHDOG_MS,
+              Math.ceil(adaptiveProgressIntervalMs * WATCHDOG_SAFETY_MULTIPLIER +
+                WATCHDOG_MARGIN_MS)));
+        } else {
+          /* Until the first completed substep gives us a measurement, use a
+             conservative startup allowance. Later batches use the learned interval. */
+          timeout = INITIAL_PROGRESS_WATCHDOG_MS;
+        }
       }
       watchdogTimer = setTimeout(function () {
         watchdogTimer = null;
@@ -171,6 +188,18 @@
           job.generation !== generation ||
           (reply.generation != null && reply.generation !== job.generation)) return;
       if (reply.type === "progress") {
+        var progressAt = Date.now();
+        if (job.lastProgressAt != null) {
+          var observedInterval = Math.max(0, progressAt - job.lastProgressAt);
+          if (observedInterval > 0) {
+            /* Rise immediately for expensive substeps; decay gradually after
+               sustained faster progress so one scheduling hiccup is harmless. */
+            adaptiveProgressIntervalMs = adaptiveProgressIntervalMs === null
+              ? observedInterval
+              : Math.max(observedInterval, adaptiveProgressIntervalMs * 0.8);
+          }
+        }
+        job.lastProgressAt = progressAt;
         job.progressSeen = true;
         armWatchdog(job);
         return;
@@ -689,6 +718,7 @@
         folder: folder,
         bodyCount: bodies.length,
         progressSeen: false,
+        lastProgressAt: null,
         restoreThreadsAfterSuccess: restoreThreadsAfterFallback && forceSingleThreadFallback,
         timeStep: options.timeStep,
         signature: signature(bodies, options)
