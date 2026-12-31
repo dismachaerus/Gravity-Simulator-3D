@@ -1211,10 +1211,15 @@ const EXPECTED_PRESETS = [
       history: JSON.parse(sessionStorage.getItem("__gravitySmokeIsolationHistory") || "[]"),
       crossOriginIsolated: !!window.crossOriginIsolated
     }));
-    const expectedWorkerCancellations = failedRequests.filter(request =>
-      request.error === "net::ERR_ABORTED" &&
-      /\/wasm\/physics-worker\.js(?:[?#].*)?$/.test(new URL(request.url).pathname + new URL(request.url).search)
-    );
+    // Reset and preset replacement deliberately terminate the previous Worker.
+    // If its importScripts dependency is still being fetched, Chromium reports the
+    // cancelled bridge.js request as ERR_ABORTED; this is not a failed asset response.
+    const expectedWorkerCancellations = failedRequests.filter(request => {
+      const resource = new URL(request.url).pathname + new URL(request.url).search;
+      return request.error === "net::ERR_ABORTED" &&
+        (/\/wasm\/physics-worker\.js(?:[?#].*)?$/.test(resource) ||
+         /\/wasm\/bridge\.js(?:[?#].*)?$/.test(resource));
+    });
     // The first COOP/COEP service-worker takeover reload can cancel either the
     // final bootstrap engine script or an importScripts dependency while the
     // pre-isolation physics Worker is being torn down. Ignore only these exact
