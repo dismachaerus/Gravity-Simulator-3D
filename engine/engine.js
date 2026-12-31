@@ -508,12 +508,12 @@ function drawMobileLabels(list,discs){
   ctx.restore();
 }
 
-function draw(){
+function draw(frameCenterOfMass){
 updateExtent();
 ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(spaceCanvas,0,0,W,H);
 drawNebulae();drawStarfield();
 if($("trails").checked){
-com0=com();
+if($("follow").value==="com")com0=frameCenterOfMass;
 ctx.lineWidth=1.35;ctx.lineJoin="round";
 bodies.forEach(function(b){var n=b.tr.length;if(n<2)return;ctx.strokeStyle=col(b,.58);ctx.beginPath();
 /* Full-resolution mode draws every retained sample; bounded mode skips points for responsiveness. */
@@ -600,8 +600,8 @@ var frame=0;
 var infoAt=0;
 function loop(now){var n=window.GravityFrameClock.steps(now,+$("speed").value,running);var ext=window.GravityStepper;if(running){/* Check collisions after every fixed integration step. */if(ext&&ext.active())ext.request(n);else for(var i=0;i<n;i++){step();collide();fallbackCompleted++}frame++}
 syncSpeedUI(now);
-var f=$("follow").value;if(f==="com"){var c=com();view.cx=c.x+followOffset.x;view.cy=c.y+followOffset.y;view.cz=c.z+followOffset.z}else if(f==="sel"&&fsel()){var fb=fsel();view.cx=fb.x+followOffset.x;view.cy=fb.y+followOffset.y;view.cz=fb.z+followOffset.z}
-draw();/* Rebuilding the panels is costly for the page: 5 times a second is enough. */if(!(now-infoAt<200)){infoAt=now;info()}requestAnimationFrame(loop)}
+var f=$("follow").value,c=null;if(f==="com"){c=com();view.cx=c.x+followOffset.x;view.cy=c.y+followOffset.y;view.cz=c.z+followOffset.z}else if(f==="sel"&&fsel()){var fb=fsel();view.cx=fb.x+followOffset.x;view.cy=fb.y+followOffset.y;view.cz=fb.z+followOffset.z}
+draw(c);/* Rebuilding the panels is costly for the page: 5 times a second is enough. */if(!(now-infoAt<200)){infoAt=now;info()}requestAnimationFrame(loop)}
 
 /* ---------- interaction ---------- */
 function resize(){var r=cv.getBoundingClientRect();dpr=window.devicePixelRatio||1;W=r.width;H=r.height;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);paintSpaceBackground()}
