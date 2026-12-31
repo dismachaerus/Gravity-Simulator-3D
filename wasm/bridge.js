@@ -229,50 +229,6 @@
       commitState(state);
     }
 
-    function advanceNewtonianSubsteps(options, substeps) {
-      if (!Number.isInteger(substeps) || substeps < 1) {
-        throw new Error("A batched Newtonian advance requires a positive substep count.");
-      }
-      var state = prepare(options, false);
-      if (state.n === 0) return;
-      var status = Module._gravity_newtonian_zonal_kdk_advance(
-        state.n, substeps, options.timeStep, options.G, state.softening,
-        buffers.masses.ptr, buffers.positions.ptr, buffers.velocities.ptr,
-        buffers.radii.ptr, buffers.j2.ptr, buffers.j4.ptr, buffers.j6.ptr,
-        buffers.axes.ptr, buffers.accelerations.ptr,
-        state.accelerationIsValid ? 1 : 0,
-        buffers.nextPositions.ptr, buffers.nextVelocities.ptr,
-        buffers.nextAccelerations.ptr, state.includeZonal ? 1 : 0
-      );
-      checkStatus(status);
-      commitState(state);
-    }
-
-    function advanceEihKdkSubsteps(options, substeps) {
-      if (!Number.isInteger(substeps) || substeps < 1) {
-        throw new Error("A batched EIH advance requires a positive substep count.");
-      }
-      var state = prepare(options, true);
-      if (state.n === 0) return;
-      var iterations = options.fixedPointIterations == null
-        ? 2 : options.fixedPointIterations;
-      if (iterations !== 2) {
-        throw new Error("EIH KDK uses exactly 2 fixed-point iterations.");
-      }
-      var status = Module._gravity_eih1pn_zonal_kdk_advance(
-        state.n, substeps, options.timeStep, options.G, options.speedOfLight, state.softening,
-        buffers.masses.ptr, buffers.positions.ptr, buffers.velocities.ptr,
-        buffers.radii.ptr, buffers.j2.ptr, buffers.j4.ptr, buffers.j6.ptr,
-        buffers.axes.ptr, buffers.accelerations.ptr,
-        state.accelerationIsValid ? 1 : 0,
-        iterations,
-        buffers.nextPositions.ptr, buffers.nextVelocities.ptr,
-        buffers.nextAccelerations.ptr, state.includeZonal ? 1 : 0
-      );
-      checkStatus(status);
-      commitState(state);
-    }
-
     function dispose() {
       if (disposed) return;
       names.forEach(function (name) {
@@ -287,8 +243,6 @@
       advanceEihSubstep:advanceEihSubstep,
       advanceNewtonianSubstep:advanceNewtonianSubstep,
       advanceEihKdkSubstep:advanceEihKdkSubstep,
-      advanceNewtonianSubsteps:advanceNewtonianSubsteps,
-      advanceEihKdkSubsteps:advanceEihKdkSubsteps,
       dispose:dispose,
       getCapacity:function () { return capacity; }
     };
