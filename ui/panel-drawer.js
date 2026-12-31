@@ -31,7 +31,8 @@
     svg.setAttribute("focusable", "false");
     svg.style.position = "absolute";
     svg.style.left = "50%";
-    svg.style.top = "50%";
+    /* The tab has a 1px top border and no bottom border: offset the padding-box anchor by -0.5px to target the outer box center. */
+    svg.style.top = "calc(50% - 0.5px)";
     svg.style.width = "18px";
     svg.style.height = "18px";
     svg.style.display = "block";
