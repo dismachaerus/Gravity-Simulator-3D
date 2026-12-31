@@ -260,13 +260,30 @@ function latestMessage(worker) {
   assert.equal(fallbackBodies[0].x, 1);
   assert.equal(fallbackStepper.stats().completedSteps, 1);
 
+  const replacementWorker = workers[workers.length - 1];
+  const prepareMessage = replacementWorker.messages.find(message => message.type === "prepare");
+  assert(prepareMessage && prepareMessage.threads === 4,
+    "After the serial retry succeeds, the requested four-thread pool must be prepared again.");
+  replacementWorker.emit({
+    type: "prepared",
+    id: prepareMessage.id,
+    folder: "dist-simd",
+    requestedThreads: 4,
+    configuredThreads: 4,
+    threadedModuleLoaded: true
+  });
+  fallbackStepper.request(1);
+  const restoredJob = latestMessage(replacementWorker);
+  assert(restoredJob && restoredJob.options.threads === 4,
+    "After a successful recovery retry, subsequent work must return to the selected thread count.");
+
   assert.equal(fallbackStepper.reset(), true,
-    "Reset must keep the known-safe non-threaded fallback after a threaded stall.");
+    "Reset must preserve the restored user-selected thread count.");
   const resetWorker = workers[workers.length - 1];
   fallbackStepper.request(1);
   const resetJob = latestMessage(resetWorker);
-  assert(resetJob && resetJob.options.threads === 1,
-    "Reset must not silently re-enable a pool that just stalled.");
+  assert(resetJob && resetJob.options.threads === 4,
+    "Reset after recovery must use the original selected thread count.");
   fallbackStepper.setActive(false);
 
   /* If a single-thread SIMD Worker itself stops progressing, the next tier is
@@ -312,39 +329,40 @@ function latestMessage(worker) {
     "Reset must retain the non-SIMD fallback after a SIMD Worker stall.");
   simdFallbackStepper.setActive(false);
 
-  /* Small systems keep the full initialization grace, then use a shorter
-     no-progress watchdog once the Worker has proved it is running. */
-  const smallBodies = Array.from({ length: 4 }, (_, index) => ({
-    id: index + 1, m: 1, x: index, y: 0, z: 0, vx: 0, vy: 0, vz: 0
-  }));
-  const smallWatchdogStepper = window.createGravityWorkerStepper({
-    sim: {
-      isRunning: () => true,
-      snapshot: () => ({ bodies: smallBodies }),
-      applyWorkerStep: () => {}
-    },
-    folder: () => "dist-simd",
-    options: () => ({
-      model: "newtonian", timeStep: 1, substeps: 64, threads: 1,
-      G: 1, softening: 0, accelerationIsValid: false
-    }),
-    maxBatchSteps: () => 1
-  });
-  assert.equal(smallWatchdogStepper.setActive(true), true);
-  smallWatchdogStepper.request(1);
-  const smallWorker = workers[workers.length - 1];
-  const smallJob = latestMessage(smallWorker);
-  assert(smallJob, "A small-system physics job should be dispatched.");
-  assert.equal(watchdogDelays.at(-1), 60000,
-    "The first Wasm module load must retain the 60-second initialization grace.");
-  smallWorker.emit({
-    type: "progress", id: smallJob.id, generation: smallJob.generation,
-    completedSteps: 1
-  });
-  assert.equal(watchdogDelays.at(-1), 10000,
-    "After first progress, a small scene must use the 10-second watchdog.");
-  smallWatchdogStepper.reset();
-  smallWatchdogStepper.setActive(false);
+  /* Every body count gets the same post-initialization watchdog. */
+  for (const bodyCount of [1, 4, 32, 64, 200]) {
+    const watchdogBodies = Array.from({ length: bodyCount }, (_, index) => ({
+      id: index + 1, m: 1, x: index, y: 0, z: 0, vx: 0, vy: 0, vz: 0
+    }));
+    const watchdogStepper = window.createGravityWorkerStepper({
+      sim: {
+        isRunning: () => true,
+        snapshot: () => ({ bodies: watchdogBodies }),
+        applyWorkerStep: () => {}
+      },
+      folder: () => "dist-simd",
+      options: () => ({
+        model: "newtonian", timeStep: 1, substeps: 64, threads: 1,
+        G: 1, softening: 0, accelerationIsValid: false
+      }),
+      maxBatchSteps: () => 1
+    });
+    assert.equal(watchdogStepper.setActive(true), true);
+    watchdogStepper.request(1);
+    const watchdogWorker = workers[workers.length - 1];
+    const watchdogJob = latestMessage(watchdogWorker);
+    assert(watchdogJob, bodyCount + " bodies: physics job should be dispatched.");
+    assert.equal(watchdogDelays.at(-1), 60000,
+      bodyCount + " bodies: initial Wasm initialization grace should remain 60 seconds.");
+    watchdogWorker.emit({
+      type: "progress", id: watchdogJob.id, generation: watchdogJob.generation,
+      stage: "ready", completedSteps: 0, completedSubsteps: 0
+    });
+    assert.equal(watchdogDelays.at(-1), 5000,
+      bodyCount + " bodies: post-ready watchdog should be the same 5 seconds.");
+    watchdogStepper.reset();
+    watchdogStepper.setActive(false);
+  }
 
   console.log("Physics Worker client lifecycle tests passed: bounded backlog, stale-reply rejection, watchdog restart, Reset recovery, and Newtonian/EIH result-handoff recovery.");
 })().catch(error => {
