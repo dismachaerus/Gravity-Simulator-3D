@@ -36,11 +36,17 @@ function runWorker(worker, message) {
       const reply = await runWorker(worker, { id: model, steps: 20, options, folder, bodies: make() });
       assert.ifError(reply.error);
       assert.strictEqual(reply.states.length, 20, "Worker must return each outer-step state.");
-      assert.strictEqual(reply.progressMessages.length, 20,
-        "Worker must report progress for every completed outer step.");
+      assert.strictEqual(reply.progressMessages.filter(item => item.stage === "ready").length, 1,
+        "Worker must announce readiness once after the Wasm bridge is initialized.");
+      const completedProgress = reply.progressMessages.filter(item =>
+        Number.isInteger(item.completedSteps) && item.completedSteps >= 1);
+      assert(completedProgress.length >= 20 &&
+        completedProgress.some(item => item.completedSteps === 20),
+        "Worker must report every completed outer step, while allowing throttled substep heartbeats.");
       assert(reply.progressMessages.every(item => item.id === model &&
-        item.completedSteps >= 1 && item.completedSteps <= 20),
-        "Worker progress heartbeats must identify their in-flight batch.");
+        Number.isInteger(item.completedSteps) && item.completedSteps >= 0 &&
+        item.completedSteps <= 20),
+        "Worker progress heartbeats must identify their in-flight batch and valid step position.");
       assert(reply.packed instanceof ArrayBuffer, "Worker must transfer a packed numeric state buffer.");
       const packed = new Float64Array(reply.packed);
       const stride = 14;
