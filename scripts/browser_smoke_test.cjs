@@ -100,6 +100,31 @@ const EXPECTED_PRESETS = [
         simulator.snapshot().elapsedSimulationTime > 0;
     }, null, { timeout: 30000 });
 
+    // Desktop controls start collapsed, reveal at the right edge, and remain
+    // open while the pointer moves onto the simulation canvas.
+    const initialDrawerState = await page.evaluate(() => ({
+      collapsed: document.querySelector("#app").classList.contains("panel-collapsed"),
+      tabHidden: document.querySelector("#panelToggle").hidden,
+      tabWidth: document.querySelector("#panelToggle").getBoundingClientRect().width
+    }));
+    assert.equal(initialDrawerState.collapsed, true, "Desktop controls must start hidden.");
+    assert.equal(initialDrawerState.tabHidden, false, "Desktop arrow tab must be available.");
+    assert(initialDrawerState.tabWidth <= 24, "Desktop arrow tab must remain slim.");
+    await page.mouse.move(1438, 450);
+    await page.waitForFunction(() =>
+      document.querySelector("#controlsPanel").getBoundingClientRect().width > 300
+    );
+    await page.mouse.move(700, 450);
+    await page.waitForTimeout(300);
+    const drawerAfterPointerLeaves = await page.evaluate(() => ({
+      expanded: document.querySelector("#panelToggle").getAttribute("aria-expanded"),
+      panelWidth: document.querySelector("#controlsPanel").getBoundingClientRect().width
+    }));
+    assert.equal(drawerAfterPointerLeaves.expanded, "true",
+      "Moving away from an open controls drawer must not close it.");
+    assert(drawerAfterPointerLeaves.panelWidth > 300,
+      "Controls must remain available while users work on the canvas.");
+
     // Verify that the in-app Universe Studio guide really serves the selected-body
     // dragging instructions, not merely that the simulator canvas starts.
     await page.locator("#myPresetsToggle").click();
@@ -1261,9 +1286,49 @@ const EXPECTED_PRESETS = [
     }
     assert.deepEqual(badScriptResponses, [], "A JavaScript module returned an HTTP error.");
 
+    await page.locator("#panelToggle").click();
+    await page.mouse.move(1430, 450);
+    await page.waitForTimeout(120);
+    const drawerAfterManualClose = await page.evaluate(() => ({
+      expanded: document.querySelector("#panelToggle").getAttribute("aria-expanded"),
+      collapsed: document.querySelector("#app").classList.contains("panel-collapsed")
+    }));
+    assert.equal(drawerAfterManualClose.expanded, "false",
+      "The drawer must stay closed immediately after a manual close.");
+    assert.equal(drawerAfterManualClose.collapsed, true,
+      "The app must retain its collapsed desktop state.");
+    await page.mouse.move(700, 450);
+    await page.mouse.move(1438, 450);
+    await page.waitForFunction(() =>
+      document.querySelector("#controlsPanel").getBoundingClientRect().width > 300
+    );
+
+    // The existing mobile bottom panel remains visible, interactive and
+    // free of the new desktop edge tab.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForFunction(() => {
+      const panel = document.querySelector("#controlsPanel");
+      const stage = document.querySelector("#stage");
+      return panel.getBoundingClientRect().height > 350 &&
+        stage.getBoundingClientRect().height > 350;
+    });
+    const mobileDrawerState = await page.evaluate(() => ({
+      panelHeight: document.querySelector("#controlsPanel").getBoundingClientRect().height,
+      stageHeight: document.querySelector("#stage").getBoundingClientRect().height,
+      tabHidden: document.querySelector("#panelToggle").hidden,
+      inert: document.querySelector("#controlsPanel").inert,
+      collapsedClass: document.querySelector("#app").classList.contains("panel-collapsed")
+    }));
+    assert.equal(mobileDrawerState.tabHidden, true, "The desktop arrow must stay hidden on mobile.");
+    assert.equal(mobileDrawerState.inert, false, "The mobile controls panel must remain interactive.");
+    assert.equal(mobileDrawerState.collapsedClass, false, "Mobile must not inherit desktop collapse state.");
+
     console.log(JSON.stringify({
       result: "PASS",
       startup,
+      drawerAfterPointerLeaves,
+      drawerAfterManualClose,
+      mobileDrawerState,
       threadSwitchSmoke,
       largeBodyThreadSwitchSmoke,
       canvasByPreset,

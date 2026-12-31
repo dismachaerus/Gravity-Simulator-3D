@@ -19,6 +19,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
   "presets/disc-200.js",
   "presets/user-store.js",
   "ui/physics-help.js",
+  "ui/panel-drawer.js",
   "ui/preset-file-storage.js",
   "ui/user-presets.js",
   "ui/preset-file-ui.js",
@@ -34,7 +35,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
   var files = root.GRAVITY_SIMULATOR_SCRIPT_FILES;
   var currentScript = document.currentScript;
   var baseUrl = currentScript && currentScript.src ? currentScript.src : document.baseURI;
-  var assetVersion = "20261231-camera-follow-com-frame-cache-1";
+  var assetVersion = "20261231-desktop-controls-drawer-1";
 
   function showLoadError(path) {
     var hud = document.getElementById("hud");

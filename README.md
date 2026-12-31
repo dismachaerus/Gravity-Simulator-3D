@@ -8,6 +8,11 @@ Gravity Simulator 3D models the mutual gravitational interaction of bodies movin
 
 The project is being developed as an accessible laboratory for orbital mechanics and N-body dynamics. The current browser application already includes the 3D gravity engine, perspective camera, editable initial conditions, trajectories, example systems, and optional collision merging.
 
+
+## Full-screen desktop controls
+
+On desktop screens, the controls panel starts collapsed so the simulation can use the full viewport. Move the pointer to the far-right edge to reveal it. Once open, it stays open while users select bodies, edit controls or move across the canvas; click the slim 18-pixel arrow tab or press Escape to close it. After a manual close, the pointer must leave the right-edge reveal zone before edge hover can open it again. The existing mobile bottom-panel layout and touch interactions are unchanged.
+
 ## Current capabilities
 
 ### 1. Three-dimensional N-body gravity
