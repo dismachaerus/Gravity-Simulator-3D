@@ -131,84 +131,87 @@ function latestMessage(worker) {
      Hold rAF callbacks to simulate a missing continuation; the timer fallback must
      resume at the first unapplied outer step without applying any state twice. */
   for (const model of ["newtonian", "eih1pn"]) {
-    holdAnimationFrames = true;
-    syntheticTime = 0;
-    const handoffBodies = [{
-      id: 7, m: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0
-    }];
-    let handoffApplied = 0;
-    const handoffStepper = window.createGravityWorkerStepper({
-      sim: {
-        isRunning: () => true,
-        snapshot: () => ({ bodies: handoffBodies }),
-        applyWorkerStep: () => {
-          handoffApplied++;
-          handoffBodies[0].x += 1;
-          syntheticTime += 3; /* Force one outer step per application slice. */
-        }
-      },
-      folder: () => "dist",
-      options: () => ({
-        model, timeStep: 1, substeps: 64, threads: 1,
-        G: 1, softening: 0, accelerationIsValid: false
-      }),
-      maxBatchSteps: () => 2,
-      watchdogTimeoutMs: 500,
-      applyFallbackTimeoutMs: 40
-    });
+    for (const bodyCount of [1, 4, 32, 64, 200]) {
+      holdAnimationFrames = true;
+      syntheticTime = 0;
+      const handoffBodies = Array.from({ length: bodyCount }, (_, index) => ({
+        id: index + 1, m: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0
+      }));
+      let handoffApplied = 0;
+      const label = model + "/" + bodyCount + " bodies";
+      const handoffStepper = window.createGravityWorkerStepper({
+        sim: {
+          isRunning: () => true,
+          snapshot: () => ({ bodies: handoffBodies }),
+          applyWorkerStep: () => {
+            handoffApplied++;
+            handoffBodies[0].x += 1;
+            syntheticTime += 3; /* Force one outer step per application slice. */
+          }
+        },
+        folder: () => "dist",
+        options: () => ({
+          model, timeStep: 1, substeps: 64, threads: 1,
+          G: 1, softening: 0, accelerationIsValid: false
+        }),
+        maxBatchSteps: () => 2,
+        watchdogTimeoutMs: 500,
+        applyFallbackTimeoutMs: 40
+      });
 
-    assert.equal(handoffStepper.setActive(true), true);
-    const handoffWorker = workers[workers.length - 1];
-    handoffStepper.request(3);
-    const batch = latestMessage(handoffWorker);
-    assert(batch && batch.steps === 2, model + ": first batch should contain two outer steps.");
-    assert.equal(handoffStepper.stats().queuedSteps, 1);
-    handoffWorker.emit({
-      id: batch.id,
-      generation: batch.generation,
-      states: [
-        { offset: 0, bodyCount: 1, merges: [], accelerationIsValid: true },
-        { offset: 14, bodyCount: 1, merges: [], accelerationIsValid: true }
-      ],
-      packed: new Float64Array(28).buffer,
-      threadDiagnostics: { model, configuredThreads: 1, activeThreads: 1 }
-    });
+      assert.equal(handoffStepper.setActive(true), true);
+      const handoffWorker = workers[workers.length - 1];
+      handoffStepper.request(3);
+      const batch = latestMessage(handoffWorker);
+      assert(batch && batch.steps === 2, label + ": first batch should contain two outer steps.");
+      assert.equal(handoffStepper.stats().queuedSteps, 1);
+      handoffWorker.emit({
+        id: batch.id,
+        generation: batch.generation,
+        states: [
+          { offset: 0, bodyCount, merges: [], accelerationIsValid: true },
+          { offset: bodyCount * 14, bodyCount, merges: [], accelerationIsValid: true }
+        ],
+        packed: new Float64Array(2 * bodyCount * 14).buffer,
+        threadDiagnostics: { model, configuredThreads: 1, activeThreads: 1 }
+      });
 
-    assert.equal(handoffApplied, 1, model + ": first state should apply immediately.");
-    assert.equal(handoffStepper.stats().pendingSteps, 1,
-      model + ": pending count must expose only unapplied work.");
-    assert.equal(heldFrames.length, 1,
-      model + ": continuation should be waiting for an animation frame.");
-    await delay(100);
-    assert.equal(handoffApplied, 2,
-      model + ": timer fallback must resume after the withheld animation frame.");
-    assert.equal(handoffBodies[0].x, 2,
-      model + ": completed states must be applied exactly once and in order.");
-    assert.equal(handoffStepper.stats().completedSteps, 2);
-    assert.equal(handoffStepper.stats().pendingSteps, 1,
-      model + ": queued outer step should launch after the first batch completes.");
+      assert.equal(handoffApplied, 1, label + ": first state should apply immediately.");
+      assert.equal(handoffStepper.stats().pendingSteps, 1,
+        label + ": pending count must expose only unapplied work.");
+      assert.equal(heldFrames.length, 1,
+        label + ": continuation should be waiting for an animation frame.");
+      await delay(100);
+      assert.equal(handoffApplied, 2,
+        label + ": timer fallback must resume after the withheld animation frame.");
+      assert.equal(handoffBodies[0].x, 2,
+        label + ": completed states must be applied exactly once and in order.");
+      assert.equal(handoffStepper.stats().completedSteps, 2);
+      assert.equal(handoffStepper.stats().pendingSteps, 1,
+        label + ": queued outer step should launch after the first batch completes.");
 
-    const queuedBatch = handoffWorker.messages.filter(message =>
-      Number.isInteger(message.steps)).at(-1);
-    assert(queuedBatch && queuedBatch.steps === 1,
-      model + ": queued work must continue after handoff recovery.");
-    handoffWorker.emit({
-      id: queuedBatch.id,
-      generation: queuedBatch.generation,
-      states: [{ offset: 0, bodyCount: 1, merges: [], accelerationIsValid: true }],
-      packed: new Float64Array(14).buffer
-    });
-    assert.equal(handoffApplied, 3,
-      model + ": the next batch must apply after handoff recovery.");
-    assert.equal(handoffBodies[0].x, 3);
-    assert.equal(handoffStepper.stats().pendingSteps, 0);
+      const queuedBatch = handoffWorker.messages.filter(message =>
+        Number.isInteger(message.steps)).at(-1);
+      assert(queuedBatch && queuedBatch.steps === 1,
+        label + ": queued work must continue after handoff recovery.");
+      handoffWorker.emit({
+        id: queuedBatch.id,
+        generation: queuedBatch.generation,
+        states: [{ offset: 0, bodyCount, merges: [], accelerationIsValid: true }],
+        packed: new Float64Array(bodyCount * 14).buffer
+      });
+      assert.equal(handoffApplied, 3,
+        label + ": the next batch must apply after handoff recovery.");
+      assert.equal(handoffBodies[0].x, 3);
+      assert.equal(handoffStepper.stats().pendingSteps, 0);
 
-    const staleFrame = heldFrames.shift();
-    staleFrame();
-    assert.equal(handoffApplied, 3,
-      model + ": a late animation frame must not reapply a completed state.");
-    handoffStepper.setActive(false);
-    holdAnimationFrames = false;
+      const staleFrame = heldFrames.shift();
+      staleFrame();
+      assert.equal(handoffApplied, 3,
+        label + ": a late animation frame must not reapply a completed state.");
+      handoffStepper.setActive(false);
+      holdAnimationFrames = false;
+    }
   }
 
   console.log("Physics Worker client lifecycle tests passed: bounded backlog, stale-reply rejection, watchdog restart, Reset recovery, and Newtonian/EIH result-handoff recovery.");
