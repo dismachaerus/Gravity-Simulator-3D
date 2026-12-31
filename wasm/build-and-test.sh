@@ -19,7 +19,7 @@ COMMON_FLAGS=(
   -sEXPORT_NAME=createGravityWasm
   -sENVIRONMENT=web,node
   -sALLOW_MEMORY_GROWTH=1
-  -sEXPORTED_FUNCTIONS='["_gravity_eih1pn_zonal","_gravity_eih1pn_zonal_rk4_step","_gravity_newtonian_zonal","_gravity_newtonian_zonal_kdk_step","_gravity_eih1pn_zonal_kdk_step","_gravity_newtonian_zonal_kdk_advance","_gravity_eih1pn_zonal_kdk_advance","_gravity_set_threads","_gravity_get_threads","_gravity_get_parallel_dispatches","_malloc","_free"]'
+  -sEXPORTED_FUNCTIONS='["_gravity_eih1pn_zonal","_gravity_eih1pn_zonal_rk4_step","_gravity_newtonian_zonal","_gravity_newtonian_zonal_kdk_step","_gravity_eih1pn_zonal_kdk_step","_gravity_set_threads","_gravity_get_threads","_gravity_get_parallel_dispatches","_malloc","_free"]'
   -sEXPORTED_RUNTIME_METHODS='["HEAPF64"]'
 )
 
@@ -31,10 +31,6 @@ em++ thread_pool_partition_test.cpp -std=c++17 -O2 -pthread \
   -sPTHREAD_POOL_SIZE=63 -sENVIRONMENT=node -sEXIT_RUNTIME=1 \
   -o /tmp/gravity-thread-pool-partition-test.js
 node /tmp/gravity-thread-pool-partition-test.js
-em++ team_step_test.cpp -std=c++17 -O2 -pthread \
-  -sPTHREAD_POOL_SIZE=63 -sENVIRONMENT=node -sEXIT_RUNTIME=1 \
-  -o /tmp/gravity-team-step-test.js
-node /tmp/gravity-team-step-test.js
 
 # Multicore build (needs a cross-origin isolated page)
 mkdir -p dist-mt
