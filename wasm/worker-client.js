@@ -31,7 +31,7 @@
   root.createGravityWorkerStepper = function (config) {
     var worker = null, pending = null, applying = null, queuedSteps = 0, nextId = 0;
     var on = false, failed = false, generation = 0, watchdogTimer = null;
-    /* Do not recreate a pool that has already stopped making progress in this page session. */
+    /* A failed threaded batch gets a serial retry, then returns to the selected pool size. */
     var forceSingleThreadFallback = false, forceScalarFallback = false;
     var restoreThreadsAfterFallback = false;
     var restartTimes = [];
@@ -592,8 +592,8 @@
       }
       restartTimes.push(now);
 
-      /* A replacement pthread pool would repeat the same stall. Keep the physics
-         on a dedicated non-threaded Wasm Worker until the user changes thread choice. */
+      /* Retry unfinished threaded work serially, then rebuild the pool at the
+         current selector value once that retry has been committed. */
       if (pending && pending.threads > 1) {
         forceSingleThreadFallback = true;
         restoreThreadsAfterFallback = true;
