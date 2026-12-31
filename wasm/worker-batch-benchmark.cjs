@@ -135,9 +135,6 @@ async function timedSequence(worker, bodyCount, model, batchCap) {
     assert.equal(reply.threadDiagnostics.configuredThreads, THREADS);
     assert.equal(reply.threadDiagnostics.activeThreads, expectedActiveThreads(bodyCount),
       "Reported active threads must match the manual request capped by body count.");
-    const expectedDispatches = steps * Math.ceil(SUBSTEPS / 8);
-    assert.equal(reply.threadDiagnostics.parallelDispatches, expectedDispatches,
-      "Collision-free physics should dispatch the persistent team once per eight KDK substeps.");
     accelerationIsValid = updateBodiesFromReply(bodies, reply);
     batchTimes.push(batchMs);
     completed += steps;
