@@ -981,7 +981,8 @@ const EXPECTED_PRESETS = [
     await page.locator("#vz").fill("0");
     await page.locator("#add").click();
     for (let i = 0; i < 12; i++) await page.locator("#zin").click();
-    await page.waitForTimeout(120);
+    /* The HUD reports zoom on the same 200 ms cadence used by the live info panel. */
+    await page.waitForTimeout(240);
     const addedBodyRendering = await page.evaluate(() => {
       const canvas = document.querySelector("#c");
       const rect = canvas.getBoundingClientRect();
