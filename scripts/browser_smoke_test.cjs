@@ -1309,8 +1309,13 @@ const EXPECTED_PRESETS = [
     await page.waitForFunction(() => {
       const panel = document.querySelector("#controlsPanel");
       const stage = document.querySelector("#stage");
+      const app = document.querySelector("#app");
+      const toggle = document.querySelector("#panelToggle");
       return panel.getBoundingClientRect().height > 350 &&
-        stage.getBoundingClientRect().height > 350;
+        stage.getBoundingClientRect().height > 350 &&
+        toggle.hidden === true &&
+        panel.inert === false &&
+        !app.classList.contains("panel-collapsed");
     });
     const mobileDrawerState = await page.evaluate(() => ({
       panelHeight: document.querySelector("#controlsPanel").getBoundingClientRect().height,
