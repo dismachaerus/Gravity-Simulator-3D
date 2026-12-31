@@ -133,6 +133,54 @@ const EXPECTED_PRESETS = [
     assert.equal(startup.manifest.at(-1), "engine/engine.js", "Engine must load last.");
     assert.equal(startup.executionBackend, "wasm-worker", "Official production page must advance physics in the WebAssembly Worker.");
 
+    // Stress the production scheduler at the highest speed, then verify Reset kills the
+    // old in-flight batch and clears all retained work before the fresh scene advances.
+    const resetRecovery = await page.evaluate(() => {
+      const speed = document.querySelector("#speed");
+      const originalSpeed = speed.value;
+      speed.value = speed.max || originalSpeed;
+      speed.dispatchEvent(new Event("input", { bubbles: true }));
+      const stepper = window.GravityStepper;
+      const beforeGeneration = stepper.stats().generation;
+      stepper.request(1000000);
+      const stressed = stepper.stats();
+      document.querySelector("#reset").click();
+      const afterReset = stepper.stats();
+      speed.value = originalSpeed;
+      speed.dispatchEvent(new Event("input", { bubbles: true }));
+      return {
+        queue: stressed.queuedSteps,
+        queueLimit: stressed.queueLimit,
+        dropped: stressed.droppedSteps,
+        beforeGeneration,
+        afterGeneration: afterReset.generation,
+        pendingAfterReset: afterReset.pendingSteps,
+        queuedAfterReset: afterReset.queuedSteps,
+        elapsedAfterReset: window.GravitySimulator.snapshot().elapsedSimulationTime,
+        workerActive: stepper.active(),
+        backend: window.GravitySimulator.executionBackend()
+      };
+    });
+    assert(resetRecovery.queue <= resetRecovery.queueLimit,
+      "High-speed requests must not create an unbounded physics backlog.");
+    assert(resetRecovery.dropped > 0,
+      "The high-speed overload probe must exercise the queue backpressure path.");
+    assert(resetRecovery.afterGeneration > resetRecovery.beforeGeneration,
+      "Reset must invalidate the previous Worker generation.");
+    assert.equal(resetRecovery.pendingAfterReset, 0,
+      "Reset must cancel the in-flight Worker batch.");
+    assert.equal(resetRecovery.queuedAfterReset, 0,
+      "Reset must clear all queued physics steps.");
+    assert.equal(resetRecovery.elapsedAfterReset, 0,
+      "Reset must restore simulation time to zero.");
+    assert.equal(resetRecovery.workerActive, true,
+      "Reset must leave a fresh physics Worker active.");
+    assert.equal(resetRecovery.backend, "wasm-worker",
+      "Reset must not switch physics to the browser's main thread.");
+    await page.waitForFunction(() =>
+      window.GravitySimulator.snapshot().elapsedSimulationTime > 0 &&
+      window.GravityStepper.active(), null, { timeout: 30000 });
+
     const kdkSubstepsSelect = page.locator("#kdkSubsteps");
     assert.deepEqual(
       await kdkSubstepsSelect.locator("option").evaluateAll(options => options.map(option => option.value)),

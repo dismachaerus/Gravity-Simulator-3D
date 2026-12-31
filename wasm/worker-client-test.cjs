@@ -74,9 +74,11 @@ function latestMessage(worker) {
   assert.equal(firstJob.steps, 2, "A Worker request must respect the configured batch size.");
   assert.equal(stepper.stats().queueLimit, 4,
     "The retained backlog must be limited to two batches.");
-  assert.equal(stepper.stats().queuedSteps, 4,
-    "The queue must stop at its fixed bound under extreme requested speed.");
-  assert.equal(stepper.stats().droppedSteps, 94,
+  assert.equal(stepper.stats().queuedSteps, 2,
+    "After dispatching one batch, only the bounded remainder may stay queued.");
+  assert.equal(stepper.stats().maxQueuedSteps, 4,
+    "The queue must never exceed its fixed bound under extreme requested speed.");
+  assert.equal(stepper.stats().droppedSteps, 96,
     "Excess work must be dropped rather than growing an unbounded queue.");
 
   assert.equal(stepper.reset(), true, "Reset must create a fresh Worker.");
