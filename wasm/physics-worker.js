@@ -184,6 +184,27 @@ self.onmessage = async function (event) {
     var states = [];
     var maxBodies = job.bodies.length;
     var packed = new Float64Array(request.steps * maxBodies * PACKED_BODY_STRIDE);
+    var lastProgressAt = Date.now();
+    self.postMessage({
+      type: "progress",
+      id: request.id,
+      generation: request.generation,
+      stage: "ready",
+      completedSteps: 0,
+      completedSubsteps: 0
+    });
+    function reportProgress(completedSteps, completedSubsteps, force) {
+      var now = Date.now();
+      if (!force && now - lastProgressAt < 500) return;
+      lastProgressAt = now;
+      self.postMessage({
+        type: "progress",
+        id: request.id,
+        generation: request.generation,
+        completedSteps: completedSteps,
+        completedSubsteps: completedSubsteps
+      });
+    }
 
     for (var step = 0; step < request.steps; step++) {
       if (step > 0 && collide(job)) valid = false;
@@ -196,6 +217,7 @@ self.onmessage = async function (event) {
         advance.call(bridge, call);
         if (step === 0 && k === 0) debugMulticore(request, "first-native-call-complete", { model: options.model });
         valid = true;
+        reportProgress(step, k + 1, false);
       }
       var offset = step * maxBodies * PACKED_BODY_STRIDE;
       for (var bodyIndex = 0; bodyIndex < job.bodies.length; bodyIndex++) {
@@ -207,14 +229,9 @@ self.onmessage = async function (event) {
         merges: mergeEvents,
         accelerationIsValid: valid
       });
-      /* Heartbeat from the Worker thread: the main thread can distinguish a slow batch
-         from a Worker that has stopped making progress. */
-      self.postMessage({
-        type: "progress",
-        id: request.id,
-        generation: request.generation,
-        completedSteps: step + 1
-      });
+      /* Always publish outer-step completion, even when the substep heartbeat
+         interval has not elapsed. */
+      reportProgress(step + 1, options.substeps, true);
     }
     debugMulticore(request, "batch-complete", { returnedSteps: states.length });
     var configuredThreads = threadedModuleLoaded
