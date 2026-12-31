@@ -44,6 +44,13 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
     assert.equal(startup.threadsDisabled, true,
       "The manual pthread selector must be disabled when isolation is unavailable.");
 
+    // Production desktop controls now start collapsed. Reveal the drawer
+    // through the real right-edge gesture before exercising its controls.
+    await page.mouse.move(1438, 450);
+    await page.waitForFunction(() =>
+      document.querySelector("#controlsPanel").getBoundingClientRect().width > 300,
+      null, { timeout: 5000 }
+    );
     await page.locator("#play").click();
     await page.waitForFunction(() =>
       document.querySelector("#play")?.textContent.trim() === "Play"
