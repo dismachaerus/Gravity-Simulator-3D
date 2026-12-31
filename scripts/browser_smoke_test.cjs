@@ -466,6 +466,56 @@ const EXPECTED_PRESETS = [
       element.dispatchEvent(new Event("change", { bubbles: true }));
     });
 
+    // Camera tracking must not repeat centre-of-mass scans in the draw path.
+    // Pause after the pending Worker batch drains so only camera/render work is counted.
+    await page.locator("#play").click();
+    await page.waitForFunction(() => {
+      const stats = window.GravityStepper && window.GravityStepper.stats();
+      return stats && stats.pendingSteps === 0;
+    }, null, { timeout: 30000 });
+    const cameraModeComWork = await page.evaluate(async () => {
+      const model = window.GravityPhysicsModels.newtonian;
+      const original = model.centerOfMass;
+      let calls = 0;
+      model.centerOfMass = function (bodies) {
+        calls++;
+        return original.call(this, bodies);
+      };
+      const follow = document.querySelector("#follow");
+      async function sampleFrames(value) {
+        follow.value = value;
+        follow.dispatchEvent(new Event("change", { bubbles:true }));
+        const before = calls;
+        await new Promise(resolve => {
+          let count = 0;
+          function nextFrame() {
+            if (++count === 5) resolve();
+            else requestAnimationFrame(nextFrame);
+          }
+          requestAnimationFrame(nextFrame);
+        });
+        return calls - before;
+      }
+      try {
+        return {
+          free: await sampleFrames("none"),
+          centreOfMass: await sampleFrames("com"),
+          selected: await sampleFrames("sel")
+        };
+      } finally {
+        follow.value = "none";
+        follow.dispatchEvent(new Event("change", { bubbles:true }));
+        model.centerOfMass = original;
+      }
+    });
+    assert.equal(cameraModeComWork.free, 0,
+      "Free camera must not calculate centre of mass during trail drawing.");
+    assert.equal(cameraModeComWork.centreOfMass, 5,
+      "Centre-of-mass camera must share one centre calculation between following and trail drawing per frame.");
+    assert.equal(cameraModeComWork.selected, 0,
+      "Selected-body camera must not calculate centre of mass during trail drawing.");
+    await page.locator("#play").click(); // resume the 200-body simulation
+
     // Switching force models must preserve the live system, time and trail state.
     currentPresetUnderTest = "selectable gravity models";
     await page.locator("#preset").selectOption({ value: "Binary star and a planet" });
