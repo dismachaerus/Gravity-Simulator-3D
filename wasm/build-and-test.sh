@@ -31,8 +31,10 @@ em++ thread_pool_partition_test.cpp -std=c++17 -O2 -pthread \
   -sPTHREAD_POOL_SIZE=63 -sENVIRONMENT=node -sEXIT_RUNTIME=1 \
   -o /tmp/gravity-thread-pool-partition-test.js
 node /tmp/gravity-thread-pool-partition-test.js
-g++ team_step_test.cpp -std=c++17 -O2 -pthread -o /tmp/gravity-team-step-test
-/tmp/gravity-team-step-test
+em++ team_step_test.cpp -std=c++17 -O2 -pthread \
+  -sPTHREAD_POOL_SIZE=63 -sENVIRONMENT=node -sEXIT_RUNTIME=1 \
+  -o /tmp/gravity-team-step-test.js
+node /tmp/gravity-team-step-test.js
 
 # Multicore build (needs a cross-origin isolated page)
 mkdir -p dist-mt
