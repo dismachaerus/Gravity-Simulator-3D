@@ -35,7 +35,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
   var files = root.GRAVITY_SIMULATOR_SCRIPT_FILES;
   var currentScript = document.currentScript;
   var baseUrl = currentScript && currentScript.src ? currentScript.src : document.baseURI;
-  var assetVersion = "20270101-mobile-drawer-6";
+  var assetVersion = "20270101-mobile-drawer-7";
 
   function showLoadError(path) {
     var hud = document.getElementById("hud");

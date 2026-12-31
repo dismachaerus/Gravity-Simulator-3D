@@ -1392,8 +1392,10 @@ const EXPECTED_PRESETS = [
       assert.equal(state.expanded, "true", "The mobile tab must open the drawer.");
       assert.equal(state.inert, false, "The opened mobile drawer must remain interactive.");
       if (upright) {
-        assert(state.tabWidth >= 40 && state.tabHeight <= state.tabWidth * 0.6,
-          "The upright mobile tab must be compact and proportionate to its width: " + JSON.stringify(state));
+        assert(state.tabWidth >= 56 && state.tabWidth <= 72 &&
+          state.tabHeight >= 14 && state.tabHeight <= 18 &&
+          state.tabHeight <= state.tabWidth * 0.28,
+          "The upright mobile tab must be a wide, short handle (56–72px by 14–18px): " + JSON.stringify(state));
         assert.equal(state.scrollTop, 0,
           "Switching to the upright layout must reset the controls drawer to its start: " + JSON.stringify(state));
         assert(state.headingText.length > 0 && state.headingVisible,
