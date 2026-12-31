@@ -8,6 +8,7 @@
   var APPLY_SLICE_BUDGET_MS = 2;
   var APPLY_FALLBACK_MS = 100;
   var DEFAULT_WATCHDOG_MS = 60000;
+  var PROGRESS_WATCHDOG_MS = 5000;
   var MAX_WORKER_RESTARTS = 3;
   var WORKER_RESTART_WINDOW_MS = 60000;
 
@@ -32,6 +33,7 @@
     var on = false, failed = false, generation = 0, watchdogTimer = null;
     /* Do not recreate a pool that has already stopped making progress in this page session. */
     var forceSingleThreadFallback = false, forceScalarFallback = false;
+    var restoreThreadsAfterFallback = false;
     var restartTimes = [];
     /* Emscripten's pthread pool is fixed when the module is first instantiated. */
     var loadedWorkerFolder = null, loadedWorkerThreads = null;
@@ -50,6 +52,10 @@
     function folderName() {
       return typeof config.folder === "function"
         ? config.folder() : (config.folder || "dist-simd");
+    }
+
+    function executionFolder() {
+      return forceScalarFallback ? "dist" : folderName();
     }
 
     function requestedThreads(options) {
@@ -105,9 +111,9 @@
       clearWatchdog();
       var timeout = Number(config.watchdogTimeoutMs);
       if (!Number.isFinite(timeout) || timeout < 1) {
-        /* Small systems should finish an outer step quickly; do not leave a
-           four-body scene appearing frozen for a full minute before recovery. */
-        timeout = job.progressSeen && job.bodyCount <= 32 ? 10000 : DEFAULT_WATCHDOG_MS;
+        /* Allow Wasm initialization, then use one progress timeout for every
+           body count. The Worker emits throttled substep heartbeats while busy. */
+        timeout = job.progressSeen ? PROGRESS_WATCHDOG_MS : DEFAULT_WATCHDOG_MS;
       }
       watchdogTimer = setTimeout(function () {
         watchdogTimer = null;
@@ -331,9 +337,15 @@
       applying = null;
       pending = null;
       stats.threadDiagnostics = reply.threadDiagnostics || null;
+      if (job.restoreThreadsAfterSuccess) {
+        /* The serial retry has recovered the lost batch. Rebuild the Worker
+           using the current selector value instead of pinning the session to 1 thread. */
+        forceSingleThreadFallback = false;
+        restoreThreadsAfterFallback = false;
+      }
       var stillRunning = config.sim.isRunning();
       var currentOptions = config.options() || {};
-      var currentFolder = folderName();
+      var currentFolder = executionFolder();
       if (needsWorkerRecycle(currentOptions, currentFolder)) {
         if (loadedWorkerThreads > 1) {
           if (!fallbackReady) prepareFallback(currentOptions, currentFolder);
@@ -368,7 +380,7 @@
     function activateFallback() {
       if (!fallbackWorker || !fallbackReady || pending) return false;
       var options = config.options() || {};
-      var folder = folderName();
+      var folder = executionFolder();
       if (!needsWorkerRecycle(options, folder)) {
         discardFallback();
         return false;
@@ -425,7 +437,7 @@
         fallbackReady = true;
         if (!pending) {
           var currentOptions = config.options() || {};
-          var currentFolder = folderName();
+          var currentFolder = executionFolder();
           if (needsWorkerRecycle(currentOptions, currentFolder) && loadedWorkerThreads > 1) {
             activateFallback();
           } else {
@@ -455,7 +467,7 @@
     function activateReplacement() {
       if (!replacementWorker || !replacementReady || pending) return false;
       var options = config.options() || {};
-      var folder = folderName();
+      var folder = executionFolder();
       if (!needsWorkerRecycle(options, folder)) {
         discardReplacement();
         return false;
@@ -523,7 +535,7 @@
         stats.threadSwitchError = null;
         if (!pending) {
           var currentOptions = config.options() || {};
-          var currentFolder = folderName();
+          var currentFolder = executionFolder();
           if (needsWorkerRecycle(currentOptions, currentFolder)) {
             if (!activateReplacement()) prepareReplacement(currentOptions, currentFolder);
           } else {
@@ -584,6 +596,7 @@
          on a dedicated non-threaded Wasm Worker until the user changes thread choice. */
       if (pending && pending.threads > 1) {
         forceSingleThreadFallback = true;
+        restoreThreadsAfterFallback = true;
       } else if (pending && pending.folder === "dist-simd") {
         /* A one-thread SIMD Worker can stall independently of pthread dispatch. */
         forceSingleThreadFallback = true;
@@ -648,7 +661,7 @@
       if (forceSingleThreadFallback || forceScalarFallback) {
         options = Object.assign({}, options, { threads: 1 });
       }
-      var folder = forceScalarFallback ? "dist" : folderName();
+      var folder = executionFolder();
       if (loadedWorkerFolder === null) {
         loadedWorkerFolder = String(folder);
         loadedWorkerThreads = requestedThreads(options);
@@ -676,6 +689,7 @@
         folder: folder,
         bodyCount: bodies.length,
         progressSeen: false,
+        restoreThreadsAfterSuccess: restoreThreadsAfterFallback && forceSingleThreadFallback,
         timeStep: options.timeStep,
         signature: signature(bodies, options)
       };
@@ -785,6 +799,7 @@
         if (failed) return;
         /* An explicit CPU-selector change is the user's request to try the new pool. */
         forceSingleThreadFallback = false;
+        restoreThreadsAfterFallback = false;
         if (!worker && on) {
           try { spawnWorker(); }
           catch (error) {
@@ -795,7 +810,7 @@
         }
         if (loadedWorkerFolder !== null) {
           var options = config.options() || {};
-          var folder = folderName();
+          var folder = executionFolder();
           if (needsWorkerRecycle(options, folder)) {
             if (loadedWorkerThreads > 1) {
               prepareFallback(options, folder);
