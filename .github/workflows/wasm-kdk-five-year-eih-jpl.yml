@@ -1,0 +1,112 @@
+name: Five-year Solar System JPL EIH validation - threaded KDK (64 substeps, 2 iterations, 4 threads)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/wasm-kdk-five-year-eih-jpl.yml'
+      - 'validation/run_five_year_eih_kdk_64.cjs'
+      - 'wasm/**'
+      - 'physics/**'
+      - 'integrators/**'
+      - 'presets/solar-system.js'
+      - 'presets/solar-system-ephemeris.js'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: five-year-eih-jpl-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build Emscripten Docker image
+        run: docker build -t gravity-simulator-wasm ./wasm
+
+      - name: Compile scalar, SIMD, and pthread modules and run regression tests
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace/wasm \
+            gravity-simulator-wasm bash ./build-and-test.sh
+
+      - name: Preserve the compiled pthread WebAssembly module
+        uses: actions/upload-artifact@v4
+        with:
+          name: gravity-wasm-five-year-eih-mt
+          path: wasm/dist-mt/
+          if-no-files-found: error
+          retention-days: 7
+
+  validate:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Download the compiled pthread WebAssembly module
+        uses: actions/download-artifact@v4
+        with:
+          name: gravity-wasm-five-year-eih-mt
+          path: wasm/dist-mt/
+
+      - name: Download immutable JPL reference checkpoints
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail --location \
+            --header "Accept: application/vnd.github+json" \
+            --header "Authorization: Bearer ${GH_TOKEN}" \
+            --header "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/17931295662/zip" \
+            --output /tmp/solar-system-jpl-reference.zip
+          mkdir -p previous-validation
+          unzip -q /tmp/solar-system-jpl-reference.zip -d previous-validation
+          test -s previous-validation/validation-output-eih/reference_vectors.json
+          test -s previous-validation/validation-output-eih/direct_system_barycentre_reference_vectors.json
+          test -s previous-validation/validation-output-eih/checkpoints.txt
+
+      - name: Check the five-year EIH validator
+        run: node --check validation/run_five_year_eih_kdk_64.cjs
+
+      - name: Run five-year EIH 1PN KDK JPL validation
+        env:
+          WASM_MODULE: ./wasm/dist-mt/gravity-core.js
+          VALIDATION_THREADS: "4"
+          REFERENCE_DIR: previous-validation/validation-output-eih
+          OUTPUT_DIR: validation-results/eih-kdk-64-threaded
+          VALIDATION_ENGINE: eih
+          VALIDATION_ITERATIONS: "2"
+          VALIDATION_SUBSTEPS: "64"
+        run: node validation/run_five_year_eih_kdk_64.cjs
+
+      - name: Preserve complete or partial validation results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: five-year-jpl-eih-kdk-64-threaded
+          path: validation-results/eih-kdk-64-threaded/
+          if-no-files-found: warn
+          retention-days: 90
