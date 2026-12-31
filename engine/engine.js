@@ -861,7 +861,7 @@ function runtimeWorkerOptions(){
   return{
     model:physics.model,timeStep:integration.timeStep,substeps:configuration.substeps,
     fixedPointIterations:configuration.fixedPointIterations,
-    threads:window.GravityCpu?window.GravityCpu.threads(physics.model,bodies.length):1,
+    threads:window.GravityCpu?window.GravityCpu.threads(physics.model,bodies.length,physics.zonalHarmonics===true):1,
     debugMulticore:window.__GRAVITY_MULTICORE_DEBUG===true,
     G:Number.isFinite(+physics.G)?+physics.G:1,
     softening:Number.isFinite(+physics.softening)?+physics.softening:0,
