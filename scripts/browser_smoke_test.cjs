@@ -1331,6 +1331,17 @@ const EXPECTED_PRESETS = [
         const heading = panel.querySelector("h1");
         const headingRect = heading ? heading.getBoundingClientRect() : null;
         const headingStyle = heading ? getComputedStyle(heading) : null;
+        const isVisibleInsidePanel = el => {
+          if (!el) return false;
+          const box = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          return style.display !== "none" &&
+            style.visibility === "visible" &&
+            Number(style.opacity) > 0 &&
+            box.width > 0 && box.height > 0 &&
+            box.top >= r.top - 1 && box.bottom <= r.bottom + 1 &&
+            box.top >= -1 && box.bottom <= innerHeight + 1;
+        };
         const toggle = document.querySelector("#panelToggle");
         const tab = toggle.getBoundingClientRect();
         return {
@@ -1349,6 +1360,14 @@ const EXPECTED_PRESETS = [
             headingRect.bottom <= r.bottom + 1 &&
             headingRect.top >= -1 &&
             headingRect.bottom <= innerHeight + 1,
+          introCopyHidden:
+            getComputedStyle(panel.querySelector(".sub")).display === "none" &&
+            getComputedStyle(panel.querySelector("#physicsModelsNote")).display === "none",
+          readMeVisible: isVisibleInsidePanel(panel.querySelector("#readme")),
+          presetVisible: isVisibleInsidePanel(panel.querySelector("#preset")),
+          simulationVisible:
+            isVisibleInsidePanel(panel.querySelector("#play")) &&
+            isVisibleInsidePanel(panel.querySelector("#physicsModel")),
           tabWidth: tab.width,
           tabHeight: tab.height
         };
@@ -1356,11 +1375,15 @@ const EXPECTED_PRESETS = [
       const upright = size.height > size.width;
       const fits = upright
         ? state.width >= size.width - 1 &&
-          state.height > 300 &&
+          Math.abs(state.height - size.height * 0.46) < 3 &&
           state.right <= size.width + 1 &&
           state.top >= -1 &&
           state.bottom <= size.height + 1 &&
-          state.headingVisible
+          state.headingVisible &&
+          state.introCopyHidden &&
+          state.readMeVisible &&
+          state.presetVisible &&
+          state.simulationVisible
         : state.width > 250 &&
           state.height >= size.height - 1 &&
           state.right <= size.width + 1;
@@ -1374,6 +1397,12 @@ const EXPECTED_PRESETS = [
           "Switching to the upright layout must reset the controls drawer to its start: " + JSON.stringify(state));
         assert(state.headingText.length > 0 && state.headingVisible,
           "The upright drawer must visibly show its controls heading: " + JSON.stringify(state));
+        assert(state.introCopyHidden,
+          "Only the introductory copy should be hidden in upright mode: " + JSON.stringify(state));
+        assert(state.readMeVisible && state.presetVisible && state.simulationVisible,
+          "The existing drawer space must show the Read me, preset, Play, and physics-model controls: " + JSON.stringify(state));
+        assert(Math.abs(state.height - size.height * 0.46) < 3,
+          "The existing 46% portrait drawer height must remain unchanged: " + JSON.stringify(state));
       }
       mobileDrawerState.push(state);
       await page.locator("#panelToggle").click();
