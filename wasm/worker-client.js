@@ -31,7 +31,7 @@
     var worker = null, pending = null, applying = null, queuedSteps = 0, nextId = 0;
     var on = false, failed = false, generation = 0, watchdogTimer = null;
     /* Do not recreate a pool that has already stopped making progress in this page session. */
-    var forceSingleThreadFallback = false;
+    var forceSingleThreadFallback = false, forceScalarFallback = false;
     var restartTimes = [];
     /* Emscripten's pthread pool is fixed when the module is first instantiated. */
     var loadedWorkerFolder = null, loadedWorkerThreads = null;
@@ -104,7 +104,11 @@
     function armWatchdog(job) {
       clearWatchdog();
       var timeout = Number(config.watchdogTimeoutMs);
-      if (!Number.isFinite(timeout) || timeout < 1) timeout = DEFAULT_WATCHDOG_MS;
+      if (!Number.isFinite(timeout) || timeout < 1) {
+        /* Small systems should finish an outer step quickly; do not leave a
+           four-body scene appearing frozen for a full minute before recovery. */
+        timeout = job.bodyCount <= 32 ? 10000 : DEFAULT_WATCHDOG_MS;
+      }
       watchdogTimer = setTimeout(function () {
         watchdogTimer = null;
         if (pending === job && job.generation === generation) {
@@ -577,7 +581,13 @@
 
       /* A replacement pthread pool would repeat the same stall. Keep the physics
          on a dedicated non-threaded Wasm Worker until the user changes thread choice. */
-      if (pending && pending.threads > 1) forceSingleThreadFallback = true;
+      if (pending && pending.threads > 1) {
+        forceSingleThreadFallback = true;
+      } else if (pending && pending.folder === "dist-simd") {
+        /* A one-thread SIMD Worker can stall independently of pthread dispatch. */
+        forceSingleThreadFallback = true;
+        forceScalarFallback = true;
+      }
 
       var retrySteps = remainingPendingSteps();
       clearWatchdog();
@@ -634,8 +644,10 @@
       }
 
       var options = config.options() || {};
-      if (forceSingleThreadFallback) options = Object.assign({}, options, { threads: 1 });
-      var folder = folderName();
+      if (forceSingleThreadFallback || forceScalarFallback) {
+        options = Object.assign({}, options, { threads: 1 });
+      }
+      var folder = forceScalarFallback ? "dist" : folderName();
       if (loadedWorkerFolder === null) {
         loadedWorkerFolder = String(folder);
         loadedWorkerThreads = requestedThreads(options);
@@ -660,6 +672,8 @@
         generation: generation,
         steps: steps,
         threads: requestedThreads(options),
+        folder: folder,
+        bodyCount: bodies.length,
         timeStep: options.timeStep,
         signature: signature(bodies, options)
       };
