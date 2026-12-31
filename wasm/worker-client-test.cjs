@@ -219,8 +219,8 @@ function latestMessage(worker) {
     }
   }
 
-  /* A threaded Worker that stops progressing must not be relaunched with the
-     same pthread pool. Its retry and subsequent Reset stay on non-threaded Wasm. */
+  /* A stalled threaded batch must retry serially, then restore the selected pool
+     size for subsequent work and across Reset. */
   let fallbackBodies = [{ id: 99, m: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }];
   const fallbackStepper = window.createGravityWorkerStepper({
     sim: {
