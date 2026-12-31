@@ -508,10 +508,7 @@ function drawMobileLabels(list,discs){
   ctx.restore();
 }
 
-var cameraInputAt=-1e9;
-function noteCameraInput(e){if(e.type==="wheel"||e.buttons)cameraInputAt=performance.now()}
 function draw(){
-var moving=performance.now()-cameraInputAt<250,pointBudget=Math.max(200,Math.floor(12000/Math.max(1,bodies.length)));
 updateExtent();
 ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(spaceCanvas,0,0,W,H);
 drawNebulae();drawStarfield();
@@ -520,7 +517,7 @@ com0=com();
 ctx.lineWidth=1.35;ctx.lineJoin="round";
 bodies.forEach(function(b){var n=b.tr.length;if(n<2)return;ctx.strokeStyle=col(b,.58);ctx.beginPath();
 /* Full-resolution mode draws every retained sample; bounded mode skips points for responsiveness. */
-var stride=window.GravityTrails.isFullResolution()?1:Math.pow(2,Math.max(0,Math.ceil(Math.log2((n-1)/(moving?pointBudget:3500))))),started=false,last=-1;
+var stride=window.GravityTrails.isFullResolution()?1:Math.pow(2,Math.max(0,Math.ceil(Math.log2((n-1)/3500)))),started=false,last=-1;
 for(var i=0;i<n;i+=stride){var w=trailPoint(b,i),p=w&&project3(w[0],w[1],w[2]);if(!p){started=false;continue}if(!started){ctx.moveTo(p.x,p.y);started=true}else ctx.lineTo(p.x,p.y);last=i}
 if(last!==n-1){var e=trailPoint(b,n-1),q=e&&project3(e[0],e[1],e[2]);if(q){if(!started)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y)}}ctx.stroke();
 });
@@ -600,7 +597,6 @@ function syncSpeedUI(now){
 
 /* ---------- loop ---------- */
 var frame=0;
-["pointerdown","pointermove","wheel"].forEach(function(type){cv.addEventListener(type,noteCameraInput,{passive:true})});
 var infoAt=0;
 function loop(now){var n=window.GravityFrameClock.steps(now,+$("speed").value,running);var ext=window.GravityStepper;if(running){/* Check collisions after every fixed integration step. */if(ext&&ext.active())ext.request(n);else for(var i=0;i<n;i++){step();collide();fallbackCompleted++}frame++}
 syncSpeedUI(now);
