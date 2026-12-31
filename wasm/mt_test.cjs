@@ -17,7 +17,7 @@ function median(values) {
       "The threaded Wasm build must accept "+threads+" total C++ threads.");
   }
   module._gravity_set_threads(1);
-  for (const bodyCount of [1,2,3,16,31,32,33,54,64,128,200]) {
+  for (const bodyCount of [1,2,3,16,31,32,33,54,64,127,128,129,200]) {
     const make = () => Array.from({ length: bodyCount }, (_, i) => ({
       m: i ? 1 + i % 5 : 1e6,
       x: i * 100 + 1, y: i % 7, z: i % 3,

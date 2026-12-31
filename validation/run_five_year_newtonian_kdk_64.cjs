@@ -268,7 +268,10 @@ const modulePromise = moduleFactory();
 const createGravityWasmBridge = require(path.join(ROOT,"wasm","bridge.js"));
 let activeModule = null;
 let bridge = null;
-let parallelDispatchConfirmed = VALIDATION_THREADS === 1;
+const PARALLEL_MIN_BODIES = 128;
+const parallelDispatchExpected =
+  VALIDATION_THREADS > 1 && payload.bodies.length >= PARALLEL_MIN_BODIES;
+let parallelDispatchConfirmed = !parallelDispatchExpected;
 let cancelRequested = false;
 let completedCheckpointCount = 0;
 let completedOuterSteps = 0;
@@ -320,6 +323,7 @@ function currentReport(status,errorMessage) {
     computeThreads:VALIDATION_THREADS,
     configuredComputeThreads:activeModule ? activeModule._gravity_get_threads() : null,
     parallelDispatches:activeModule ? activeModule._gravity_get_parallel_dispatches() : 0,
+    parallelDispatchExpected,
     parallelDispatchConfirmed,
     integrator:ENGINE === "newtonian"
       ? "C++/WebAssembly velocity-Verlet / leapfrog KDK"
@@ -650,7 +654,7 @@ async function main() {
     assert.equal(checkpointIndex,checkpoints.length,
       "Not all JPL checkpoints were reached.");
     assert(parallelDispatchConfirmed,
-      "The requested C++ thread team did not confirm parallel dispatch.");
+      "The configured C++ execution policy was not satisfied.");
     completedOuterSteps = outerSteps;
     finalise();
   } catch (error) {

@@ -8,7 +8,12 @@ const { Worker } = require("node:worker_threads");
 const TOTAL_OUTER_STEPS = 32;
 const BODY_COUNTS = [32, 64, 201];
 const THREADS = 4;
+const PARALLEL_MIN_BODIES = 128;
 const SUBSTEPS = 64;
+
+function expectedActiveThreads(bodyCount) {
+  return bodyCount >= PARALLEL_MIN_BODIES ? Math.min(bodyCount, THREADS) : 1;
+}
 const STRIDE = 14;
 const FIELD_OFFSETS = { x:2, y:3, z:4, vx:5, vy:6, vz:7, ax:8, ay:9, az:10 };
 
@@ -129,8 +134,8 @@ async function timedSequence(worker, bodyCount, model, batchCap) {
     assert.equal(reply.states.length, steps, "Worker must return every outer-step snapshot.");
     assert.equal(reply.threadDiagnostics.requestedThreads, THREADS);
     assert.equal(reply.threadDiagnostics.configuredThreads, THREADS);
-    assert.equal(reply.threadDiagnostics.activeThreads, THREADS,
-      "The threaded benchmark must actually dispatch to all four C++ threads.");
+    assert.equal(reply.threadDiagnostics.activeThreads, expectedActiveThreads(bodyCount),
+      "Reported active threads must match the measured small-system crossover.");
     accelerationIsValid = updateBodiesFromReply(bodies, reply);
     batchTimes.push(batchMs);
     completed += steps;
@@ -178,7 +183,7 @@ async function main() {
           }
         });
         assert.ifError(warmup.error);
-        assert.equal(warmup.threadDiagnostics.activeThreads, THREADS);
+        assert.equal(warmup.threadDiagnostics.activeThreads, expectedActiveThreads(bodyCount));
 
         const order = (bodyCount % 2 === 0 && model === "newtonian") ? [4, 32] : [32, 4];
         const byCap = {};
@@ -191,6 +196,7 @@ async function main() {
           bodies: bodyCount,
           model,
           threads: THREADS,
+          expectedActiveThreads: expectedActiveThreads(bodyCount),
           outerSteps: TOTAL_OUTER_STEPS,
           KDKSubstepsPerOuterStep: SUBSTEPS,
           batchesAt4: small.batches,

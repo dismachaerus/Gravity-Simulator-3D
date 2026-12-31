@@ -8,7 +8,7 @@ int main() {
   std::mt19937 gen(1);
   std::uniform_real_distribution<double> u(-100.0, 100.0);
   int failures = 0;
-  for (int n : {1, 2, 3, 9, 16, 31, 32, 64, 200}) {
+  for (int n : {1, 2, 3, 9, 16, 31, 32, 64, 127, 128, 129, 200}) {
     std::vector<double> m(n), p(3 * n), v(3 * n), zero(n, 0.0), axes(3 * n, 0.0), ref(3 * n), out(3 * n);
     for (int i = 0; i < n; ++i) m[i] = i % 7 == 3 ? 0.0 : 1.0 + std::fabs(u(gen));
     for (double& q : p) q = u(gen);
@@ -36,7 +36,7 @@ int main() {
         const std::uint32_t dispatchesBefore = gravity_get_parallel_dispatches();
         if (eval(out) != 0) { std::printf("status error for model=%s n=%d threads=%d\\n", model ? "Newtonian" : "EIH", n, threads); return 1; }
         const bool dispatched = gravity_get_parallel_dispatches() != dispatchesBefore;
-        if (dispatched != (n > 1)) {
+        if (dispatched != (n >= 128)) {
           std::printf("threshold mismatch: model=%s n=%d threads=%d dispatched=%d\\n",
               model ? "Newtonian" : "EIH", n, threads, dispatched ? 1 : 0);
           ++failures;

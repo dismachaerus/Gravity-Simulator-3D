@@ -339,7 +339,10 @@ const moduleFactory = require(path.resolve(WASM_MODULE));
 const modulePromise = moduleFactory();
 let activeModule = null;
 let bridge = null;
-let parallelDispatchConfirmed = VALIDATION_THREADS === 1;
+const PARALLEL_MIN_BODIES = 128;
+const parallelDispatchExpected =
+  VALIDATION_THREADS > 1 && payload.bodies.length >= PARALLEL_MIN_BODIES;
+let parallelDispatchConfirmed = !parallelDispatchExpected;
 let cancelRequested = false;
 let completedCheckpointCount = 0;
 let completedOuterSteps = 0;
@@ -421,6 +424,8 @@ function currentReport(status,errorMessage) {
     computeThreads:VALIDATION_THREADS,
     configuredComputeThreads:activeModule ? activeModule._gravity_get_threads() : null,
     parallelDispatches:activeModule ? activeModule._gravity_get_parallel_dispatches() : 0,
+    parallelDispatchExpected,
+    parallelDispatchConfirmed,
     wasmModule:path.basename(path.dirname(path.resolve(WASM_MODULE))) + "/" +
       path.basename(path.resolve(WASM_MODULE)),
     epochUTC:payload.epochUTC,
@@ -756,7 +761,7 @@ async function main() {
         if (!parallelDispatchConfirmed && VALIDATION_THREADS > 1) {
           const dispatches = Module._gravity_get_parallel_dispatches();
           if (dispatches < 1) {
-            throw new Error("The threaded three-year validation did not dispatch any C++ body-team work.");
+            throw new Error("The three-year C++ execution policy expected parallel dispatch but none occurred.");
           }
           parallelDispatchConfirmed = true;
           console.log("C++ body-team dispatch confirmed: " + dispatches + " dispatch(es).");
