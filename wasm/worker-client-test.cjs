@@ -54,7 +54,7 @@ const stepper = window.createGravityWorkerStepper({
     G: 1, softening: 0, accelerationIsValid: false
   }),
   maxBatchSteps: () => 2,
-  watchdogTimeoutMs: 40,
+  watchdogTimeoutMs: 500,
   onError: message => errors.push(message)
 });
 
@@ -98,7 +98,7 @@ function latestMessage(worker) {
   stepper.request(1);
   const retryJob = latestMessage(secondWorker);
   assert(retryJob, "The restarted Worker must accept new physics requests.");
-  await delay(65);
+  await delay(550);
   assert.equal(workers.length, 3,
     "A Worker that stops sending progress must be replaced by the watchdog.");
   assert.equal(secondWorker.terminated, true);
