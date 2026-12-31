@@ -18,11 +18,7 @@
   var edgeRevealArmed = true;
 
   /* Draw the upright chevron as symmetric strokes, centered by its actual geometry. */
-  function renderArrow(visible) {
-    if (!upright.matches) {
-      toggle.textContent = visible ? "›" : "‹";
-      return;
-    }
+  function renderUprightArrow(visible) {
 
     var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "drawer-chevron");
@@ -63,7 +59,12 @@
     toggle.setAttribute("aria-expanded", String(visible));
     toggle.setAttribute("aria-label", visible ? "Hide controls panel" : "Show controls panel");
     toggle.title = visible ? "Hide controls panel" : "Show controls panel";
-    renderArrow(visible);
+    if (upright.matches) {
+      renderUprightArrow(visible);
+    } else {
+      /* Preserve the original wide-screen glyph arrows and their native text rendering. */
+      toggle.textContent = visible ? "›" : "‹";
+    }
   }
 
   /* Keep the chevron aligned with the active drawer edge after device rotation. */

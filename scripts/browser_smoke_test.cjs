@@ -105,11 +105,15 @@ const EXPECTED_PRESETS = [
     const initialDrawerState = await page.evaluate(() => ({
       collapsed: document.querySelector("#app").classList.contains("panel-collapsed"),
       tabHidden: document.querySelector("#panelToggle").hidden,
-      tabWidth: document.querySelector("#panelToggle").getBoundingClientRect().width
+      tabWidth: document.querySelector("#panelToggle").getBoundingClientRect().width,
+      arrowText: document.querySelector("#panelToggle").textContent,
+      arrowSvg: !!document.querySelector("#panelToggle svg.drawer-chevron")
     }));
     assert.equal(initialDrawerState.collapsed, true, "Desktop controls must start hidden.");
     assert.equal(initialDrawerState.tabHidden, false, "Desktop arrow tab must be available.");
     assert(initialDrawerState.tabWidth <= 24, "Desktop arrow tab must remain slim.");
+    assert.equal(initialDrawerState.arrowText, "‹", "Wide desktop mode must retain the original closed left chevron.");
+    assert.equal(initialDrawerState.arrowSvg, false, "Wide desktop mode must not replace its original text chevron with SVG.");
     await page.mouse.move(1438, 450);
     await page.waitForFunction(() =>
       document.querySelector("#controlsPanel").getBoundingClientRect().width > 300
@@ -118,12 +122,16 @@ const EXPECTED_PRESETS = [
     await page.waitForTimeout(300);
     const drawerAfterPointerLeaves = await page.evaluate(() => ({
       expanded: document.querySelector("#panelToggle").getAttribute("aria-expanded"),
-      panelWidth: document.querySelector("#controlsPanel").getBoundingClientRect().width
+      panelWidth: document.querySelector("#controlsPanel").getBoundingClientRect().width,
+      arrowText: document.querySelector("#panelToggle").textContent,
+      arrowSvg: !!document.querySelector("#panelToggle svg.drawer-chevron")
     }));
     assert.equal(drawerAfterPointerLeaves.expanded, "true",
       "Moving away from an open controls drawer must not close it.");
     assert(drawerAfterPointerLeaves.panelWidth > 300,
       "Controls must remain available while users work on the canvas.");
+    assert.equal(drawerAfterPointerLeaves.arrowText, "›", "Wide desktop mode must retain the original open right chevron.");
+    assert.equal(drawerAfterPointerLeaves.arrowSvg, false, "Wide desktop mode must continue using the original text chevron.");
 
     // Verify that the in-app Universe Studio guide really serves the selected-body
     // dragging instructions, not merely that the simulator canvas starts.
@@ -1389,7 +1397,9 @@ const EXPECTED_PRESETS = [
               Math.abs(bounds.x + bounds.width / 2 - 12) < 0.001 &&
               Math.abs(bounds.y + bounds.height / 2 - 12) < 0.001;
           })(),
-          arrowPointsDown: toggle.querySelector("svg.drawer-chevron path")?.getAttribute("d") === "M4 8 L12 16 L20 8"
+          arrowPointsDown: toggle.querySelector("svg.drawer-chevron path")?.getAttribute("d") === "M4 8 L12 16 L20 8",
+          arrowText: toggle.textContent,
+          arrowSvg: !!toggle.querySelector("svg.drawer-chevron")
         };
       });
       const upright = size.height > size.width;
@@ -1409,6 +1419,12 @@ const EXPECTED_PRESETS = [
       assert(fits, "Upright drawer must show visible panel content inside the viewport; rotated drawer must fill the side. " + JSON.stringify(state));
       assert.equal(state.expanded, "true", "The mobile tab must open the drawer.");
       assert.equal(state.inert, false, "The opened mobile drawer must remain interactive.");
+      if (!upright) {
+        assert.equal(state.arrowSvg, false,
+          "Rotated/wide phone mode must retain the original text arrow, not the upright SVG.");
+        assert.equal(state.arrowText, "›",
+          "Rotated/wide phone mode must show the original right-pointing arrow when open.");
+      }
       if (upright) {
         assert(state.tabWidth >= 56 && state.tabWidth <= 72 &&
           state.tabHeight >= 14 && state.tabHeight <= 18 &&
@@ -1441,6 +1457,13 @@ const EXPECTED_PRESETS = [
           document.querySelector("#panelToggle svg.drawer-chevron path")?.getAttribute("d") === "M4 16 L12 8 L20 16"
         );
         assert(pointsUp, "The closed upright chevron must point up.");
+      } else {
+        const wideArrow = await page.evaluate(() => ({
+          text: document.querySelector("#panelToggle").textContent,
+          svg: !!document.querySelector("#panelToggle svg.drawer-chevron")
+        }));
+        assert.equal(wideArrow.text, "‹", "Rotated/wide phone mode must restore the original left-pointing text arrow when closed.");
+        assert.equal(wideArrow.svg, false, "Rotated/wide phone mode must never use the portrait SVG chevron.");
       }
     }
 
