@@ -6,7 +6,7 @@
 #include "gravity_core.cpp"
 int main() {
   int failed = 0;
-  for (int n : {1, 2, 3, 16, 31, 32, 54, 64, 129, 200}) for (int zonal : {0, 1}) for (int eih : {0, 1}) {
+  for (int n : {1, 2, 3, 16, 31, 32, 54, 64, 127, 128, 129, 200}) for (int zonal : {0, 1}) for (int eih : {0, 1}) {
     std::mt19937 gen(n);
     std::uniform_real_distribution<double> u(-100, 100);
     std::vector<double> m(n), p(3 * n), v(3 * n), r(n, 0), j2(n, 0), j4(n, 0), j6(n, 0), axes(3 * n, 0);
@@ -32,7 +32,7 @@ int main() {
         x = x1; y = y1; a = a1;
       }
       const std::uint32_t dispatches = gravity_get_parallel_dispatches() - dispatchesBefore;
-      const std::uint32_t expectedDispatches = (n > 1 && threads > 1) ? 40u : 0u;
+      const std::uint32_t expectedDispatches = (n >= 128 && threads > 1) ? 40u : 0u;
       if (dispatches != expectedDispatches) {
         std::printf("whole-step dispatch mismatch: n=%d zonal=%d eih=%d threads=%d expected=%u actual=%u\\n",
             n, zonal, eih, threads, expectedDispatches, dispatches);
@@ -51,8 +51,8 @@ int main() {
     }
   }
 
-  // Invalid body data is caught by parallel validation, then reported by the
-  // existing serial error path. Validation uses only the timestep's one dispatch.
+  // Below the measured crossover, invalid body data is reported by the serial
+  // validation path without waking the thread team.
   {
     const int n = 32;
     std::vector<double> m(n, 1.0), p(3 * n, 0.0), v(3 * n, 0.0);
@@ -71,7 +71,7 @@ int main() {
               nullptr, nullptr, nullptr, nullptr, nullptr, initial.data(), badInput == 1,
               x1.data(), y1.data(), a1.data(), 0);
         const std::uint32_t dispatches = gravity_get_parallel_dispatches() - before;
-        if (status != 2 || dispatches != 1) {
+        if (status != 2 || dispatches != 0) {
           std::printf("parallel validation mismatch: eih=%d badInput=%d threads=%d status=%d dispatches=%u\n",
               eih, badInput, threads, status, dispatches);
           ++failed;

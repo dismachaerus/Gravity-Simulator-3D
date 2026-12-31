@@ -59,7 +59,7 @@ function median(values) {
           name+" did not configure "+threads+" native worker threads.");
         assert.strictEqual(sample.state,baseline,
           name+" differs from the one-thread state at "+threads+" threads.");
-        const expectedActive=bodyCount>1?Math.min(bodyCount,threads):1;
+        const expectedActive=bodyCount>=128?Math.min(bodyCount,threads):1;
         assert.strictEqual(sample.activeThreads,expectedActive,
           name+" used an unexpected effective thread count at "+bodyCount+" bodies.");
         if(expectedActive===1)assert.strictEqual(sample.parallelDispatches,0,
