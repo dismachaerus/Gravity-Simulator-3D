@@ -24,7 +24,20 @@
     toggle.setAttribute("aria-expanded", String(visible));
     toggle.setAttribute("aria-label", visible ? "Hide controls panel" : "Show controls panel");
     toggle.title = visible ? "Hide controls panel" : "Show controls panel";
-    toggle.textContent = visible ? "›" : "‹";
+    toggle.textContent = upright.matches
+      ? (visible ? "⌄" : "⌃")
+      : (visible ? "›" : "‹");
+  }
+
+  /* Keep the chevron aligned with the active drawer edge after device rotation. */
+  if (typeof upright.addEventListener === "function") {
+    upright.addEventListener("change", function () {
+      setVisible(!app.classList.contains("panel-collapsed"));
+    });
+  } else if (typeof upright.addListener === "function") {
+    upright.addListener(function () {
+      setVisible(!app.classList.contains("panel-collapsed"));
+    });
   }
 
   function closeManually() {

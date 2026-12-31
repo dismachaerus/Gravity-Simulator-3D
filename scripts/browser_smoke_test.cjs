@@ -1326,20 +1326,52 @@ const EXPECTED_PRESETS = [
       );
       await page.waitForTimeout(400);
       const state = await page.evaluate(() => {
-        const r = document.querySelector("#controlsPanel").getBoundingClientRect();
+        const panel = document.querySelector("#controlsPanel");
+        const r = panel.getBoundingClientRect();
+        const heading = panel.querySelector("h1");
+        const headingRect = heading ? heading.getBoundingClientRect() : null;
+        const headingStyle = heading ? getComputedStyle(heading) : null;
+        const toggle = document.querySelector("#panelToggle");
+        const tab = toggle.getBoundingClientRect();
         return {
-          left: r.left, right: r.right, width: r.width, height: r.height,
+          left: r.left, right: r.right, top: r.top, bottom: r.bottom,
+          width: r.width, height: r.height,
           view: [innerWidth, innerHeight],
-          expanded: document.querySelector("#panelToggle").getAttribute("aria-expanded"),
-          inert: document.querySelector("#controlsPanel").inert
+          expanded: toggle.getAttribute("aria-expanded"),
+          inert: panel.inert,
+          headingText: heading?.textContent?.trim() || "",
+          headingVisible: !!headingRect &&
+            headingStyle.display !== "none" &&
+            headingStyle.visibility === "visible" &&
+            Number(headingStyle.opacity) > 0 &&
+            headingRect.top >= r.top - 1 &&
+            headingRect.bottom <= r.bottom + 1 &&
+            headingRect.top >= -1 &&
+            headingRect.bottom <= innerHeight + 1,
+          tabWidth: tab.width,
+          tabHeight: tab.height
         };
       });
-      const fits = size.height > size.width
-        ? state.width >= size.width - 1 && state.height > 300 && state.right <= size.width + 1
-        : state.width > 250 && state.height >= size.height - 1 && state.right <= size.width + 1;
-      assert(fits, "Upright: bottom panel; rotated: right panel. " + JSON.stringify(state));
+      const upright = size.height > size.width;
+      const fits = upright
+        ? state.width >= size.width - 1 &&
+          state.height > 300 &&
+          state.right <= size.width + 1 &&
+          state.top >= -1 &&
+          state.bottom <= size.height + 1 &&
+          state.headingVisible
+        : state.width > 250 &&
+          state.height >= size.height - 1 &&
+          state.right <= size.width + 1;
+      assert(fits, "Upright drawer must show visible panel content inside the viewport; rotated drawer must fill the side. " + JSON.stringify(state));
       assert.equal(state.expanded, "true", "The mobile tab must open the drawer.");
       assert.equal(state.inert, false, "The opened mobile drawer must remain interactive.");
+      if (upright) {
+        assert(state.tabWidth >= 40 && state.tabHeight <= state.tabWidth * 0.6,
+          "The upright mobile tab must be compact and proportionate to its width: " + JSON.stringify(state));
+        assert(state.headingText.length > 0 && state.headingVisible,
+          "The upright drawer must visibly show its controls heading: " + JSON.stringify(state));
+      }
       mobileDrawerState.push(state);
       await page.locator("#panelToggle").click();
       await page.waitForFunction(() =>
