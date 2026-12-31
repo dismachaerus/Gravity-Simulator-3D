@@ -6,6 +6,9 @@
   var HISTORY = ["tr", "anchor"];
   /* Keep each main-thread result-application slice short so input and drawing get priority. */
   var APPLY_SLICE_BUDGET_MS = 2;
+  var DEFAULT_WATCHDOG_MS = 60000;
+  var MAX_WORKER_RESTARTS = 3;
+  var WORKER_RESTART_WINDOW_MS = 60000;
 
   function bare(body) {
     var out = {};
@@ -25,7 +28,8 @@
 
   root.createGravityWorkerStepper = function (config) {
     var worker = null, pending = null, queuedSteps = 0, nextId = 0;
-    var on = false, failed = false;
+    var on = false, failed = false, generation = 0, watchdogTimer = null;
+    var restartTimes = [];
     /* Emscripten's pthread pool is fixed when the module is first instantiated. */
     var loadedWorkerFolder = null, loadedWorkerThreads = null;
     /* Emscripten fixes pthread capacity at module startup. For a larger pool,
@@ -36,7 +40,8 @@
     var stats = {
       requestedSteps: 0, droppedSteps: 0, cancelledSteps: 0,
       completedSteps: 0, lastBatchSteps: 0, maxQueuedSteps: 0,
-      threadDiagnostics: null, threadSwitchError: null
+      threadDiagnostics: null, threadSwitchError: null,
+      workerRestarts: 0, watchdogRestarts: 0
     };
 
     function folderName() {
@@ -48,6 +53,39 @@
       var threads = Number(options && options.threads);
       if (!Number.isFinite(threads) || threads < 1) threads = 1;
       return Math.floor(threads);
+    }
+
+    function maxBatchSize() {
+      var configured = typeof config.maxBatchSteps === "function"
+        ? config.maxBatchSteps() : config.maxBatchSteps;
+      return Number.isFinite(configured)
+        ? Math.max(1, Math.floor(configured)) : 60;
+    }
+
+    /* Keep at most two batches waiting behind the active batch. */
+    function queueLimit() {
+      var configured = typeof config.maxQueuedSteps === "function"
+        ? config.maxQueuedSteps() : config.maxQueuedSteps;
+      if (Number.isFinite(configured)) return Math.max(1, Math.floor(configured));
+      return Math.max(1, maxBatchSize() * 2);
+    }
+
+    function clearWatchdog() {
+      if (watchdogTimer !== null) clearTimeout(watchdogTimer);
+      watchdogTimer = null;
+    }
+
+    function armWatchdog(job) {
+      clearWatchdog();
+      var timeout = Number(config.watchdogTimeoutMs);
+      if (!Number.isFinite(timeout) || timeout < 1) timeout = DEFAULT_WATCHDOG_MS;
+      watchdogTimer = setTimeout(function () {
+        watchdogTimer = null;
+        if (pending === job && job.generation === generation) {
+          stats.watchdogRestarts++;
+          recoverWorker("The physics Worker stopped reporting progress.");
+        }
+      }, timeout);
     }
 
     /* Existing pools can shrink and grow back to their original capacity. */
@@ -66,19 +104,25 @@
        steps and run them again against the current body state instead of stalling. */
     function requeueSteps(steps) {
       if (!(steps > 0) || !on || !config.sim.isRunning()) return false;
-      queuedSteps += steps;
+      var limit = queueLimit();
+      var accepted = Math.min(steps, Math.max(0, limit - queuedSteps));
+      queuedSteps += accepted;
+      stats.droppedSteps += steps - accepted;
       stats.maxQueuedSteps = Math.max(stats.maxQueuedSteps, queuedSteps);
-      return true;
+      return accepted > 0;
     }
 
     function fail(message) {
       if (failed) return;
       failed = true;
       on = false;
+      clearWatchdog();
       if (pending) stats.cancelledSteps += pending.steps;
       pending = null;
       cancelQueued();
-      try { if (worker) worker.terminate(); } catch (_) {}
+      var old = worker;
+      worker = null;
+      try { if (old) old.terminate(); } catch (_) {}
       discardFallback();
       discardReplacement();
       if (typeof config.onError === "function") config.onError(message);
@@ -86,7 +130,14 @@
 
     function handleMessage(event) {
       var reply = event.data, job = pending;
-      if (!job || !reply || reply.id !== job.id) return;
+      if (!job || !reply || reply.id !== job.id ||
+          job.generation !== generation ||
+          (reply.generation != null && reply.generation !== job.generation)) return;
+      if (reply.type === "progress") {
+        armWatchdog(job);
+        return;
+      }
+      clearWatchdog();
       pending = null;
       if (reply.error) {
         stats.cancelledSteps += job.steps;
@@ -402,7 +453,11 @@
     function bindActiveWorker(instance) {
       instance.onerror = function (event) {
         if (worker !== instance) return;
-        fail(event && event.message ? event.message : "The physics Worker could not start.");
+        recoverWorker(event && event.message ? event.message : "The physics Worker could not start.");
+      };
+      instance.onmessageerror = function () {
+        if (worker !== instance) return;
+        recoverWorker("The physics Worker returned a message that could not be decoded.");
       };
       instance.onmessage = function (event) {
         if (worker !== instance) return;
@@ -416,8 +471,62 @@
       bindActiveWorker(instance);
     }
 
+    /* A crashed or silent Worker is replaced off the UI thread. Its uncommitted batch
+       is retried from the last state already applied to the simulator. */
+    function recoverWorker(message) {
+      if (!on || failed) return;
+      var now = Date.now();
+      restartTimes = restartTimes.filter(function (time) {
+        return now - time < WORKER_RESTART_WINDOW_MS;
+      });
+      if (restartTimes.length >= MAX_WORKER_RESTARTS) {
+        fail(message + " Automatic Worker restart limit reached; press Reset to try again.");
+        return;
+      }
+      restartTimes.push(now);
+
+      var retrySteps = pending ? pending.steps : 0;
+      clearWatchdog();
+      pending = null;
+      generation++;
+
+      var totalQueued = queuedSteps + retrySteps;
+      var limit = queueLimit();
+      queuedSteps = Math.min(totalQueued, limit);
+      stats.droppedSteps += totalQueued - queuedSteps;
+      stats.maxQueuedSteps = Math.max(stats.maxQueuedSteps, queuedSteps);
+
+      var old = worker;
+      worker = null;
+      try { if (old) old.terminate(); } catch (_) {}
+      discardFallback();
+      discardReplacement();
+      loadedWorkerFolder = null;
+      loadedWorkerThreads = null;
+      stats.threadDiagnostics = null;
+      stats.workerRestarts++;
+
+      try {
+        spawnWorker();
+      } catch (error) {
+        fail("The physics Worker could not be restarted: " +
+          (error && error.message ? error.message : String(error)));
+        return;
+      }
+      if (typeof config.onRecover === "function") config.onRecover(message);
+      launch();
+    }
+
     function launch() {
       if (!on || failed || pending || queuedSteps < 1) return;
+      if (!worker) {
+        try { spawnWorker(); }
+        catch (error) {
+          fail("The physics Worker could not start: " +
+            (error && error.message ? error.message : String(error)));
+          return;
+        }
+      }
       if (!config.sim.isRunning()) {
         cancelQueued();
         return;
@@ -447,23 +556,22 @@
         discardReplacement();
       }
 
-      var batchSetting = typeof config.maxBatchSteps === "function"
-        ? config.maxBatchSteps() : config.maxBatchSteps;
-      var maxBatch = Number.isFinite(batchSetting)
-        ? Math.max(1, Math.floor(batchSetting)) : 60;
-      var steps = Math.min(queuedSteps, maxBatch);
+      var steps = Math.min(queuedSteps, maxBatchSize());
       queuedSteps -= steps;
       stats.lastBatchSteps = steps;
       var job = {
         id: ++nextId,
+        generation: generation,
         steps: steps,
         timeStep: options.timeStep,
         signature: signature(bodies, options)
       };
       pending = job;
+      armWatchdog(job);
       try {
         worker.postMessage({
           id: job.id,
+          generation: job.generation,
           steps: steps,
           options: options,
           folder: folder,
@@ -474,21 +582,62 @@
       }
     }
 
-    spawnWorker();
-
     return {
-      active: function () { return on && !failed; },
+      active: function () { return on && !failed && !!worker; },
       setActive: function (value) {
-        if (failed && value) return;
-        on = !!value;
-        if (!on) cancelQueued();
-        else launch();
+        if (!value) {
+          on = false;
+          cancelQueued();
+          return false;
+        }
+        if (failed) return false;
+        on = true;
+        if (!worker) {
+          try { spawnWorker(); }
+          catch (error) {
+            fail("The physics Worker could not start: " +
+              (error && error.message ? error.message : String(error)));
+            return false;
+          }
+        }
+        launch();
+        return !failed && !!worker;
+      },
+      /* Reset is a hard boundary: terminate all Worker instances, invalidate old replies,
+         cancel pending and queued steps, then create a fresh physics Worker. */
+      reset: function () {
+        generation++;
+        clearWatchdog();
+        if (pending) stats.cancelledSteps += pending.steps;
+        pending = null;
+        cancelQueued();
+        var old = worker;
+        worker = null;
+        try { if (old) old.terminate(); } catch (_) {}
+        discardFallback();
+        discardReplacement();
+        loadedWorkerFolder = null;
+        loadedWorkerThreads = null;
+        stats.threadDiagnostics = null;
+        failed = false;
+        on = true;
+        try {
+          spawnWorker();
+        } catch (error) {
+          fail("Reset could not restart the physics Worker: " +
+            (error && error.message ? error.message : String(error)));
+          return false;
+        }
+        return true;
       },
       request: function (steps) {
         if (!on || failed || !Number.isFinite(steps) || steps < 1) return;
         var incoming = Math.max(1, Math.floor(steps));
         stats.requestedSteps += incoming;
-        queuedSteps += incoming;
+        var limit = queueLimit();
+        var accepted = Math.min(incoming, Math.max(0, limit - queuedSteps));
+        queuedSteps += accepted;
+        stats.droppedSteps += incoming - accepted;
         stats.maxQueuedSteps = Math.max(stats.maxQueuedSteps, queuedSteps);
         launch();
       },
@@ -503,12 +652,24 @@
           pendingSteps: pending ? pending.steps : 0,
           queuedSteps: queuedSteps,
           threadDiagnostics: stats.threadDiagnostics,
-          threadSwitchError: stats.threadSwitchError || null
+          threadSwitchError: stats.threadSwitchError || null,
+          queueLimit: queueLimit(),
+          generation: generation,
+          workerRestarts: stats.workerRestarts,
+          watchdogRestarts: stats.watchdogRestarts
         };
       },
       /* Call after execution-only settings (for example CPU threads) change. */
       reconfigure: function () {
         if (failed) return;
+        if (!worker && on) {
+          try { spawnWorker(); }
+          catch (error) {
+            fail("The physics Worker could not start: " +
+              (error && error.message ? error.message : String(error)));
+            return;
+          }
+        }
         if (loadedWorkerFolder !== null) {
           var options = config.options() || {};
           var folder = folderName();

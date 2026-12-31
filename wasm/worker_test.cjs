@@ -7,7 +7,13 @@ vm.runInThisContext(fs.readFileSync(path.join(dir,"physics-worker.js"),"utf8"));
 const make = () => Array.from({ length: 64 }, (_, i) => ({ id:i+1, m: i ? 1 : 1e6, x: i * 100, y: 0, z: i % 3, vx: 0, vy: i ? Math.sqrt(1e4 / i) : 0, vz: 0, ax:0, ay:0, az:0 }));
 function runWorker(worker, message) {
   return new Promise((resolve, reject) => {
-    const onMessage = value => { cleanup(); resolve(value); };
+    const progress = [];
+    const onMessage = value => {
+      if (value && value.type === "progress") { progress.push(value); return; }
+      cleanup();
+      value.progressMessages = progress;
+      resolve(value);
+    };
     const onError = error => { cleanup(); reject(error); };
     function cleanup() { worker.off("message", onMessage); worker.off("error", onError); }
     worker.on("message", onMessage); worker.on("error", onError); worker.postMessage(message);
@@ -30,6 +36,11 @@ function runWorker(worker, message) {
       const reply = await runWorker(worker, { id: model, steps: 20, options, folder, bodies: make() });
       assert.ifError(reply.error);
       assert.strictEqual(reply.states.length, 20, "Worker must return each outer-step state.");
+      assert.strictEqual(reply.progressMessages.length, 20,
+        "Worker must report progress for every completed outer step.");
+      assert(reply.progressMessages.every(item => item.id === model &&
+        item.completedSteps >= 1 && item.completedSteps <= 20),
+        "Worker progress heartbeats must identify their in-flight batch.");
       assert(reply.packed instanceof ArrayBuffer, "Worker must transfer a packed numeric state buffer.");
       const packed = new Float64Array(reply.packed);
       const stride = 14;

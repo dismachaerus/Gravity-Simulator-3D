@@ -207,6 +207,14 @@ self.onmessage = async function (event) {
         merges: mergeEvents,
         accelerationIsValid: valid
       });
+      /* Heartbeat from the Worker thread: the main thread can distinguish a slow batch
+         from a Worker that has stopped making progress. */
+      self.postMessage({
+        type: "progress",
+        id: request.id,
+        generation: request.generation,
+        completedSteps: step + 1
+      });
     }
     debugMulticore(request, "batch-complete", { returnedSteps: states.length });
     var configuredThreads = threadedModuleLoaded
@@ -223,12 +231,17 @@ self.onmessage = async function (event) {
     };
     self.postMessage({
       id: request.id,
+      generation: request.generation,
       states: states,
       packed: packed.buffer,
       threadDiagnostics: threadDiagnostics
     }, [packed.buffer]);
   } catch (error) {
     debugMulticore(request, "worker-error", { message: String(error && error.message || error) });
-    self.postMessage({ id: request.id, error: String(error && error.message || error) });
+    self.postMessage({
+      id: request.id,
+      generation: request.generation,
+      error: String(error && error.message || error)
+    });
   }
 };

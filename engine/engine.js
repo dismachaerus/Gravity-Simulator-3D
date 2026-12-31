@@ -135,6 +135,11 @@ function resetAddedBodyPalette(){
 function load(k,physicsModelOverride,zonalHarmonicsOverride){
  var d=presets[k],settings=d&&d.settings||{},physics=settings.physics||{};
  if(!d)throw new Error("Unknown preset: "+k);
+ var workerResetSucceeded=true;
+ if(loadedDefinition&&runtimeStepper&&typeof runtimeStepper.reset==="function"){
+  workerResetSucceeded=runtimeStepper.reset()!==false;
+  runtimeExecutionBackend=workerResetSucceeded?"wasm-worker":"wasm-worker-error";
+ }
  var chosenModel=physicsModelOverride||physics.model;
  if(!chosenModel||!window.GravityPhysicsModels[chosenModel])throw new Error("Unavailable physics model: "+chosenModel);
  var integration=settings.integration||{},model=window.GravityPhysicsModels[chosenModel];
@@ -148,12 +153,16 @@ function load(k,physicsModelOverride,zonalHarmonicsOverride){
  bodies=d.createBodies({mk:mk,G:physics.G,physics:physics,units:settings.units||{},orbit:function(c,n,m,r,a,h){return createPresetOrbit(c,n,m,r,a,h,physics)}});
  resetAddedBodyPalette();
  t=0;sel=null;followed=null;accOK=false;$("follow").value="none";
-  running=true;$("play").textContent="Pause";
+  running=workerResetSucceeded;$("play").textContent=running?"Pause":"Play";
  followOffset={x:0,y:0,z:0};view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;
  camera.yaw=-25;camera.pitch=60;camera.roll=0;
  window.GravityTrails.reset();recordTrailSamples();syncCameraUI();fit();clearForm();info();
 }
 function startEmpty(baseName){
+ if(loadedDefinition&&runtimeStepper&&typeof runtimeStepper.reset==="function"){
+  var workerResetSucceeded=runtimeStepper.reset()!==false;
+  runtimeExecutionBackend=workerResetSucceeded?"wasm-worker":"wasm-worker-error";
+ }
  var name=baseName||currentPreset||(loadedDefinition&&loadedDefinition.name);
  var d=name&&presets[name]?presets[name]:(!baseName?activePresetDefinition():null);
  if(!d)throw new Error("Choose an available preset to supply the physics and units for the empty system.");
@@ -598,7 +607,7 @@ function syncSpeedUI(now){
 /* ---------- loop ---------- */
 var frame=0;
 var infoAt=0;
-function loop(now){var n=window.GravityFrameClock.steps(now,+$("speed").value,running);var ext=window.GravityStepper;if(running){/* Check collisions after every fixed integration step. */if(ext&&ext.active())ext.request(n);else for(var i=0;i<n;i++){step();collide();fallbackCompleted++}frame++}
+function loop(now){var n=window.GravityFrameClock.steps(now,+$("speed").value,running);var ext=window.GravityStepper;if(running){/* Official web builds never move failed Worker physics onto the rendering thread. */if(ext&&ext.active())ext.request(n);else if(runtimeExecutionBackend==="javascript-main")for(var i=0;i<n;i++){step();collide();fallbackCompleted++}frame++}
 syncSpeedUI(now);
 var f=$("follow").value,c=null;if(f==="com"){c=com();view.cx=c.x+followOffset.x;view.cy=c.y+followOffset.y;view.cz=c.z+followOffset.z}else if(f==="sel"&&fsel()){var fb=fsel();view.cx=fb.x+followOffset.x;view.cy=fb.y+followOffset.y;view.cz=fb.z+followOffset.z}
 draw(c);/* Rebuilding the panels is costly for the page: 5 times a second is enough. */if(!(now-infoAt<200)){infoAt=now;info()}requestAnimationFrame(loop)}
@@ -774,7 +783,9 @@ function refreshPresets(selected){
   if(selected){currentPreset=selected;loadedDefinition=presets[selected];isEmptySpace=false}
   if(presets[keep])syncPresetSelection(keep);else pre.selectedIndex=-1;
 }
-var runtimeStepper=null,runtimeExecutionBackend="javascript-main";
+var runtimeStepper=null,runtimeExecutionBackend=
+  (/^https?:$/.test(location.protocol)&&!document.getElementById("wasmTestPanel"))
+    ?"wasm-worker-error":"javascript-main";
 window.GravitySimulator={
   isRunning:function(){return running},
   /* Legacy fixed-width state hook retained for the isolated test harness. */
@@ -873,16 +884,23 @@ if(!document.getElementById("wasmTestPanel")&&/^https?:$/.test(location.protocol
       /* Larger bounded batches amortize Worker messaging; physics stays off the rendering thread. */
        maxBatchSteps:function(){var speedBatch=Math.max(1,Math.min(60,Math.ceil(+$("speed").value)*4));return bodies.length>=32?Math.min(speedBatch,4):speedBatch},
       onError:function(message){
-        runtimeExecutionBackend="javascript-main";
-        if(window.GravityStepper===runtimeStepper)window.GravityStepper=null;
-        if(window.console&&console.warn)console.warn("WebAssembly Worker unavailable; using JavaScript physics.",message);
+        runtimeExecutionBackend="wasm-worker-error";
+        running=false;$("play").textContent="Play";
+        if(window.console&&console.warn)console.warn("WebAssembly physics Worker paused; press Reset to restart it.",message);
+      },
+      onRecover:function(message){
+        if(window.console&&console.warn)console.warn("Physics Worker restarted after lost progress.",message);
       }
     });
-    window.GravityStepper=runtimeStepper;runtimeStepper.setActive(true);
-    runtimeExecutionBackend="wasm-worker";
+    window.GravityStepper=runtimeStepper;
+    runtimeExecutionBackend=runtimeStepper.setActive(true)?"wasm-worker":"wasm-worker-error";
+    if(runtimeExecutionBackend==="wasm-worker-error"){
+      running=false;$("play").textContent="Play";
+    }
   }catch(error){
-    runtimeExecutionBackend="javascript-main";
-    if(window.console&&console.warn)console.warn("WebAssembly Worker could not start; using JavaScript physics.",error);
+    runtimeExecutionBackend="wasm-worker-error";
+    running=false;$("play").textContent="Play";
+    if(window.console&&console.warn)console.warn("WebAssembly physics Worker could not start; simulation paused.",error);
   }
 }
 if(window.initUserPresetsUI)window.initUserPresetsUI(window.GravitySimulator);
