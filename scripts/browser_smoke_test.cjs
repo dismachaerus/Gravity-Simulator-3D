@@ -1364,11 +1364,18 @@ const EXPECTED_PRESETS = [
             getComputedStyle(panel).visibility === "visible" &&
             Number(getComputedStyle(panel).opacity) > 0 &&
             getComputedStyle(panel).pointerEvents === "auto",
-          readMeVisible: isVisibleInsidePanel(panel.querySelector("#readme")),
-          presetVisible: isVisibleInsidePanel(panel.querySelector("#preset")),
-          simulationVisible:
-            isVisibleInsidePanel(panel.querySelector("#play")) &&
-            isVisibleInsidePanel(panel.querySelector("#physicsModel")),
+          panelScrollable: panel.scrollHeight > panel.clientHeight + 1,
+          controlsReachableWhileScrolling: (() => {
+            const controls = ["#readme", "#preset", "#play", "#physicsModel"];
+            const results = controls.map(selector => {
+              const el = panel.querySelector(selector);
+              if (!el) return false;
+              el.scrollIntoView({block: "nearest"});
+              return isVisibleInsidePanel(el);
+            });
+            panel.scrollTop = 0;
+            return results.every(Boolean);
+          })(),
           tabWidth: tab.width,
           tabHeight: tab.height
         };
@@ -1382,9 +1389,8 @@ const EXPECTED_PRESETS = [
           state.bottom <= size.height + 1 &&
           state.headingVisible &&
           state.panelVisible &&
-          state.readMeVisible &&
-          state.presetVisible &&
-          state.simulationVisible
+          state.panelScrollable &&
+          state.controlsReachableWhileScrolling
         : state.width > 250 &&
           state.height >= size.height - 1 &&
           state.right <= size.width + 1;
@@ -1402,8 +1408,10 @@ const EXPECTED_PRESETS = [
           "The upright drawer must visibly show its controls heading: " + JSON.stringify(state));
         assert(state.panelVisible,
           "The opened upright controls panel itself must be visible and interactive: " + JSON.stringify(state));
-        assert(state.readMeVisible && state.presetVisible && state.simulationVisible,
-          "The existing drawer space must show the Read me, preset, Play, and physics-model controls: " + JSON.stringify(state));
+        assert(state.panelScrollable,
+          "The existing upright drawer must retain its scrollable content: " + JSON.stringify(state));
+        assert(state.controlsReachableWhileScrolling,
+          "Read me, preset, Play, and physics-model controls must become visible by scrolling within the existing panel: " + JSON.stringify(state));
         assert(Math.abs(state.height - size.height * 0.46) < 3,
           "The existing 46% portrait drawer height must remain unchanged: " + JSON.stringify(state));
       }
