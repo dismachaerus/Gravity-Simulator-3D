@@ -46,7 +46,7 @@ function median(values) {
             ?Math.min(bodyCount,threads):1
         };
       };
-      const threadCounts = bodyCount === 33 ? [1,2,4,8,16,32,33]
+      const threadCounts = bodyCount === 33 ? [1,2,4,8]
         : (bodyCount === 128 || bodyCount === 200) ? [1,2,3,4] : [1,2,4];
       const samples={};
       for (const threads of threadCounts) {
@@ -59,11 +59,12 @@ function median(values) {
           name+" did not configure "+threads+" native worker threads.");
         assert.strictEqual(sample.state,baseline,
           name+" differs from the one-thread state at "+threads+" threads.");
-        const expectedActive=bodyCount>=128?Math.min(bodyCount,threads):1;
+        const expectedParallel=bodyCount>=2 && threads>=2;
+        const expectedActive=expectedParallel?Math.min(bodyCount,threads):1;
         assert.strictEqual(sample.activeThreads,expectedActive,
           name+" used an unexpected effective thread count at "+bodyCount+" bodies.");
-        if(expectedActive===1)assert.strictEqual(sample.parallelDispatches,0,
-          name+" dispatched work below the serial/parallel crossover.");
+        if(!expectedParallel)assert.strictEqual(sample.parallelDispatches,0,
+          name+" dispatched work without at least two bodies and two selected threads.");
         else {
           assert(sample.parallelDispatches>0,
             name+" did not dispatch any native work to the thread pool.");

@@ -278,7 +278,7 @@ const EXPECTED_PRESETS = [
       });
       const requested = Number(value);
       const expectedThreads = Math.min(requested, reservedPhysicsLimit, before.bodyCount);
-      const expectedActiveThreads = before.bodyCount < 128 ? 1 : expectedThreads;
+      const expectedActiveThreads = expectedThreads;
       await cpuThreadSelect.selectOption(value);
       assert.equal((await page.locator("#play").textContent()).trim(), "Pause",
         "Selecting " + value + " threads must not pause the simulation.");

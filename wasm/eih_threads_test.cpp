@@ -36,8 +36,8 @@ int main() {
         const std::uint32_t dispatchesBefore = gravity_get_parallel_dispatches();
         if (eval(out) != 0) { std::printf("status error for model=%s n=%d threads=%d\\n", model ? "Newtonian" : "EIH", n, threads); return 1; }
         const bool dispatched = gravity_get_parallel_dispatches() != dispatchesBefore;
-        if (dispatched != (n >= 128)) {
-          std::printf("threshold mismatch: model=%s n=%d threads=%d dispatched=%d\\n",
+        if (dispatched != (n >= 2)) {
+          std::printf("manual dispatch eligibility mismatch: model=%s n=%d threads=%d dispatched=%d\\n",
               model ? "Newtonian" : "EIH", n, threads, dispatched ? 1 : 0);
           ++failures;
           break;

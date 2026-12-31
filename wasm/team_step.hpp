@@ -161,13 +161,11 @@ inline bool validBody(const Step& q, std::size_t i) {
          (a[0] * a[0] + a[1] * a[1] + a[2] * a[2] > 0.0);
 }
 
-// Benchmarks show that thread-team overhead outweighs useful parallel work
-// below 128 bodies. Keep small systems on the serial kernel; re-evaluate this
-// crossover only with measured end-to-end KDK throughput.
-inline constexpr std::size_t kParallelMinBodies = 128;
-
+// An explicit Manual selection must actually use its selected pool even for
+// small systems. Automatic mode remains serial below its measured crossover
+// because the CPU selector requests one thread there.
 inline bool eligible(const Step& q) {
-  return g_pool.size() >= 2 && q.n >= kParallelMinBodies;
+  return g_pool.size() >= 2 && q.n >= 2;
 }
 
 inline bool run(const Step& q) {
@@ -225,7 +223,7 @@ inline bool run(const Step& q) {
 bool tryForces(std::size_t n, bool eih, double G, double c, double softening, bool zonal, const double* m,
                const double* p, const double* v, const double* radius, const double* j2, const double* j4,
                const double* j6, const double* axes, double* out) {
-  if (g_pool.size() < 2 || n < kParallelMinBodies) return false;
+  if (g_pool.size() < 2 || n < 2) return false;
   if (!std::isfinite(G) || !std::isfinite(softening) || softening < 0.0) return false;
   if (eih && !(std::isfinite(c) && c > 0.0)) return false;
   if (!eih && zonal && softening != 0.0) return false;
