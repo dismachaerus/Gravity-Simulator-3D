@@ -24,6 +24,8 @@ function median(values) {
       vx: 0, vy: i ? Math.sqrt(1e4 / i) : 0, vz: 0
     }));
     for (const name of ["advanceNewtonianSubstep", "advanceEihKdkSubstep"]) {
+      const batchName = name === "advanceEihKdkSubstep"
+        ? "advanceEihKdkSubsteps" : "advanceNewtonianSubsteps";
       const run = threads => {
         assert.strictEqual(module._gravity_set_threads(threads), threads);
         const warm = make();
@@ -38,7 +40,7 @@ function median(values) {
           speedOfLight:4e5, fixedPointIterations:2, accelerationIsValid:k>0
         });
         return {
-          state:JSON.stringify(bodies.map(b=>[b.x,b.y,b.z,b.vx,b.vy,b.vz])),
+          state:JSON.stringify(bodies.map(b=>[b.x,b.y,b.z,b.vx,b.vy,b.vz,b.ax,b.ay,b.az])),
           ms:performance.now()-t,
           configuredThreads:module._gravity_get_threads(),
           parallelDispatches:module._gravity_get_parallel_dispatches()-dispatchesBefore,
@@ -74,12 +76,43 @@ function median(values) {
         }
       }
       const baseMs=median(samples[1].map(x=>x.ms));
+      const batchRuns = {};
+      for (const threads of threadCounts) {
+        assert.strictEqual(module._gravity_set_threads(threads),threads);
+        const bodies = make();
+        for (let k = 0; k < 2; k++) bridge[batchName]({
+          bodies, timeStep:0.01/64, G:1, softening:0,
+          speedOfLight:4e5, fixedPointIterations:2, accelerationIsValid:k>0
+        }, 8);
+        const before = module._gravity_get_parallel_dispatches();
+        const t = performance.now();
+        let completed = 0;
+        while (completed < 64) {
+          const count = Math.min(8,64-completed);
+          bridge[batchName]({
+            bodies, timeStep:0.01/64, G:1, softening:0,
+            speedOfLight:4e5, fixedPointIterations:2, accelerationIsValid:completed>0
+          }, count);
+          completed += count;
+        }
+        const ms = performance.now()-t;
+        const dispatches = module._gravity_get_parallel_dispatches()-before;
+        const batchedState = JSON.stringify(bodies.map(b=>[
+          b.x,b.y,b.z,b.vx,b.vy,b.vz,b.ax,b.ay,b.az
+        ]));
+        assert.strictEqual(batchedState,baseline,
+          name+" batched path differs from one-step reference at "+bodyCount+" bodies / "+threads+" threads.");
+        const expectedDispatches = bodyCount >= 2 && threads >= 2 ? 8 : 0;
+        assert.strictEqual(dispatches,expectedDispatches,
+          name+" did not hold the team across groups of eight substeps.");
+        batchRuns[threads] = ms;
+      }
       for (const threads of threadCounts.slice(1)) {
-        const ms=median(samples[threads].map(x=>x.ms));
+        const oneStepMs = median(samples[threads].map(x=>x.ms));
         console.log(name+" · "+bodyCount+" bodies · "+threads+" threads; "+
-          samples[threads][0].parallelDispatches+" dispatches/sample; "+ms.toFixed(1)+
-          " ms; "+(baseMs/ms).toFixed(2)+"x vs 1 thread; effective "+
-          samples[threads][0].activeThreads+" threads; bit-identical.");
+          "batched(8) "+batchRuns[threads].toFixed(1)+" ms vs per-step "+
+          oneStepMs.toFixed(1)+" ms; "+(oneStepMs/batchRuns[threads]).toFixed(2)+
+          "x batching gain; bit-identical.");
       }
       console.log(name+" · "+bodyCount+" bodies · 1-thread baseline "+baseMs.toFixed(1)+" ms.");
     }
