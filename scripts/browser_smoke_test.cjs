@@ -1303,30 +1303,51 @@ const EXPECTED_PRESETS = [
       document.querySelector("#controlsPanel").getBoundingClientRect().width > 300
     );
 
-    // The existing mobile bottom panel remains visible, interactive and
-    // free of the new desktop edge tab.
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.waitForFunction(() => {
-      const panel = document.querySelector("#controlsPanel");
-      const stage = document.querySelector("#stage");
-      const app = document.querySelector("#app");
-      const toggle = document.querySelector("#panelToggle");
-      return panel.getBoundingClientRect().height > 350 &&
-        stage.getBoundingClientRect().height > 350 &&
-        toggle.hidden === true &&
-        panel.inert === false &&
-        !app.classList.contains("panel-collapsed");
-    });
-    const mobileDrawerState = await page.evaluate(() => ({
-      panelHeight: document.querySelector("#controlsPanel").getBoundingClientRect().height,
-      stageHeight: document.querySelector("#stage").getBoundingClientRect().height,
-      tabHidden: document.querySelector("#panelToggle").hidden,
-      inert: document.querySelector("#controlsPanel").inert,
-      collapsedClass: document.querySelector("#app").classList.contains("panel-collapsed")
-    }));
-    assert.equal(mobileDrawerState.tabHidden, true, "The desktop arrow must stay hidden on mobile.");
-    assert.equal(mobileDrawerState.inert, false, "The mobile controls panel must remain interactive.");
-    assert.equal(mobileDrawerState.collapsedClass, false, "Mobile must not inherit desktop collapse state.");
+    // Close after the desktop edge-reveal check, then verify upright and rotated phones.
+    await page.locator("#panelToggle").click();
+    await page.waitForFunction(() =>
+      document.querySelector("#panelToggle").getAttribute("aria-expanded") === "false" &&
+      document.querySelector("#app").classList.contains("panel-collapsed")
+    );
+    const mobileDrawerState = [];
+    for (const size of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+      await page.setViewportSize(size);
+      await page.waitForFunction(() =>
+        document.querySelector("#panelToggle").hidden === false &&
+        document.querySelector("#panelToggle").getAttribute("aria-expanded") === "false" &&
+        document.querySelector("#controlsPanel").inert === true &&
+        document.querySelector("#app").classList.contains("panel-collapsed")
+      );
+      await page.locator("#panelToggle").click();
+      await page.waitForFunction(() =>
+        document.querySelector("#panelToggle").getAttribute("aria-expanded") === "true" &&
+        document.querySelector("#controlsPanel").inert === false &&
+        !document.querySelector("#app").classList.contains("panel-collapsed")
+      );
+      await page.waitForTimeout(400);
+      const state = await page.evaluate(() => {
+        const r = document.querySelector("#controlsPanel").getBoundingClientRect();
+        return {
+          left: r.left, right: r.right, width: r.width, height: r.height,
+          view: [innerWidth, innerHeight],
+          expanded: document.querySelector("#panelToggle").getAttribute("aria-expanded"),
+          inert: document.querySelector("#controlsPanel").inert
+        };
+      });
+      const fits = size.height > size.width
+        ? state.width >= size.width - 1 && state.height > 300 && state.right <= size.width + 1
+        : state.width > 250 && state.height >= size.height - 1 && state.right <= size.width + 1;
+      assert(fits, "Upright: bottom panel; rotated: right panel. " + JSON.stringify(state));
+      assert.equal(state.expanded, "true", "The mobile tab must open the drawer.");
+      assert.equal(state.inert, false, "The opened mobile drawer must remain interactive.");
+      mobileDrawerState.push(state);
+      await page.locator("#panelToggle").click();
+      await page.waitForFunction(() =>
+        document.querySelector("#panelToggle").getAttribute("aria-expanded") === "false" &&
+        document.querySelector("#controlsPanel").inert === true &&
+        document.querySelector("#app").classList.contains("panel-collapsed")
+      );
+    }
 
     console.log(JSON.stringify({
       result: "PASS",

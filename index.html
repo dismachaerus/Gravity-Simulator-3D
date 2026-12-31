@@ -140,15 +140,21 @@ aside input[type="checkbox"]{accent-color:#e66aff}
 aside::-webkit-scrollbar{width:9px}
 aside::-webkit-scrollbar-track{background:rgba(6,7,30,.55)}
 aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7ee);border:2px solid #100d2e;border-radius:8px}
-/* Desktop-only collapsible controls drawer. The mobile rule below remains unchanged. */
-@media (min-width:761px){
+/* Collapsible controls drawer. Upright phones use a bottom drawer; rotated phones use the right edge. */
 #controlsPanel{width:320px;flex:0 0 320px;min-width:0;transition:width .28s ease,flex-basis .28s ease,padding .28s ease,border-width .28s ease,opacity .18s ease,visibility 0s linear 0s}
 #app.panel-collapsed #controlsPanel{width:0;flex-basis:0;padding:0;border-left-width:0;opacity:0;visibility:hidden;overflow:hidden;pointer-events:none;transition:width .28s ease,flex-basis .28s ease,padding .28s ease,border-width .28s ease,opacity .18s ease,visibility 0s linear .28s}
 #panelToggle{position:fixed;z-index:12;top:50%;right:0;transform:translateY(-50%);display:grid;place-items:center;width:18px;height:66px;padding:0;border:1px solid rgba(115,234,255,.82);border-right:0;border-radius:8px 0 0 8px;color:#fff4ff;font-size:20px;line-height:1;background:linear-gradient(155deg,#5b277e,#243d86 62%,#087e91);box-shadow:0 4px 20px rgba(0,0,0,.4),0 0 18px rgba(100,111,255,.28);transition:right .28s ease,filter .16s ease,box-shadow .16s ease}
 #panelToggle:hover{filter:brightness(1.2);box-shadow:0 0 22px rgba(93,234,255,.32)}
-#app:not(.panel-collapsed) #panelToggle{right:320px}
+#panelToggle[aria-expanded="true"]{right:320px}
+@media (orientation:portrait) and (max-width:760px){
+/* upright phones: the panel stays at the bottom and hides downwards */
+#app{flex-direction:column}
+#app #controlsPanel{width:100%;height:auto;flex:0 0 46%;min-height:0;border-left-width:0;border-top:1px solid var(--line);padding-bottom:calc(14px + env(safe-area-inset-bottom,0px));transition:flex-basis .28s ease,padding .28s ease,opacity .18s ease,visibility 0s}
+#app.panel-collapsed #controlsPanel{width:100%;flex-basis:0;padding:0;border-top-width:0;transition:flex-basis .28s ease,padding .28s ease,opacity .18s ease,visibility 0s linear .28s}
+#panelToggle,#panelToggle[aria-expanded="true"]{top:auto;right:auto;left:50%;transform:translateX(-50%);width:72px;height:24px;writing-mode:vertical-rl;border:1px solid rgba(115,234,255,.82);border-bottom:0;border-radius:8px 8px 0 0;transition:bottom .28s ease}
+#panelToggle{bottom:env(safe-area-inset-bottom,0px);touch-action:none}
+#panelToggle[aria-expanded="true"]{bottom:46%}
 }
-@media (max-width:760px){#app{flex-direction:column}aside{width:100%;height:46%;border-left:0;border-top:1px solid var(--line)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -248,6 +254,6 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
 </aside>
 <button id="panelToggle" type="button" aria-controls="controlsPanel" aria-expanded="false" aria-label="Show controls panel" title="Show controls panel" hidden>‹</button>
 </div>
-<script src="bootstrap.js?v=20261231-desktop-controls-drawer-1"></script>
+<script src="bootstrap.js?v=20261231-mobile-drawer-2"></script>
 </body>
 </html>

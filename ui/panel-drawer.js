@@ -1,4 +1,5 @@
-/* Desktop edge-reveal controls drawer. Mobile layout and controls stay untouched. */
+/* Controls drawer, the same on desktop and phones: hidden at first, opened by the edge tab,
+   the screen edge or an edge swipe, and closed only by the tab or Escape. */
 (function (root) {
   "use strict";
   var app = document.getElementById("app");
@@ -7,7 +8,13 @@
   if (!app || !panel || !toggle) return;
 
   var EDGE_REVEAL_WIDTH = 40;
-  var isDesktop = root.innerWidth > 760;
+  var SWIPE_DISTANCE = 30;
+  var swipe = null;
+  var upright = root.matchMedia("(orientation:portrait) and (max-width:760px)");
+  /* Distance in from the edge the panel lives on: the bottom when upright, else the right. */
+  function inward(event) {
+    return upright.matches ? root.innerHeight - event.clientY : root.innerWidth - event.clientX;
+  }
   var edgeRevealArmed = true;
 
   function setVisible(visible) {
@@ -26,7 +33,6 @@
   }
 
   toggle.addEventListener("click", function () {
-    if (!isDesktop) return;
     if (app.classList.contains("panel-collapsed")) {
       setVisible(true);
     } else {
@@ -35,9 +41,9 @@
   });
 
   document.addEventListener("pointermove", function (event) {
-    if (!isDesktop || event.pointerType === "touch") return;
+    if (event.pointerType === "touch") return;
 
-    var inRevealZone = event.clientX >= root.innerWidth - EDGE_REVEAL_WIDTH;
+    var inRevealZone = inward(event) <= EDGE_REVEAL_WIDTH;
     if (!inRevealZone) {
       edgeRevealArmed = true;
       return;
@@ -50,38 +56,29 @@
   }, { passive: true });
 
   document.addEventListener("keydown", function (event) {
-    if (isDesktop && event.key === "Escape" && !app.classList.contains("panel-collapsed")) {
+    if (event.key === "Escape" && !app.classList.contains("panel-collapsed")) {
       closeManually();
       toggle.focus();
     }
   });
 
-  function syncViewportMode() {
-    var nextIsDesktop = root.innerWidth > 760;
-    if (nextIsDesktop === isDesktop) return;
-    isDesktop = nextIsDesktop;
+  /* A swipe that starts at the active screen edge opens the panel without turning the camera. */
+  document.addEventListener("pointerdown", function (event) {
+    if (event.pointerType !== "touch" || !app.classList.contains("panel-collapsed")) return;
+    if (event.target === toggle || inward(event) > EDGE_REVEAL_WIDTH) return;
+    swipe = { id: event.pointerId, from: inward(event) };
+    event.stopPropagation();
+  }, true);
+  document.addEventListener("pointermove", function (event) {
+    if (!swipe || event.pointerId !== swipe.id) return;
+    if (inward(event) - swipe.from < SWIPE_DISTANCE) return;
+    swipe = null;
+    setVisible(true);
+  }, true);
+  ["pointerup", "pointercancel"].forEach(function (type) {
+    document.addEventListener(type, function () { swipe = null; }, true);
+  });
 
-    if (isDesktop) {
-      toggle.hidden = false;
-      edgeRevealArmed = true;
-      setVisible(false);
-    } else {
-      app.classList.remove("panel-collapsed");
-      panel.removeAttribute("aria-hidden");
-      panel.inert = false;
-      toggle.hidden = true;
-    }
-  }
-
-  root.addEventListener("resize", syncViewportMode);
-
-  if (isDesktop) {
-    toggle.hidden = false;
-    setVisible(false);
-  } else {
-    app.classList.remove("panel-collapsed");
-    panel.removeAttribute("aria-hidden");
-    panel.inert = false;
-    toggle.hidden = true;
-  }
+  toggle.hidden = false;
+  setVisible(false);
 })(window);
