@@ -187,7 +187,7 @@
       try {
         snapshot = config.sim.snapshot();
         currentOptions = config.options() || {};
-        currentFolder = folderName();
+        currentFolder = executionFolder();
       } catch (error) {
         stats.cancelledSteps += job.steps;
         fail(error && error.message ? error.message : String(error));
