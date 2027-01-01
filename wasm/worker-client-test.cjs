@@ -67,7 +67,7 @@ const stepper = window.createGravityWorkerStepper({
   }),
   maxBatchSteps: () => 2,
   watchdogTimeoutMs: 500,
-  onError: message => errors.push(message)
+  onError: (message, uncommittedSteps) => errors.push({ message, uncommittedSteps })
 });
 
 function delay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
@@ -133,8 +133,11 @@ function latestMessage(worker) {
 
   thirdWorker.emit({ id: retriedJob.id, generation: retriedJob.generation, error: "synthetic Worker failure" });
   assert.equal(stepper.active(), false,
-    "A fatal physics error must stop the Worker backend rather than switching to main-thread physics.");
-  assert.equal(errors.length, 1, "Fatal Worker errors must be reported.");
+    "A fatal physics error must stop the failed Worker backend.");
+  assert.equal(errors.length, 1, "Fatal Worker errors must be reported to the host fallback.");
+  assert.equal(errors[0].message, "synthetic Worker failure");
+  assert.equal(errors[0].uncommittedSteps, 7,
+    "The host fallback must receive both uncommitted in-flight steps and queued steps.");
   assert.equal(stepper.reset(), true,
     "Reset must also recover the Worker after a fatal physics error.");
   assert.equal(stepper.active(), true);
