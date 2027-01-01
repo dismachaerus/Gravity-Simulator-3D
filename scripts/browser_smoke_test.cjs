@@ -176,6 +176,7 @@ const EXPECTED_PRESETS = [
     // environment exposes the hidden state, physics must still advance without rAF.
     const backgroundCheckTab = await context.newPage();
     await backgroundCheckTab.goto("about:blank");
+    await backgroundCheckTab.bringToFront();
     const pageBecameHidden = await page.waitForFunction(
       () => document.visibilityState === "hidden",
       null, { timeout: 5000, polling: 100 }
@@ -1307,10 +1308,13 @@ const EXPECTED_PRESETS = [
       const cancelledScalarWasmStartup =
         pathname.endsWith("/wasm/dist/gravity-core.wasm") ||
         pathname.endsWith("/wasm/dist/gravity-core.js");
+      const cancelledInitialSimulationClock =
+        request.resourceType === "script" && pathname.endsWith("/engine/simulation-clock-worker.js");
       return request.error === "net::ERR_ABORTED" &&
         request.isNavigationRequest === false &&
         verifiedIsolationReload &&
-        (cancelledEngineBootstrap || cancelledInitialWorkerDependency || cancelledScalarWasmStartup);
+        (cancelledEngineBootstrap || cancelledInitialWorkerDependency ||
+         cancelledScalarWasmStartup || cancelledInitialSimulationClock);
     });
     const expectedCancellations = expectedWorkerCancellations.concat(expectedIsolationReloadCancellations);
     const unexpectedFailedRequests = failedRequests.filter(request =>
