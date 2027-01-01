@@ -19,6 +19,7 @@ on:
       - "scripts/browser_smoke_test.cjs"
       - "scripts/user-presets-browser-test.cjs"
       - "scripts/nonisolated-worker-smoke.cjs"
+      - "scripts/worker-fallback-smoke.cjs"
       - "tests/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
@@ -104,6 +105,7 @@ jobs:
           done
           NODE_PATH=/tmp/gravity-smoke/node_modules node scripts/browser_smoke_test.cjs
           NODE_PATH=/tmp/gravity-smoke/node_modules node scripts/nonisolated-worker-smoke.cjs
+          NODE_PATH=/tmp/gravity-smoke/node_modules node scripts/worker-fallback-smoke.cjs
 
       - name: Save Chromium failure screenshot
         if: failure()
@@ -150,6 +152,7 @@ jobs:
         run: |
           node scripts/browser_smoke_test.cjs
           node scripts/nonisolated-worker-smoke.cjs
+          node scripts/worker-fallback-smoke.cjs
 
       - name: Save deployed-site failure screenshots
         if: failure()
