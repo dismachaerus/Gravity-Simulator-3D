@@ -16,7 +16,7 @@ int main() {
     for (int model = 0; model < 2; ++model) {
     auto eval = [&](std::vector<double>& a) {
       if (model) return gravity_newtonian_zonal(n, 1.0, 0.01, m.data(), p.data(), zero.data(),
-          zero.data(), zero.data(), zero.data(), axes.data(), a.data(), 0);
+          zero.data(), zero.data(), zero.data(), axes.data(), a.data(), 0, nullptr, 0);
       return gravity_eih1pn_zonal(n, 1.0, 200.0, 0.0, m.data(), p.data(), v.data(), zero.data(),
           zero.data(), zero.data(), zero.data(), axes.data(), a.data(), 0);
     };
