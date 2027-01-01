@@ -1,4 +1,4 @@
-name: Five-year Solar System JPL EIH validation - threaded KDK (64 substeps, 2 iterations, 4 threads)
+name: Five-year Solar System JPL EIH validation - threaded KDK (64 substeps, 2 iterations, 2 threads)
 
 on:
   workflow_dispatch:
@@ -94,7 +94,7 @@ jobs:
       - name: Run five-year EIH 1PN KDK JPL validation
         env:
           WASM_MODULE: ./wasm/dist-mt/gravity-core.js
-          VALIDATION_THREADS: "4"
+          VALIDATION_THREADS: "2"
           REFERENCE_DIR: previous-validation/validation-output-eih
           OUTPUT_DIR: validation-results/eih-kdk-64-threaded
           VALIDATION_ENGINE: eih
