@@ -77,15 +77,8 @@ panel.innerHTML=[
 ].join("");
 var baseSelect=panel.querySelector("#presetGuideBase"),savedSelect=panel.querySelector("#presetGuideSaved"),startEmptyButton=panel.querySelector("#presetGuideStartEmpty"),loadSavedButton=panel.querySelector("#presetGuideLoadSaved"),nameInput=panel.querySelector("#myPresetName"),saveButton=panel.querySelector("#myPresetSave"),list=panel.querySelector("#myPresetList"),message=panel.querySelector("#presetGuideStatus");
 function option(select,value,label){var o=document.createElement("option");o.value=value;o.textContent=label;select.appendChild(o)}
-function hasStudioSoftening(name){
-var definition=name&&root.GravitySimulatorPresets[name],physics=definition&&definition.settings&&definition.settings.physics;
-return !!physics&&Number(physics.softening)===0.04;
-}
 function selectBaseChoiceFor(name){
-var definition=name&&root.GravitySimulatorPresets[name];
-if(definition&&!definition.userPreset&&hasStudioSoftening(name)&&Array.prototype.some.call(baseSelect.options,function(o){return o.value===name})){baseSelect.value=name;return}
-var preferred=Array.prototype.filter.call(baseSelect.options,function(o){return o.value&&hasStudioSoftening(o.value)})[0];
-if(preferred){baseSelect.value=preferred.value;return}
+if(name&&Array.prototype.some.call(baseSelect.options,function(o){return o.value===name})){baseSelect.value=name;return}
 baseSelect.selectedIndex=baseSelect.options.length?0:-1;
 }
 function renderChoices(){
@@ -140,10 +133,9 @@ catch(e){message.textContent=e.message||"The selected preset could not be loaded
 }
 baseSelect.onchange=function(){loadFromBaseChoice(baseSelect.value)};
 startEmptyButton.onclick=function(){
-var baseName=baseSelect.value;if(!baseName){message.textContent="Choose a base preset first.";return}
 var count=sim.snapshot().bodies.length;
 if(count&&!root.confirm("Start with empty space? This clears the current unsaved bodies. Save them first if you need to keep them."))return;
-try{sim.startEmpty(baseName);close()}catch(e){message.textContent=e.message||"Could not create an empty system."}
+try{sim.startEmpty();close()}catch(e){message.textContent=e.message||"Could not create an empty system."}
 };
 function loadSaved(name){
 if(!name)return;var count=sim.snapshot().bodies.length;
