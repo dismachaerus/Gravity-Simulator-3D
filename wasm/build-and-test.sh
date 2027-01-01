@@ -3,6 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 node ../ui/cpu-threads.test.cjs
+node ../tests/merge-overlap.test.cjs
 node worker-client-test.cjs
 mkdir -p dist dist-simd
 
