@@ -712,12 +712,9 @@ function addBody(x,y,z,vx,vy,vz){
   b.anchor={until:0,at:[x,y,z]};
   sel=b;
   accOK=false;
-  /* A newly placed body is checked by the existing overlap resolver only
-     when merging is enabled. Physics and force evaluation remain untouched. */
-  if($("merge").checked)collide();
   if($("follow").value==="sel"){
     followOffset={x:0,y:0,z:0};
-    view.cx=sel.x;view.cy=sel.y;view.cz=sel.z;
+    view.cx=b.x;view.cy=b.y;view.cz=b.z;
   }
   fillForm();
   info();
@@ -769,8 +766,6 @@ if(moved||massChanged){
  var after=com(),jx=after.x-before.x,jy=after.y-before.y,jz=after.z-before.z;
  bodies.forEach(function(q){q.tr.forEach(function(p){p[3]+=jx;p[4]+=jy;p[5]+=jz})});
  recordTrailSamples();
- /* Manual repositioning uses the existing overlap resolver only with Merge ON. */
- if(moved&&$("merge").checked)collide();
 }
 fillForm();info();
 }
