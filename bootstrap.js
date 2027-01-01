@@ -35,7 +35,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
   var files = root.GRAVITY_SIMULATOR_SCRIPT_FILES;
   var currentScript = document.currentScript;
   var baseUrl = currentScript && currentScript.src ? currentScript.src : document.baseURI;
-  var assetVersion = "20270101-exact-placement-merge-14";
+  var assetVersion = "20270101-exact-placement-merge-15";
 
   function showLoadError(path) {
     var hud = document.getElementById("hud");

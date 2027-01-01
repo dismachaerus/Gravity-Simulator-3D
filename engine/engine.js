@@ -636,6 +636,20 @@ function hideHand(){if(handTimer){clearTimeout(handTimer);handTimer=null}handEl.
 var handEl=$("handCursor");
 function showHand(p,closed,fadeAfter){if(!handEl)return;if(handTimer){clearTimeout(handTimer);handTimer=null}handEl.style.left=(p[0]-5)+"px";handEl.style.top=(p[1]-2)+"px";handEl.classList.toggle("closed",!!closed);handEl.classList.add("visible");if(fadeAfter>0)handTimer=setTimeout(hideHand,fadeAfter)}
 function pick(px,py){var best=null,bd=1e9;bodies.forEach(function(b){var p=w2s(b.x,b.y,b.z);if(p[3]<=0||isHidden(b))return;var d=Math.hypot(p[0]-px,p[1]-py);if(d<bd&&d<Math.max(16,drawnRadius(b)*p[2]+6)){bd=d;best=b}});return best}
+/* A deliberate drop on a body's centre snaps to its exact 3D coordinates.
+   The small screen-space tolerance compensates for pointer precision only;
+   physical radii and ordinary overlap never participate in merging. */
+function exactPlacementTarget(px,py,planeZ,exclude){
+ var best=null,nearest=4;
+ bodies.forEach(function(b){
+  if(b===exclude||b.z!==planeZ||isHidden(b))return;
+  var projected=w2s(b.x,b.y,b.z);
+  if(!Number.isFinite(projected[0])||projected[3]<=0)return;
+  var distance=Math.hypot(projected[0]-px,projected[1]-py);
+  if(distance<=nearest){nearest=distance;best=b}
+ });
+ return best;
+}
 cv.addEventListener("contextmenu",function(e){e.preventDefault()});
 cv.addEventListener("pointerdown",function(e){cv.setPointerCapture(e.pointerId);var p=pos(e);showHand(p,true,0);ptrs.set(e.pointerId,p);
 if(ptrs.size===2){drag=null;var a=Array.from(ptrs.values());pinch=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);pinchMid=[(a[0][0]+a[1][0])/2,(a[0][1]+a[1][1])/2];return}
@@ -660,14 +674,26 @@ else setCamera(clamp(camera.yaw+dx*.45,-180,180),clamp(camera.pitch-dy*.45,-90,9
 }else if(drag.moved>4){panBy(dx,dy)}drag.last=p}
 });
 function up(e){var p=pos(e);ptrs.delete(e.pointerId);showHand(p,false,750);if(ptrs.size<2)pinch=0;if(!drag)return;
-if(drag.mode==="place"){var planeZ=+$("z").value||0,w=s2w(drag.sx,drag.sy,planeZ),v=s2w(p[0],p[1],planeZ);addBody(w[0],w[1],planeZ,(v[0]-w[0])*0.1,(v[1]-w[1])*0.1,+$("vz").value||0)}
+if(drag.mode==="place"){
+ var planeZ=+$("z").value||0,w=s2w(drag.sx,drag.sy,planeZ),v=s2w(p[0],p[1],planeZ);
+ var placeTarget=exactPlacementTarget(drag.sx,drag.sy,planeZ,null);
+ if(placeTarget){w=[placeTarget.x,placeTarget.y];planeZ=placeTarget.z;v=s2w(p[0],p[1],planeZ)}
+ addBody(w[0],w[1],planeZ,(v[0]-w[0])*0.1,(v[1]-w[1])*0.1,+$("vz").value||0);
+}
 else if(drag.mode==="move-selected"&&sel&&bodies.indexOf(sel)>=0&&drag.moved>4){
  var start=s2w(drag.sx,drag.sy,drag.planeZ),end=s2w(p[0],p[1],drag.planeZ);
  if(start.every(Number.isFinite)&&end.every(Number.isFinite)){
   var pending={m:$("m").value,name:$("name").value,vx:$("vx").value,vy:$("vy").value,vz:$("vz").value};
-  $("x").value=String(sel.x+end[0]-start[0]);
-  $("y").value=String(sel.y+end[1]-start[1]);
-  $("z").value=String(drag.planeZ);
+  var dropTarget=exactPlacementTarget(p[0],p[1],drag.planeZ,sel);
+  if(dropTarget){
+   $("x").value=String(dropTarget.x);
+   $("y").value=String(dropTarget.y);
+   $("z").value=String(dropTarget.z);
+  }else{
+   $("x").value=String(sel.x+end[0]-start[0]);
+   $("y").value=String(sel.y+end[1]-start[1]);
+   $("z").value=String(drag.planeZ);
+  }
   applySelectedUpdate(true);
   ["m","name","vx","vy","vz"].forEach(function(k){$(k).value=pending[k]});
  }
