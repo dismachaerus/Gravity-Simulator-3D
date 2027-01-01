@@ -2,7 +2,7 @@
 
 This directory documents the C++17 physics core compiled to WebAssembly and used by the official browser application. The numerical kernel runs in a dedicated Worker; JavaScript retains the user interface, simulation orchestration and fallback implementation.
 
-The official GitHub Pages application uses the C++/WebAssembly Worker for both physics models. Its Simulation panel offers 8, 16, 32 or 64 KDK substeps per outer timestep, with 8 as the faster default. The selected count applies to Newtonian and EIH 1PN; EIH always performs exactly two final-kick Picard iterations at every substep. The dedicated JPL validation workflows explicitly use 64 substeps. GitHub Pages builds and tests the scalar and SIMD modules before deployment. The JavaScript engines remain available as reference and fallback paths.
+The official GitHub Pages application prefers the C++/WebAssembly Worker for both physics models. Its Simulation panel offers 8, 16, 32 or 64 KDK substeps per outer timestep, with 8 as the faster default. The selected count applies to Newtonian and EIH 1PN; EIH always performs exactly two final-kick Picard iterations at every substep. The dedicated JPL validation workflows explicitly use 64 substeps. GitHub Pages builds and tests the scalar and SIMD modules before deployment. If the physics Worker cannot start or recover, the application continues with the corresponding JavaScript engine on the main thread, preserving the current body state and selected physics settings. This fallback can reduce UI responsiveness and background throughput compared with the dedicated Worker.
 
 The physics thread selector controls the maximum native pool size, but the application caps the effective pool at one fewer than `navigator.hardwareConcurrency` (minimum one thread), and also caps it by body count. This deliberately leaves one reported logical processor available to the browser UI, camera input and canvas rendering when the device has more than one logical processor. The browser does not expose CPU affinity, so no Worker can be pinned to a particular core; the application reserves capacity rather than assigning a specific core.
 
@@ -97,17 +97,17 @@ Coverage includes:
 
 For the EIH KDK configurations, the adapter regression tests match the JavaScript orchestration of the same implicit final-kick scheme to the tested floating-point tolerance. These tests demonstrate agreement between two implementations of the same numerical scheme; they do not establish long-term accuracy against JPL or prove convergence.
 
-## Planned five-year JPL validation
+## Completed five-year JPL validation
 
-A new five-year comparison against the immutable JPL reference checkpoints is planned. The intended EIH KDK configuration is exactly **64 substeps per outer timestep** and exactly **two final-kick Picard iterations**, with the complete 64-body Solar System (the Sun, eight planets and all 55 moons). The run has not yet been performed, so no five-year accuracy or performance result is reported here.
+Both Newtonian and EIH 1PN C++/WebAssembly KDK engines have completed five-year comparisons against 62 JPL Horizons / NAIF SAT415 checkpoints over 1,826 days. The runs used the complete 64-body Solar System, 64 KDK substeps per outer timestep, four total compute threads and the eight planetary J2/J4/J6 source terms. EIH used exactly two final-kick Picard iterations. The comparison results, per-system barycentre residuals, source revisions and limitations are documented in the main [README](../README.md).
 
-The EIH-plus-J2/J4/J6 model remains a hybrid approximation: EIH 1PN point-mass dynamics plus Newtonian-order planetary multipoles. It does not include post-Newtonian multipole coupling terms or spin evolution.
+The EIH-plus-J2/J4/J6 model remains a hybrid approximation: EIH 1PN point-mass dynamics plus Newtonian-order planetary multipoles. It does not include post-Newtonian multipole coupling terms or spin evolution. The five-year comparisons do not establish kilometre-level accuracy for every moon or constitute a complete relativistic ephemeris.
 
 ## Current status and next steps
 
 - The C++/WebAssembly numerical kernels and JavaScript bridge are implemented.
-- Scalar and SIMD builds and the adapter regression tests have passed in CI.
-- A new five-year JPL validation of EIH KDK at 64 substeps and two Picard iterations is planned; it has not yet been run.
-- The official GitHub Pages app runs both Newtonian and EIH KDK through the C++/WebAssembly Worker and exposes 8, 16, 32 or 64 substeps (8 by default). EIH uses exactly two Picard iterations per substep. JavaScript remains the reference and runtime fallback.
+- Scalar and SIMD builds, adapter regression tests and production browser checks run in CI.
+- Both Newtonian and EIH five-year JPL comparisons are complete; see the main README for exact results and caveats.
+- The official GitHub Pages app prefers the C++/WebAssembly Worker and exposes 8, 16, 32 or 64 substeps (8 by default). EIH uses exactly two Picard iterations per substep. If the physics Worker fails, the corresponding JavaScript engine takes over without reloading the current simulation.
 - The EIH + J2/J4/J6 path remains a hybrid approximation without PN multipole coupling or spin evolution.
 - The 10× speed target remains an aspiration, not a measured result.
