@@ -832,7 +832,8 @@ extern "C" int32_t gravity_eih1pn_zonal_kdk_step(
     const team::Step q{static_cast<std::size_t>(body_count), gravitational_constant, speed_of_light, softening,
         time_step, true, include_zonal != 0, acceleration_is_valid != 0, masses, positions_xyz,
         velocities_xyz, zonal_reference_radii, zonal_j2, zonal_j4, zonal_j6, spin_axes_xyz,
-        initial_accelerations_xyz, next_positions_xyz, next_velocities_xyz, next_accelerations_xyz};
+        initial_accelerations_xyz, next_positions_xyz, next_velocities_xyz, next_accelerations_xyz,
+        nullptr, false};
     if (team::eligible(q)) {
       try {
         if (team::run(q)) return kOk;
