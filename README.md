@@ -285,7 +285,7 @@ See the full [Universe Studio guide](docs/user-presets.md), or open the [browser
 - [x] Add selectable Newtonian and EIH 1PN force models with model-appropriate JavaScript integrators.
 - [x] Build the C++/WebAssembly KDK engines for Newtonian and EIH (64 substeps; exactly two final-kick iterations for EIH).
 - [x] Complete five-year JPL comparisons of Newtonian and EIH 1PN KDK (64 substeps; exactly two final-kick Picard iterations for EIH).
-- [x] Integrate the validated WebAssembly backend into the browser engine dispatcher while retaining the JavaScript fallback.
+- [x] Integrate the validated WebAssembly backend into the browser engine dispatcher with JavaScript fallback only for initial Wasm startup failure.
 - [ ] Add adaptive timesteps and timestep-refinement tools.
 - [x] Add save/load for user-created universe presets, including JSON backup and import.
 - [ ] Add numerical data export for body states and trajectory samples.
