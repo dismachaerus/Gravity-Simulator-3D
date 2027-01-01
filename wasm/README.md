@@ -1,6 +1,6 @@
 # C++ / WebAssembly physics engine
 
-This directory documents the C++17 physics core compiled to WebAssembly and used by the official browser application. The numerical kernel runs in a dedicated Worker; JavaScript retains the user interface, simulation orchestration and fallback implementation.
+This directory documents the C++17 physics core compiled to WebAssembly and used by the official browser application. The numerical kernel runs in a dedicated Worker. JavaScript owns the user interface and simulation orchestration, and provides the numerical reference implementation; production uses that JavaScript engine only as a startup fallback when the physics Worker cannot be created or Wasm fails before its first ready signal.
 
 The official GitHub Pages application prefers the C++/WebAssembly Worker for both physics models. Its Simulation panel offers 8, 16, 32 or 64 KDK substeps per outer timestep, with 8 as the faster default. The selected count applies to Newtonian and EIH 1PN; EIH always performs exactly two final-kick Picard iterations at every substep. The dedicated JPL validation workflows explicitly use 64 substeps. GitHub Pages builds and tests the scalar and SIMD modules before deployment. JavaScript is used as the production fallback only if the physics Worker cannot be created or the initial Wasm module fails to reach its ready state. Once Wasm has reported ready, runtime freezes are handled by the Worker watchdog, which restarts the Wasm Worker and retries uncommitted steps; runtime freezes do not switch to JavaScript. If the watchdog exhausts its recovery attempts, the simulation pauses and reports the failure.
 
@@ -27,7 +27,7 @@ v_next = v_half + (h/2) a(q_next, v_next)
 
 The last equation is implicit because the acceleration depends on the unknown final velocity. The kernel solves it with exactly **two fixed-point (Picard) iterations**, then refreshes acceleration at the accepted end state so the cache is consistent for the next substep.
 
-The earlier classical EIH RK4 path remains available inside the C++ core as a reference implementation. The JavaScript EIH KDK implementation remains available as a reference and fallback path.
+The earlier classical EIH RK4 path remains available inside the C++ core as a reference implementation. The JavaScript EIH KDK implementation remains available as a reference and as the production fallback only for a Worker/Wasm startup failure before the first ready signal. A runtime stall after readiness does not select JavaScript; the watchdog restarts the Wasm Worker and retries uncommitted steps.
 
 ### Planetary harmonics and model scope
 
