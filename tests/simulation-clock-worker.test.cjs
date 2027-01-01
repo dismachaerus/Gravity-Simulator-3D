@@ -32,6 +32,7 @@ assert.equal(messages.length, 1, "Starting must emit an immediate clock tick.");
 assert.equal(messages[0].generation, 1);
 assert.equal(messages[0].now, 100);
 assert.equal(timerDelay, 50, "The clock Worker must use its dedicated 50 ms cadence.");
+self.onmessage({ data: { type: "ack", generation: 1 } });
 
 now = 150;
 timerCallback();
