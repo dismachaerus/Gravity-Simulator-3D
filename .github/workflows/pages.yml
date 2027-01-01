@@ -91,9 +91,9 @@ jobs:
         run: |
           npm install --prefix /tmp/gravity-smoke --no-save --no-package-lock playwright
           /tmp/gravity-smoke/node_modules/.bin/playwright install --with-deps chromium
-          if ! command -v xvfb-run >/dev/null 2>&1; then
+          if ! command -v xvfb-run >/dev/null 2>&1 || ! command -v openbox >/dev/null 2>&1; then
             sudo apt-get update
-            sudo apt-get install -y xvfb
+            sudo apt-get install -y xvfb openbox
           fi
 
       - name: Run real-browser smoke tests
@@ -105,7 +105,11 @@ jobs:
             if curl --fail --silent http://127.0.0.1:8000/ >/dev/null; then break; fi
             sleep 1
           done
-          xvfb-run -a env NODE_PATH=/tmp/gravity-smoke/node_modules GRAVITY_SMOKE_HEADFUL=1 node scripts/browser_smoke_test.cjs
+          xvfb-run -a bash -c '
+            openbox --sm-disable >/tmp/gravity-openbox.log 2>&1 &
+            sleep 1
+            env NODE_PATH=/tmp/gravity-smoke/node_modules GRAVITY_SMOKE_HEADFUL=1 node scripts/browser_smoke_test.cjs
+          '
           NODE_PATH=/tmp/gravity-smoke/node_modules node scripts/nonisolated-worker-smoke.cjs
 
       - name: Save Chromium failure screenshot
