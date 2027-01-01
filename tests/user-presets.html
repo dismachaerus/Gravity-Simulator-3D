@@ -149,11 +149,7 @@ async function runTests(){
     var studioGroups=Array.from(studioBase.children).filter(function(node){return node.tagName==="OPTGROUP"});
     check(studioGroups.length===2&&studioGroups[0].label==="System presets"&&studioGroups[1].label==="Your saved presets","Section 01 groups system presets first and saved user presets last.");
     check(Array.from(studioGroups[0].children).some(function(o){return o.tagName==="OPTION"&&o.value===builtInName;})&&Array.from(studioGroups[1].children).some(function(o){return o.tagName==="OPTION"&&o.value===TEST_NAME;}),"Section 01 lists the complete built-in systems before any saved user presets.");
-    var preferredStudioBase=Array.from(studioGroups[0].children).find(function(o){
-      var definition=w.GravitySimulatorPresets[o.value],physics=definition&&definition.settings&&definition.settings.physics;
-      return physics&&Number(physics.softening)===0;
-    });
-    check(!!preferredStudioBase&&studioBase.value===preferredStudioBase.value,"Section 01 defaults to a built-in preset with zero baseline softening while a saved universe is active.");
+    check(studioBase.value===TEST_NAME,"Section 01 follows the currently active saved universe rather than choosing a base by softening value.");
     var portableText=store.exportFile();
     var portableData=JSON.parse(portableText);
     check(portableData.format==="gravity-simulator-user-presets"&&portableData.version===1&&portableData.presets[TEST_NAME].bodies.length===65,"The portable JSON file contains a versioned copy of all saved body states.");
@@ -205,11 +201,11 @@ async function runTests(){
     check(!!otherBuiltIn,"Section 01 offers another built-in preset to load.");
     var priorPreset=sim.currentPresetName();
     var priorBaseChoice=baseChoice.value;
-    check(priorPreset===TEST_NAME&&priorBaseChoice===preferredStudioBase.value&&!w.GravitySimulatorPresets[priorBaseChoice].userPreset,"When a saved universe is active, Section 01 defaults to the built-in system with zero baseline softening.");
+    check(priorPreset===TEST_NAME&&priorBaseChoice===TEST_NAME&&w.GravitySimulatorPresets[priorBaseChoice].userPreset,"When a saved universe is active, Section 01 selects that exact active saved universe.");
     w.confirm=function(){return false};
     baseChoice.value=otherBuiltIn;
     baseChoice.dispatchEvent(new w.Event("change",{bubbles:true}));
-    check(sim.currentPresetName()===priorPreset&&baseChoice.value===priorBaseChoice,"Canceling a preset change preserves the current universe and restores the zero-softening base selection.");
+    check(sim.currentPresetName()===priorPreset&&baseChoice.value===priorBaseChoice,"Canceling a preset change preserves the current universe and restores the engine's active preset selection.");
     w.confirm=function(){return true};
     baseChoice.value=otherBuiltIn;
     baseChoice.dispatchEvent(new w.Event("change",{bubbles:true}));
@@ -217,10 +213,12 @@ async function runTests(){
     check(d.getElementById("play").textContent==="Pause","Loading a built-in preset while playback is already running keeps playback active.");
     check(!guideDialog.open,"Selecting a complete preset closes Universe Studio after loading it.");
 
-    // Section 01 also loads complete saved user universes and must resume them.
+    // Reopening Studio after a non-Solar preset was loaded must follow the engine's active preset.
     guideButton.click();
     guideDialog=d.getElementById("myPresetsPanel");
     baseChoice=guideDialog.querySelector("#presetGuideBase");
+    check(baseChoice.value===otherBuiltIn,"After loading a non-Solar system, Studio selects that active engine preset.");
+    // Section 01 also loads complete saved user universes and must resume them.
     baseChoice.value=TEST_NAME;
     baseChoice.dispatchEvent(new w.Event("change",{bubbles:true}));
     check(sim.currentPresetName()===TEST_NAME&&d.getElementById("play").textContent==="Pause"&&sim.snapshot().bodies.length===65,"Section 01 automatically starts playback when loading a saved user preset, even from a running simulation.");
