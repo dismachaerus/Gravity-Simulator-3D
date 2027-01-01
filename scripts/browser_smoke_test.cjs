@@ -177,7 +177,7 @@ const EXPECTED_PRESETS = [
     await backgroundCheckTab.goto("about:blank");
     const pageBecameHidden = await page.waitForFunction(
       () => document.visibilityState === "hidden",
-      null, { timeout: 5000 }
+      null, { timeout: 5000, polling: 100 }
     ).then(() => true).catch(() => false);
     if (pageBecameHidden) {
       const beforeBackgroundRun = await page.evaluate(() => ({
