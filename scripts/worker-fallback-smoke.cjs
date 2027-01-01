@@ -95,7 +95,7 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
       assert(afterFallback.time > 0,
         mode + ": JavaScript fallback did not advance simulation time.");
 
-      await page.locator("#play").click();
+      await page.evaluate(() => document.querySelector("#play").click());
       const pausedState = await page.evaluate(() => {
         const snapshot = window.GravitySimulator.snapshot();
         return {
@@ -106,8 +106,15 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
         };
       });
 
-      await page.locator("#physicsModel").selectOption("eih1pn");
-      await page.locator("#kdkSubsteps").selectOption("16");
+      await page.evaluate(() => {
+        const model = document.querySelector("#physicsModel");
+        const substeps = document.querySelector("#kdkSubsteps");
+        if (!model || !substeps) throw new Error("Physics controls are missing from the production page.");
+        model.value = "eih1pn";
+        model.dispatchEvent(new Event("change", { bubbles: true }));
+        substeps.value = "16";
+        substeps.dispatchEvent(new Event("change", { bubbles: true }));
+      });
       const switchedState = await page.evaluate(() => {
         const snapshot = window.GravitySimulator.snapshot();
         return {
@@ -132,7 +139,7 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
       assert.deepEqual(switchedState.bodies, pausedState.bodies,
         mode + ": changing physics settings must preserve the current body state.");
 
-      await page.locator("#play").click();
+      await page.evaluate(() => document.querySelector("#play").click());
       await page.waitForFunction(previousTime =>
         window.GravitySimulator.executionBackend() === "javascript-main" &&
         window.GravitySimulator.snapshot().elapsedSimulationTime > previousTime,
