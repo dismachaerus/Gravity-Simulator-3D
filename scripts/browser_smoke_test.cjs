@@ -14,7 +14,8 @@ const EXPECTED_PRESETS = [
 
 (async () => {
   const browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
   const pageErrors = [];
   const failedRequests = [];
   const badScriptResponses = [];
@@ -173,7 +174,7 @@ const EXPECTED_PRESETS = [
     );
     // Open a second tab so Chromium backgrounds the simulator page. If the headless
     // environment exposes the hidden state, physics must still advance without rAF.
-    const backgroundCheckTab = await page.context().newPage();
+    const backgroundCheckTab = await context.newPage();
     await backgroundCheckTab.goto("about:blank");
     const pageBecameHidden = await page.waitForFunction(
       () => document.visibilityState === "hidden",
