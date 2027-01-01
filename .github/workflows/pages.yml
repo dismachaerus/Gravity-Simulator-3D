@@ -79,7 +79,13 @@ jobs:
           node-version: 22
 
       - name: Run numerical physics regression tests
-        run: node tests/preset-store.test.cjs && node tests/eih1pn.test.cjs && node tests/newtonian-contact-softening.test.cjs
+        run: |
+          node tests/frame-clock.test.cjs
+          node tests/simulation-clock-worker.test.cjs
+          node wasm/worker-client-test.cjs
+          node tests/preset-store.test.cjs
+          node tests/eih1pn.test.cjs
+          node tests/newtonian-contact-softening.test.cjs
 
       - name: Install Chromium smoke-test dependencies
         run: |

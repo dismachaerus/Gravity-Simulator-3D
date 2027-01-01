@@ -166,6 +166,40 @@ const EXPECTED_PRESETS = [
     assert.equal(startup.manifest.at(-1), "engine/engine.js", "Engine must load last.");
     assert.equal(startup.executionBackend, "wasm-worker", "Official production page must advance physics in the WebAssembly Worker.");
 
+    await page.waitForFunction(() =>
+      window.GravitySimulationClock && window.GravitySimulationClock.active() &&
+      window.GravitySimulationClock.ticks() >= 2,
+      null, { timeout: 10000 }
+    );
+    // Open a second tab so Chromium backgrounds the simulator page. If the headless
+    // environment exposes the hidden state, physics must still advance without rAF.
+    const backgroundCheckTab = await page.context().newPage();
+    await backgroundCheckTab.goto("about:blank");
+    const pageBecameHidden = await page.waitForFunction(
+      () => document.visibilityState === "hidden",
+      null, { timeout: 5000 }
+    ).then(() => true).catch(() => false);
+    if (pageBecameHidden) {
+      const beforeBackgroundRun = await page.evaluate(() => ({
+        time: window.GravitySimulator.snapshot().elapsedSimulationTime,
+        ticks: window.GravitySimulationClock.ticks()
+      }));
+      await page.waitForTimeout(2000);
+      const afterBackgroundRun = await page.evaluate(() => ({
+        hidden: document.visibilityState === "hidden",
+        time: window.GravitySimulator.snapshot().elapsedSimulationTime,
+        ticks: window.GravitySimulationClock.ticks()
+      }));
+      assert(afterBackgroundRun.hidden, "The simulator page must remain hidden during the background test.");
+      assert(afterBackgroundRun.ticks > beforeBackgroundRun.ticks,
+        "The dedicated clock Worker must continue ticking while the page is hidden.");
+      assert(afterBackgroundRun.time > beforeBackgroundRun.time,
+        "The physics Worker must continue advancing simulation time while the page is hidden.");
+    } else {
+      console.log("Skipped hidden-tab progress assertion: this headless Chromium session did not mark the first page hidden.");
+    }
+    await backgroundCheckTab.close();
+
     // Stress the production scheduler at the highest speed, then verify Reset kills the
     // old in-flight batch and clears all retained work before the fresh scene advances.
     const resetRecovery = await page.evaluate(() => {

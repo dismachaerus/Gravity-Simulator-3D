@@ -21,4 +21,11 @@ clock.steps(0,60,true);
 let fastJitteredSteps=0;
 for(let frame=1;frame<=100;frame++) fastJitteredSteps+=clock.steps(frame*15.8,60,true);
 assert.equal(fastJitteredSteps,5688);
-console.log("Frame clock lossless accumulation tests: all checks passed");
+// Resetting on pause/preset replacement must not count time spent between runs.
+clock.reset();
+assert.equal(clock.steps(100000,8,true),0);
+assert.equal(clock.steps(100050,8,true),24);
+clock.reset();
+assert.equal(clock.steps(500000,60,true),0);
+assert.equal(clock.steps(500016.6667,60,true),60);
+console.log("Frame clock lossless accumulation and reset tests: all checks passed");

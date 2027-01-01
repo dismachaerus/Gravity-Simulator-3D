@@ -196,9 +196,11 @@ The production interface defaults to 8 KDK substeps and lets users select 16, 32
 
 The WebAssembly bridge transfers body-state arrays to the C++ core once per integration substep. JavaScript continues to own the body objects, user interface, collision orchestration and rendering. The official GitHub Pages app runs the numerical core in a dedicated Worker, preferring the SIMD build and falling back to the scalar build if SIMD initialization fails. If the Worker itself cannot start, the main-thread JavaScript engines remain the runtime fallback. The isolated test-drive page also retains a selector for comparing the JavaScript reference and C++/WebAssembly backends. The physics thread pool is capped at one fewer than the browser-reported logical processors (with a minimum of one physics thread), leaving processor capacity available to the browser UI and camera/rendering thread. Manual thread-selector values are maximum requests, not guaranteed active counts; the effective pool is also capped by the number of bodies. Browser scheduling does not provide hard CPU-core affinity, so this is a reserved logical-processor budget rather than pinning the camera to a named core.
 
+On the production page, a dedicated simulation-clock Worker requests elapsed-time steps independently of the canvas `requestAnimationFrame` rendering loop. The existing C++/WebAssembly physics Worker continues processing those requests while the browser keeps the page runnable in a background tab. Delayed clock ticks are converted from elapsed monotonic time, so throttled callbacks do not silently discard owed simulation steps. Completed physics states can be handed back through short `MessageChannel` task slices when animation frames are suspended. Browsers and operating systems may still freeze or discard background pages to conserve resources; no web page can guarantee computation while the browser has suspended or discarded it.
+
 The Emscripten/Docker toolchain is used by the Pages workflow to build and test the WebAssembly engine before deployment. End users do not need to install C++, Docker or Emscripten; the browser loads the deployed modules automatically.
 
-See [the WebAssembly engine README](wasm/README.md) for implementation details, regression coverage and the planned five-year JPL validation.
+See [the WebAssembly engine README](wasm/README.md) for implementation details, regression coverage and the completed five-year JPL validation.
 
 ### Experimental Newtonian planetary rotational gravity
 
