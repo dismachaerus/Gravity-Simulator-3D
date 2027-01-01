@@ -13,8 +13,14 @@ const EXPECTED_PRESETS = [
 ];
 
 (async () => {
+  const headfulBackgroundTest = process.env.GRAVITY_SMOKE_HEADFUL === "1";
   const browser = await chromium.launch({
-    headless: process.env.GRAVITY_SMOKE_HEADFUL !== "1"
+    headless: !headfulBackgroundTest,
+    ignoreDefaultArgs: headfulBackgroundTest ? [
+      "--disable-background-timer-throttling",
+      "--disable-backgrounding-occluded-windows",
+      "--disable-renderer-backgrounding"
+    ] : []
   });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
