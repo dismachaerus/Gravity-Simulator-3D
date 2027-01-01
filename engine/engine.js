@@ -893,7 +893,8 @@ function refreshPresets(selected){
   if(selected){currentPreset=selected;loadedDefinition=presets[selected];isEmptySpace=false}
   if(presets[keep])syncPresetSelection(keep);else pre.selectedIndex=-1;
 }
-var runtimeStepper=null,runtimeExecutionBackend="javascript-main",javascriptFallbackActive=false;
+var productionWasmExpected=/^https?:$/.test(location.protocol)&&!document.getElementById("wasmTestPanel");
+var runtimeStepper=null,runtimeExecutionBackend=productionWasmExpected?"wasm-worker-error":"javascript-main",javascriptFallbackActive=false;
 function activateJavaScriptFallback(message,uncommittedSteps){
   var owed=Number(uncommittedSteps);
   if(running&&Number.isFinite(owed)&&owed>0)javascriptFallbackPendingSteps+=Math.floor(owed);
@@ -995,7 +996,7 @@ function runtimeWorkerOptions(){
 
 /* Official Pages uses the C++/Wasm Worker. The isolated test-drive page owns its backend selector;
    downloaded file:// standalone copies intentionally retain the JavaScript physics fallback. */
-if(!document.getElementById("wasmTestPanel")&&/^https?:$/.test(location.protocol)&&window.createGravityWorkerStepper){
+if(productionWasmExpected&&window.createGravityWorkerStepper){
   try{
     runtimeStepper=window.createGravityWorkerStepper({
       sim:window.GravitySimulator,
@@ -1028,6 +1029,8 @@ if(!document.getElementById("wasmTestPanel")&&/^https?:$/.test(location.protocol
   }catch(error){
     activateJavaScriptFallback(error&&error.message?error.message:String(error));
   }
+}else if(productionWasmExpected){
+  activateJavaScriptFallback("The production WebAssembly physics Worker client is unavailable.");
 }
 if(window.initUserPresetsUI)window.initUserPresetsUI(window.GravitySimulator);
 colors();resize();syncCameraUI();syncSpeedUI();load(pre.value);startSimulationClockWorker();requestAnimationFrame(loop);
