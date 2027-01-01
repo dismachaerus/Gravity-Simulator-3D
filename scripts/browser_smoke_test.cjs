@@ -1466,6 +1466,83 @@ const EXPECTED_PRESETS = [
       }
     }
 
+    currentPresetUnderTest = "merge collision and softening behavior";
+    const mergeBehaviorSmoke = await page.evaluate(() => {
+      const sim = window.GravitySimulator;
+      const merge = document.querySelector("#merge");
+      const add = document.querySelector("#add");
+      const set = (id, value) => { document.querySelector("#" + id).value = String(value); };
+      const addBody = (name, mass, x) => {
+        set("name", name); set("m", mass); set("x", x); set("y", 0); set("z", 0);
+        set("vx", 0); set("vy", 0); set("vz", 0); add.click();
+        return sim.snapshot();
+      };
+      sim.startEmpty("Comet flyby");
+      merge.checked = true;
+      merge.dispatchEvent(new Event("change", {bubbles:true}));
+      addBody("Overlap A", 1, 0);
+      const merged = addBody("Overlap B", 2, 0);
+      const mergedState = {
+        bodyCount:merged.bodies.length,mass:merged.bodies[0]&&merged.bodies[0].m,
+        selectedId:merged.selectedId,survivorId:merged.bodies[0]&&merged.bodies[0].id,
+        softening:merged.effectiveSoftening
+      };
+
+      sim.startEmpty("Comet flyby");
+      merge.checked = true;
+      merge.dispatchEvent(new Event("change", {bubbles:true}));
+      addBody("Near A", 1, 0);
+      const near = addBody("Near B", 1, 2.5);
+      const nearState = {bodyCount:near.bodies.length,softening:near.effectiveSoftening};
+
+      merge.checked = false;
+      merge.dispatchEvent(new Event("change", {bubbles:true}));
+      sim.startEmpty("Comet flyby");
+      merge.checked = false;
+      merge.dispatchEvent(new Event("change", {bubbles:true}));
+      addBody("Soft A", 1, 0);
+      const soft = addBody("Soft B", 1, 0);
+      const softState = {bodyCount:soft.bodies.length,softening:soft.effectiveSoftening};
+
+      sim.startEmpty("Comet flyby");
+      merge.checked = false;
+      merge.dispatchEvent(new Event("change", {bubbles:true}));
+      addBody("Toggle A", 1, 0);
+      addBody("Toggle B", 1, 0);
+      document.querySelector("#step").click();
+      const beforeToggle = sim.snapshot();
+      merge.checked = true;
+      merge.dispatchEvent(new Event("change", {bubbles:true}));
+      const afterToggle = sim.snapshot();
+      return {
+        mergedState,nearState,softState,
+        beforeToggle:{bodyCount:beforeToggle.bodies.length,accelerationIsValid:beforeToggle.accelerationIsValid},
+        afterToggle:{bodyCount:afterToggle.bodies.length,accelerationIsValid:afterToggle.accelerationIsValid,softening:afterToggle.effectiveSoftening}
+      };
+    });
+    assert.equal(mergeBehaviorSmoke.mergedState.bodyCount,1,
+      "Adding a body exactly on top of another must merge immediately, before any force evaluation.");
+    assert.equal(mergeBehaviorSmoke.mergedState.mass,3,
+      "Immediate collision merging must preserve total mass.");
+    assert.equal(mergeBehaviorSmoke.mergedState.selectedId,mergeBehaviorSmoke.mergedState.survivorId,
+      "Selection must follow the survivor when the just-added body is merged.");
+    assert.equal(mergeBehaviorSmoke.mergedState.softening,0,
+      "Merge-on-collision must use zero Newtonian softening.");
+    assert.equal(mergeBehaviorSmoke.nearState.bodyCount,2,
+      "Bodies close but outside their physical radii must not be merged.");
+    assert.equal(mergeBehaviorSmoke.nearState.softening,0);
+    assert.equal(mergeBehaviorSmoke.softState.bodyCount,2,
+      "With merging disabled, coincident bodies remain separate under preset softening.");
+    assert.equal(mergeBehaviorSmoke.softState.softening,0.04,
+      "Turning merging off must restore the preset softening value.");
+    assert.equal(mergeBehaviorSmoke.beforeToggle.accelerationIsValid,true,
+      "The setup step must establish cached acceleration before the toggle.");
+    assert.equal(mergeBehaviorSmoke.afterToggle.bodyCount,1,
+      "Enabling merging must immediately resolve overlaps already in the scene.");
+    assert.equal(mergeBehaviorSmoke.afterToggle.accelerationIsValid,false,
+      "Changing collision mode must invalidate cached acceleration.");
+    assert.equal(mergeBehaviorSmoke.afterToggle.softening,0);
+
     console.log(JSON.stringify({
       result: "PASS",
       startup,

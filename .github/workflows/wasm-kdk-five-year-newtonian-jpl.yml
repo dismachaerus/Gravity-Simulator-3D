@@ -6,11 +6,14 @@ on:
     branches:
       - main
     paths:
-      - '.github/workflows/wasm-kdk-five-year-newtonian-jpl.yml'
       - 'validation/run_five_year_newtonian_kdk_64.cjs'
-      - 'wasm/**'
-      - 'physics/**'
-      - 'integrators/**'
+      - 'wasm/gravity_core.cpp'
+      - 'wasm/physics_terms.hpp'
+      - 'wasm/team_step.hpp'
+      - 'wasm/thread_pool.hpp'
+      - 'wasm/bridge.js'
+      - 'physics/newtonian.js'
+      - 'physics/eih-1pn.js'
       - 'presets/solar-system.js'
       - 'presets/solar-system-ephemeris.js'
 

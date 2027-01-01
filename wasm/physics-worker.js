@@ -90,11 +90,17 @@ async function bridgeFor(folder) {
   return bridges[folder];
 }
 
-function collide(job, mergeEvents) {
+function snapshotPositions(bodies) {
+  return bodies.map(function (body) {
+    return {id:body.id,x:body.x,y:body.y,z:body.z};
+  });
+}
+function collide(job, mergeEvents, previousPositions) {
   if (!job.options.mergeOnCollision) return false;
   var result = GravityCollisionModels.mergeOverlap.resolve({
     bodies: job.bodies,
-    massRadiusScale: job.options.massRadiusScale
+    massRadiusScale: job.options.massRadiusScale,
+    previousPositions: previousPositions
   });
   job.bodies = result.bodies;
   if (mergeEvents && result.merges) {
@@ -207,16 +213,17 @@ self.onmessage = async function (event) {
     }
 
     for (var step = 0; step < request.steps; step++) {
-      if (step > 0 && collide(job)) valid = false;
       var mergeEvents = [];
+      if (collide(job, mergeEvents)) valid = false;
       for (var k = 0; k < options.substeps; k++) {
-        if (k > 0 && collide(job, mergeEvents)) valid = false;
+        var previousPositions = options.mergeOnCollision ? snapshotPositions(job.bodies) : null;
         call.bodies = job.bodies;
         call.accelerationIsValid = valid;
         if (step === 0 && k === 0) debugMulticore(request, "first-native-call-start", { model: options.model });
         advance.call(bridge, call);
         if (step === 0 && k === 0) debugMulticore(request, "first-native-call-complete", { model: options.model });
         valid = true;
+        if (previousPositions && collide(job, mergeEvents, previousPositions)) valid = false;
         reportProgress(step, k + 1, false);
       }
       var offset = step * maxBodies * PACKED_BODY_STRIDE;
@@ -227,7 +234,8 @@ self.onmessage = async function (event) {
         offset: offset,
         bodyCount: job.bodies.length,
         merges: mergeEvents,
-        accelerationIsValid: valid
+        accelerationIsValid: valid,
+        physicsSettingsRevision: options.physicsSettingsRevision
       });
       /* Always publish outer-step completion, even when the substep heartbeat
          interval has not elapsed. */

@@ -6,14 +6,17 @@ on:
     branches:
       - main
     paths:
-      - '.github/workflows/three-year-jpl-kdk-64.yml'
       - 'validation/run_three_year_kdk_64.cjs'
       - 'validation/prepare_three_year_jpl_reference.py'
       - 'scripts/fetch_solar_system_ephemeris.py'
       - 'tests/test_solar_system_ephemeris.py'
-      - 'physics/**'
-      - 'integrators/**'
-      - 'wasm/**'
+      - 'wasm/gravity_core.cpp'
+      - 'wasm/physics_terms.hpp'
+      - 'wasm/team_step.hpp'
+      - 'wasm/thread_pool.hpp'
+      - 'wasm/bridge.js'
+      - 'physics/newtonian.js'
+      - 'physics/eih-1pn.js'
       - 'presets/solar-system.js'
       - 'presets/solar-system-ephemeris.js'
 
