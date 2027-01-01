@@ -180,21 +180,40 @@ const EXPECTED_PRESETS = [
       window.GravitySimulationClock.ticks() >= 2,
       null, { timeout: 10000 }
     );
-    // Open a second tab so Chromium backgrounds the simulator page. If the headless
-    // environment exposes the hidden state, physics must still advance without rAF.
-    const backgroundCheckTab = await context.newPage();
+    // Keep a separate browser window foreground, then minimize the simulator's own
+    // window through CDP. This gives Chromium an unambiguous, real hidden-page state
+    // while leaving the test runner and foreground browser window active.
+    const backgroundCheckContext = await browser.newContext({ viewport: { width: 900, height: 700 } });
+    const backgroundCheckTab = await backgroundCheckContext.newPage();
     await backgroundCheckTab.goto("about:blank");
     await backgroundCheckTab.bringToFront();
-    const pageBecameHidden = await page.waitForFunction(
-      () => document.visibilityState === "hidden",
-      null, { timeout: 5000, polling: 100 }
-    ).then(() => true).catch(() => false);
-    if (pageBecameHidden) {
+    const simulatorCdp = await context.newCDPSession(page);
+    const browserCdp = await browser.newBrowserCDPSession();
+    let simulatorWindowId = null;
+    let simulatorWindowMinimized = false;
+    try {
+      const target = await simulatorCdp.send("Target.getTargetInfo");
+      const windowInfo = await browserCdp.send("Browser.getWindowForTarget", {
+        targetId: target.targetInfo.targetId
+      });
+      simulatorWindowId = windowInfo.windowId;
+      await browserCdp.send("Browser.setWindowBounds", {
+        windowId: simulatorWindowId,
+        bounds: { windowState: "minimized" }
+      });
+      simulatorWindowMinimized = true;
+
+      await page.waitForFunction(
+        () => document.visibilityState === "hidden",
+        null, { timeout: 5000, polling: 100 }
+      );
       const beforeBackgroundRun = await page.evaluate(() => ({
+        hidden: document.visibilityState === "hidden",
         time: window.GravitySimulator.snapshot().elapsedSimulationTime,
         ticks: window.GravitySimulationClock.ticks()
       }));
-      await page.waitForTimeout(2000);
+      assert(beforeBackgroundRun.hidden, "The simulator page must report hidden before the background progress check.");
+      await new Promise(resolve => setTimeout(resolve, 2000));
       const afterBackgroundRun = await page.evaluate(() => ({
         hidden: document.visibilityState === "hidden",
         time: window.GravitySimulator.snapshot().elapsedSimulationTime,
@@ -205,12 +224,21 @@ const EXPECTED_PRESETS = [
         "The dedicated clock Worker must continue ticking while the page is hidden.");
       assert(afterBackgroundRun.time > beforeBackgroundRun.time,
         "The physics Worker must continue advancing simulation time while the page is hidden.");
-    } else if (process.env.GRAVITY_SMOKE_HEADFUL === "1") {
-      assert.fail("Headed Chromium did not mark the simulator tab hidden after bringing the second tab forward.");
-    } else {
-      console.log("Skipped hidden-tab progress assertion: this headless Chromium session did not mark the first page hidden.");
+      console.log("Verified background progress in hidden Chromium page:", JSON.stringify({
+        before: beforeBackgroundRun,
+        after: afterBackgroundRun
+      }));
+    } finally {
+      if (simulatorWindowMinimized && simulatorWindowId !== null) {
+        await browserCdp.send("Browser.setWindowBounds", {
+          windowId: simulatorWindowId,
+          bounds: { windowState: "normal" }
+        }).catch(() => {});
+      }
+      await simulatorCdp.detach().catch(() => {});
+      await browserCdp.detach().catch(() => {});
+      await backgroundCheckContext.close().catch(() => {});
     }
-    await backgroundCheckTab.close();
 
     // Stress the production scheduler at the highest speed, then verify Reset kills the
     // old in-flight batch and clears all retained work before the fresh scene advances.
