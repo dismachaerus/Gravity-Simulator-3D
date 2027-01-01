@@ -13,6 +13,43 @@ The project is being developed as an accessible laboratory for orbital mechanics
 
 On desktop screens, the controls panel starts collapsed so the simulation can use the full viewport. Move the pointer to the far-right edge to reveal it. Once open, it stays open while users select bodies, edit controls or move across the canvas; click the slim 18-pixel arrow tab or press Escape to close it. After a manual close, the pointer must leave the right-edge reveal zone before edge hover can open it again. The existing mobile bottom-panel layout and touch interactions are unchanged.
 
+
+## Five-year JPL validation
+
+The Newtonian and EIH 1PN C++/WebAssembly KDK engines have both completed successful five-year comparisons against **62 JPL Horizons / NAIF SAT415 checkpoints**, from day 0 through day 1,826. Each run retained the full **64-body** system (the Sun, eight planets, and 55 moons), used four total C++ compute threads (including the calling thread), and enabled the eight planetary J2/J4/J6 source terms.
+
+**The EIH result is especially strong for the inner planetary systems.** At day 1,826, all six Mercury–Saturn planetary-system barycentres are within **1.345–8.759 km** of their corresponding reference barycentres. EIH also gives substantially smaller final residuals than Newtonian for these six systems:
+
+| Planetary-system barycentre | EIH 1PN residual (km) | Newtonian residual (km) | EIH improvement |
+|---|---:|---:|---:|
+| Mercury | **1.698** | 464.010 | about 273× smaller |
+| Venus | **1.488** | 460.420 | about 309× smaller |
+| Earth | **1.345** | 303.071 | about 225× smaller |
+| Mars | **3.449** | 138.535 | about 40× smaller |
+| Jupiter | **6.521** | 13.495 | about 2.07× smaller |
+| Saturn | **8.759** | 11.047 | about 1.26× smaller |
+| Uranus | 1,936.515 | 1,936.770 | essentially unchanged |
+| Neptune | 485.935 | 485.864 | essentially unchanged |
+
+These planetary values compare the mass-weighted centre of each planet and its included moons against the corresponding JPL planetary-system barycentre; they are **not bare planet-centre errors**. The results provide strong five-year evidence of accurate inner-planet barycentre evolution with this EIH configuration.
+
+**Interpreting the outer-planet residuals.** Uranus and Neptune finish with almost identical residuals in the EIH and Newtonian runs. That pattern is consistent with a shared initial-state or reference-frame alignment offset, rather than an error introduced specifically by the EIH correction. The initial checkpoint also has a nonzero aggregate mismatch. However, the aggregate value alone does not prove the cause for either planet: a planet-by-planet day-zero residual audit is needed to separate initial positioning error from accumulated integration error. We therefore treat the initial-position explanation as a working diagnosis, not a completed finding.
+
+**The full 64-body result still has important limits.** The EIH moon-relative position residuals have a final median of **10,774.725 km** and a maximum of **149,572.106 km**. The moon-relative distribution is nearly the same in the Newtonian run, so these tests do not establish high precision for every moon. The validation supports a strong accuracy claim for the inner planetary-system barycentres, but not a blanket claim that every planet and moon is accurate to a few kilometres.
+
+The EIH test used **64 KDK substeps per outer step and exactly two final-kick Picard iterations**. Its force model is EIH through first post-Newtonian order (1PN) for point masses, with Newtonian-order planetary J2/J4/J6 increments. It does not include post-Newtonian multipole couplings, evolving spin or pole directions, non-axisymmetric gravity, ring self-gravity, or tides. The validation is a comparison with the supplied reference checkpoints, not proof of convergence or a complete relativistic ephemeris.
+
+### Five-year validation status
+
+- [x] EIH 1PN KDK: five-year JPL comparison completed successfully (64 substeps; exactly two final-kick Picard iterations).
+- [x] Newtonian KDK: five-year JPL comparison completed successfully (64 substeps).
+
+**Reproducibility:** the two successful runs used these source revisions and published result artifacts:
+
+- **EIH 1PN:** [workflow 52986385201](https://github.com/ifaac/Gravity-Simulator-3D/actions/runs/52986385201) · [result artifact](https://github.com/ifaac/Gravity-Simulator-3D/actions/runs/52986385201/artifacts/18348757799) · source commit \`c9f5007793b8c280528c05e520f51b9b03902f54\`.
+- **Newtonian:** [workflow 52998624028](https://github.com/ifaac/Gravity-Simulator-3D/actions/runs/52998624028) · [result artifact](https://github.com/ifaac/Gravity-Simulator-3D/actions/runs/52998624028/artifacts/18345452635) · source commit \`e00191c4a185df7a7cfe5f5453692c800396e499\`.
+
+
 ## Current capabilities
 
 ### 1. Three-dimensional N-body gravity
@@ -291,7 +328,7 @@ See the full [Universe Studio guide](docs/user-presets.md), or open the [browser
 - [ ] Add energy, angular-momentum, and momentum diagnostics to the interface.
 - [x] Add selectable Newtonian and EIH 1PN force models with model-appropriate JavaScript integrators.
 - [x] Build the C++/WebAssembly KDK engines for Newtonian and EIH (64 substeps; exactly two final-kick iterations for EIH).
-- [ ] Run the planned five-year JPL validation of EIH KDK at 64 substeps (two Picard iterations).
+- [x] Complete five-year JPL comparisons of Newtonian and EIH 1PN KDK (64 substeps; exactly two final-kick Picard iterations for EIH).
 - [x] Integrate the validated WebAssembly backend into the browser engine dispatcher while retaining the JavaScript fallback.
 - [ ] Add adaptive timesteps and timestep-refinement tools.
 - [x] Add save/load for user-created universe presets, including JSON backup and import.
