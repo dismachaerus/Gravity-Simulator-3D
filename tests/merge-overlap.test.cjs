@@ -75,3 +75,61 @@ assert.throws(()=>GravityCollisionModels.mergeOverlap.resolve({bodies:[],massRad
 }
 
 console.log("Collision broad-phase equivalence: 250 deterministic cases passed.");
+
+/* Exact-coordinate placement merging is separate from the existing overlap resolver. */
+function placementResolve(bodies,placedBody,selected,followed,scale=1.2){
+  return GravityCollisionModels.mergeOverlap.resolveCoincidentPlacement({
+    bodies,triggerBody:placedBody,selected,followed,massRadiusScale:scale
+  });
+}
+{
+  const survivor={id:3001,m:2,x:4,y:5,z:6,vx:3,vy:0,vz:0,solidRadius:2,visualRadius:4,presetRadiusUnits:2};
+  const placed={id:3002,m:1,x:4,y:5,z:6,vx:0,vy:0,vz:0,solidRadius:1,visualRadius:2,presetRadiusUnits:1};
+  const unrelatedA={id:3003,m:1,x:100,y:0,z:0,vx:0,vy:0,vz:0};
+  const unrelatedB={id:3004,m:1,x:100,y:0,z:0,vx:0,vy:0,vz:0};
+  const merelyOverlapping={id:3005,m:1,x:4.1,y:5,z:6,vx:0,vy:0,vz:0,solidRadius:100};
+  const result=placementResolve([survivor,placed,unrelatedA,unrelatedB,merelyOverlapping],placed,placed,placed);
+  assert.strictEqual(result.changed,true);
+  assert.strictEqual(result.bodies.length,4,"Only the newly placed body's exact-coordinate pair should merge.");
+  assert.strictEqual(result.bodies.includes(placed),false);
+  assert.strictEqual(result.bodies.includes(unrelatedA),true);
+  assert.strictEqual(result.bodies.includes(unrelatedB),true,"Unrelated coincident bodies must remain untouched.");
+  assert.strictEqual(result.bodies.includes(merelyOverlapping),true,"Contact-radius overlap without exact coincidence must not merge.");
+  assert.strictEqual(result.selected,survivor);
+  assert.strictEqual(result.followed,survivor);
+  assert.strictEqual(survivor.m,3);
+  assert.deepStrictEqual([survivor.x,survivor.y,survivor.z],[4,5,6],"The exact placement coordinate must remain unchanged.");
+  assert.strictEqual(survivor.vx,2,"Momentum must be conserved using the existing merge rule.");
+  assert.ok(Math.abs(survivor.solidRadius-Math.cbrt(9))<1e-14);
+  assert.ok(Math.abs(survivor.visualRadius-Math.cbrt(72))<1e-14);
+  assert.ok(Math.abs(survivor.presetRadiusUnits-Math.cbrt(9))<1e-14);
+  assert.deepStrictEqual(result.merges,[{removedId:3002,survivorId:3001}]);
+}
+{
+  const placed={id:3010,m:1,x:0,y:0,z:0,vx:0,vy:0,vz:0,visualRadius:2};
+  const contactOnly={id:3011,m:1,x:0.01,y:0,z:0,vx:0,vy:0,vz:0,visualRadius:2};
+  const result=placementResolve([placed,contactOnly],placed,placed,null);
+  assert.strictEqual(result.changed,false,"A near contact-radius overlap must not merge when coordinates differ.");
+  assert.strictEqual(result.bodies.length,2);
+}
+{
+  const placed={id:3020,m:1,x:10,y:20,z:30,vx:1,vy:0,vz:0};
+  const smaller={id:3021,m:2,x:10,y:20,z:30,vx:0,vy:0,vz:0};
+  const larger={id:3022,m:4,x:10,y:20,z:30,vx:0,vy:0,vz:0};
+  const result=placementResolve([placed,smaller,larger],placed,placed,placed);
+  assert.strictEqual(result.changed,true);
+  assert.strictEqual(result.bodies.length,1,"All bodies exactly coincident with the placed body should join it.");
+  assert.strictEqual(result.bodies[0],larger,"The most massive body must survive, as in ordinary merging.");
+  assert.strictEqual(larger.m,7);
+  assert.strictEqual(result.selected,larger);
+  assert.strictEqual(result.followed,larger);
+  assert.strictEqual(larger.vx,1/7);
+  assert.deepStrictEqual(result.merges,[{removedId:3020,survivorId:3021},{removedId:3021,survivorId:3022}]);
+}
+{
+  const body={id:3030,m:1,x:0,y:0,z:0};
+  const result=placementResolve([body],body,body,null);
+  assert.strictEqual(result.changed,false,"A placed body with no exact-coordinate partner must remain unchanged.");
+  assert.strictEqual(result.selected,body);
+}
+console.log("Exact-coordinate placement merge tests passed; the original overlap resolver remains unchanged.");

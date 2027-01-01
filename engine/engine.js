@@ -212,6 +212,18 @@ function collide(){
  var result=model.resolve({bodies:bodies,selected:sel,followed:followed,massRadiusScale:q.massRadiusScale});
  if(!result)return;bodies=result.bodies;sel=result.selected;followed=result.followed;if(result.changed)accOK=false;
 }
+function mergeCoincidentPlacement(placedBody){
+ if($("merge").checked)return placedBody;
+ var q=activePresetSettings().collision||{},model=window.GravityCollisionModels[q.model];
+ if(!model||typeof model.resolveCoincidentPlacement!=="function")return placedBody;
+ var result=model.resolveCoincidentPlacement({
+  bodies:bodies,selected:placedBody,followed:followed,
+  triggerBody:placedBody,massRadiusScale:q.massRadiusScale
+ });
+ if(!result||!result.changed)return placedBody;
+ bodies=result.bodies;sel=result.selected;followed=result.followed;accOK=false;
+ return sel||placedBody;
+}
 function step(){
  var q=activeIntegrationSettings(),config=activeIntegratorConfiguration(),integrator=window.GravityIntegrators[config.method];
  if(!integrator||typeof integrator.advance!=="function")throw new Error("Invalid active integrator.");
@@ -704,13 +716,16 @@ function addBody(x,y,z,vx,vy,vz){
     if(activePresetSettings().collision&&activePresetSettings().collision.addedBodyRadiusMode==="physical")b.solidRadius=presetRadiusUnits;
   }
   bodies.push(b);
+  sel=b;
+  mergeCoincidentPlacement(b);
   holdCamera(before);
   var c=com();
   /* The new body has no past. Only as a viewpoint do earlier times count from where it appears. */
   window.GravityTrails.commit();
-  b.tr=[[x,y,z,c.x,c.y,c.z]];
-  b.anchor={until:0,at:[x,y,z]};
-  sel=b;
+  if(sel===b){
+    b.tr=[[x,y,z,c.x,c.y,c.z]];
+    b.anchor={until:0,at:[x,y,z]};
+  }
   accOK=false;
   if($("follow").value==="sel"){
     followOffset={x:0,y:0,z:0};
@@ -755,13 +770,15 @@ if(!positionOnly){
 }
 ["x","y","z"].forEach(function(k){if(edited(k)){sel[k]=+$(k).value||0;moved=true}});
 if(!positionOnly)["vx","vy","vz"].forEach(function(k){if(edited(k))sel[k]=+$(k).value||0});
+var movedBody=moved?sel:null;
+if(moved)mergeCoincidentPlacement(movedBody);
 /* Preserve old samples. Insert one synchronized state at the edit instant and
    split any path whose body or camera reference frame jumps. */
 accOK=false;holdCamera(before);
 if(moved||massChanged){
  /* Follow selected: view all earlier history from the new position, as Add does. */
  window.GravityTrails.commit();
- if(moved)sel.anchor={until:sel.tr.length,at:[sel.x,sel.y,sel.z]};
+ if(moved&&sel===movedBody)sel.anchor={until:sel.tr.length,at:[sel.x,sel.y,sel.z]};
  /* Barycentre view: move the stored barycentres with the jump so old trails stay attached. */
  var after=com(),jx=after.x-before.x,jy=after.y-before.y,jz=after.z-before.z;
  bodies.forEach(function(q){q.tr.forEach(function(p){p[3]+=jx;p[4]+=jy;p[5]+=jz})});
