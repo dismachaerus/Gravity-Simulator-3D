@@ -717,7 +717,7 @@ function addBody(x,y,z,vx,vy,vz){
   if($("merge").checked)collide();
   if($("follow").value==="sel"){
     followOffset={x:0,y:0,z:0};
-    view.cx=b.x;view.cy=b.y;view.cz=b.z;
+    view.cx=sel.x;view.cy=sel.y;view.cz=sel.z;
   }
   fillForm();
   info();
