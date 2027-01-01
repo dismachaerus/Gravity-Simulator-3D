@@ -115,11 +115,11 @@ function latestMessage(worker) {
 
   stepper.request(7);
   const retryJob = latestMessage(secondWorker);
+  assert(retryJob, "The restarted Worker must accept new physics requests.");
   secondWorker.emit({
     type: "progress", id: retryJob.id, generation: retryJob.generation,
     stage: "ready", completedSteps: 0, completedSubsteps: 0
   });
-  assert(retryJob, "The restarted Worker must accept new physics requests.");
   await delay(550);
   assert.equal(workers.length, 3,
     "A Worker that stops sending progress must be replaced by the watchdog.");
@@ -151,6 +151,44 @@ function latestMessage(worker) {
   assert.equal(stepper.stats().queuedSteps, 0);
   stepper.setActive(false);
   assert.equal(stepper.active(), false);
+
+  /* A Wasm module that cannot initialize before the ready signal is the one
+     condition that explicitly selects the JavaScript startup fallback. */
+  const initializationErrors = [];
+  const initializationRuntimeErrors = [];
+  const initializationStepper = window.createGravityWorkerStepper({
+    sim: {
+      isRunning: () => true,
+      snapshot: () => ({ bodies }),
+      applyWorkerStep: () => {}
+    },
+    folder: () => "dist",
+    options: () => ({
+      model: "newtonian", timeStep: 1, substeps: 1, threads: 1,
+      G: 1, softening: 0, accelerationIsValid: false
+    }),
+    maxBatchSteps: () => 1,
+    onStartupError: (message, uncommittedSteps) => initializationErrors.push({message,uncommittedSteps}),
+    onError: message => initializationRuntimeErrors.push(message)
+  });
+  assert.equal(initializationStepper.setActive(true), true);
+  initializationStepper.request(1);
+  const initializationWorker = workers[workers.length - 1];
+  const initializationJob = latestMessage(initializationWorker);
+  initializationWorker.emit({
+    id: initializationJob.id,
+    generation: initializationJob.generation,
+    errorStage: "wasm-init",
+    error: "synthetic Wasm module initialization failure"
+  });
+  assert.equal(initializationStepper.active(), false);
+  assert.equal(initializationErrors.length, 1,
+    "An explicit Wasm initialization failure must invoke the startup fallback callback.");
+  assert.equal(initializationErrors[0].uncommittedSteps, 1,
+    "The startup fallback must receive the first uncommitted outer step.");
+  assert.deepEqual(initializationRuntimeErrors, [],
+    "A Wasm initialization failure must not be reported as a post-start runtime failure.");
+  initializationStepper.setActive(false);
 
   /* The same result-handoff recovery must cover both integrators, not one preset.
      Hold rAF callbacks to simulate a missing continuation; the timer fallback must
