@@ -186,8 +186,10 @@ const EXPECTED_PRESETS = [
       const original = window.requestAnimationFrame;
       window.__gravitySmokeOriginalRequestAnimationFrame = original;
       window.__gravitySmokeRafRequests = 0;
-      window.requestAnimationFrame = function () {
+      window.__gravitySmokePendingCallback = null;
+      window.requestAnimationFrame = function (callback) {
         window.__gravitySmokeRafRequests++;
+        window.__gravitySmokePendingCallback = callback;
         return 0;
       };
       return {
@@ -215,11 +217,14 @@ const EXPECTED_PRESETS = [
       }));
     } finally {
       await page.evaluate(() => {
+        const pendingCallback = window.__gravitySmokePendingCallback;
         if (typeof window.__gravitySmokeOriginalRequestAnimationFrame === "function") {
           window.requestAnimationFrame = window.__gravitySmokeOriginalRequestAnimationFrame;
           delete window.__gravitySmokeOriginalRequestAnimationFrame;
         }
+        delete window.__gravitySmokePendingCallback;
         delete window.__gravitySmokeRafRequests;
+        if (typeof pendingCallback === "function") window.requestAnimationFrame(pendingCallback);
       });
     }
 
