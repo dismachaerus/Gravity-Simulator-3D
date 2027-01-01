@@ -70,7 +70,7 @@ for(i=0;i<bodies.length;i++){for(j=i+1;j<bodies.length;j++){
  if(b.m>a.m){swap=a;a=b;b=swap;removeIndex=i}
  M=a.m+b.m;
  combineRadii(a,b,M);
- a.vx=(a.m*a.vx+b.m*b.vx)/M;a.vy=(a.m*a.vy+b.m*b.vy)/M;a.vz=(a.m*a.vz+b.m*b.vz)/M;
+ a.vx=(a.m*a.vx+b.m*b.vx)/M;a.vy=(a.m*a.vy+b.m*b.vy)/M;a.vz=(a.m*a.vz+b.m*b.vz)/M;a.m=M;
  /* The coordinates already match exactly; do not numerically reposition the survivor. */
  if(selected===b)selected=a;
  if(followed===b)followed=a;
