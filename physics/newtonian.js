@@ -231,11 +231,22 @@
       var bodies = q.bodies, n = bodies.length, G = q.G, soft = q.softening;
       var settings = q.settings || {};
       var zonalEnabled = settings.zonalHarmonics === true;
-      var i, j, a, b, dx, dy, dz, d2, factor;
+      var i, j, a, b, dx, dy, dz, r2, d2, factor, contactRadius, contactRadius2;
+      var collisionRadii = q.collisionRadii, softenAtContact = q.softenAtContact === true;
       var zonalFields = new Array(n), hasZonalSources = false;
 
       if (!Number.isFinite(G) || !Number.isFinite(soft) || soft < 0) {
         throw new Error("Newtonian model needs finite G and non-negative softening.");
+      }
+      if (softenAtContact) {
+        if (!collisionRadii || collisionRadii.length !== n) {
+          throw new Error("Newtonian contact softening requires one physical collision radius per body.");
+        }
+        for (i = 0; i < n; i++) {
+          if (!Number.isFinite(collisionRadii[i]) || collisionRadii[i] < 0) {
+            throw new Error("Newtonian contact radii must be finite and non-negative.");
+          }
+        }
       }
 
       if (zonalEnabled) {
@@ -256,7 +267,13 @@
         for (j = i + 1; j < n; j++) {
           b = bodies[j];
           dx = b.x - a.x; dy = b.y - a.y; dz = b.z - a.z;
-          d2 = dx * dx + dy * dy + dz * dz + soft;
+          r2 = dx * dx + dy * dy + dz * dz;
+          d2 = r2 + soft;
+          if (softenAtContact) {
+            contactRadius = collisionRadii[i] + collisionRadii[j];
+            contactRadius2 = contactRadius * contactRadius;
+            if (r2 < contactRadius2 && d2 < contactRadius2) d2 = contactRadius2;
+          }
           if (d2 === 0) continue;
           factor = G / (d2 * Math.sqrt(d2));
           add(sx, cx, i, b.m * factor * dx);

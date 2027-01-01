@@ -20,21 +20,17 @@ Each body has a three-dimensional position and velocity:
 \mathbf{v}_i = (v_{x,i}, v_{y,i}, v_{z,i}).
 ```
 
-In **Newtonian mode**, the simulator calculates pairwise Newtonian gravitational acceleration using the full three-dimensional separation. With gravitational softening length $\varepsilon$, the softened distance between bodies $i$ and $j$ is:
+In **Newtonian mode**, the simulator uses the full three-dimensional pair separation and the ordinary inverse-square force outside physical contact. When **Merge on collision is unchecked**, a pair-specific softening activates only after the separation enters the sum of the two physical collision radii. Its effective distance is floored at that contact radius:
 
 ```math
-d_{ij}
-=
-\sqrt{
-(x_j-x_i)^2
-+
-(y_j-y_i)^2
-+
-(z_j-z_i)^2
-+
-\varepsilon^2
-}.
+r_{ij}=\lVert\mathbf r_j-\mathbf r_i\rVert,
+\qquad
+R_{ij}=R_i+R_j,
+\qquad
+d_{ij}=\max(r_{ij},R_{ij}).
 ```
+
+This keeps the Newtonian pair force finite through an overlap without merging the bodies. Outside contact, the original inverse-square force is unchanged. With **Merge on collision enabled**, the existing collision-merging behavior remains in effect instead of this contact-softening safeguard. EIH remains unsoftened.
 
 The acceleration of body $i$ is the sum of the contributions from every other body:
 
@@ -102,8 +98,8 @@ The current model constants are:
 |---|---:|
 | Gravitational constant, $G$ | $1$ |
 | Integration timestep, $\Delta t$ | $0.01$ simulation time units |
-| Squared softening length, $\varepsilon^2$ | $0.04$ simulation distance units squared |
-| Softening length, $\varepsilon=\sqrt{0.04}$ | $0.2$ simulation distance units |
+| Newtonian contact softening | Activated only inside the pair's physical contact radius when Merge on collision is off |
+| EIH contact softening | None; EIH retains its unsoftened point-mass field |
 
 The original toy presets use dimensionless model units. The application does not silently reinterpret arbitrary dimensionless presets as SI, AU, Earth-mass, or day units; the Solar System preset supplies its own physical unit conversions.
 
@@ -181,7 +177,7 @@ The browser application exposes two selectable physics models and a selectable K
 
 ### Production browser engines
 
-- **Newtonian gravity (default):** pairwise Newtonian gravity with the preset's softening convention and the kick-drift-kick (KDK) leapfrog integrator. The Simulation panel's KDK dropdown selects 8, 16, 32 or 64 substeps per outer timestep (8 by default). In the Solar System preset, the optional planetary zonal-gravity setting adds the supported Newtonian-order J2/J4/J6 terms.
+- **Newtonian gravity (default):** pairwise Newtonian gravity with KDK leapfrog integration. When Merge on collision is off, a pair-specific softening is applied only inside that pair's physical contact radius; at ordinary separations the force remains unsoftened. The Simulation panel's KDK dropdown selects 8, 16, 32 or 64 substeps per outer timestep (8 by default). In the Solar System preset, the optional planetary zonal-gravity setting adds the supported Newtonian-order J2/J4/J6 terms.
 - **Relativistic gravity — EIH 1PN:** the N-body Einstein–Infeld–Hoffmann point-mass equations through first post-Newtonian order in harmonic barycentric coordinates. The browser engine uses implicit kick-drift-kick (KDK) integration with the selected 8, 16, 32 or 64 substeps per outer timestep. Because EIH acceleration depends on velocity, the final half-kick is solved with exactly two fixed-point (Picard) iterations at every substep; the iteration count is not user-selectable.
 
 EIH 1PN is a weak-field, slow-motion approximation to General Relativity, not an exact relativistic spacetime solver. The current browser EIH path uses unsoftened point-mass forces. The Newtonian softening parameter is not applied in EIH mode, so close approaches or overlapping point masses can make the approximation inaccurate or singular. The Solar System preset can retain its optional Newtonian-order planetary J2/J4/J6 corrections when switching to EIH. In EIH mode these multipoles are added to the 1PN point-mass field as a hybrid approximation; they do not include post-Newtonian multipole coupling terms.

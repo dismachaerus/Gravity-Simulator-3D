@@ -107,5 +107,31 @@ function median(values) {
     }
   }
   bridge.dispose();
+    // Newtonian near-contact softening is pair-specific and must be bit-identical
+  // with the caller alone or the selected C++ pool threads. It must not merge bodies.
+  const contactReference = [];
+  for (const threads of [1,2,4]) {
+    assert.strictEqual(module._gravity_set_threads(threads),threads);
+    const bodies = [
+      {id:501,m:1,x:0,y:0,z:0,vx:0,vy:0,vz:0,ax:0,ay:0,az:0},
+      {id:502,m:1,x:0.5,y:0,z:0,vx:0,vy:0,vz:0,ax:0,ay:0,az:0}
+    ];
+    const dispatchBefore=module._gravity_get_parallel_dispatches();
+    bridge.advanceNewtonianSubstep({
+      bodies,timeStep:1e-8,G:1,softening:0,zonalHarmonics:false,
+      softenAtContact:true,massRadiusScale:0.5,accelerationIsValid:false
+    });
+    const dispatches=module._gravity_get_parallel_dispatches()-dispatchBefore;
+    if(threads===1)assert.strictEqual(dispatches,0,"Single-thread contact test must remain serial.");
+    else assert(dispatches>0,"Newtonian contact test must dispatch through the threaded force path.");
+    assert.strictEqual(bodies.length,2,"Contact softening must never merge bodies.");
+    assert.ok(Number.isFinite(bodies[0].ax)&&bodies[0].ax>0&&bodies[0].ax<1,
+      "The threaded Newtonian force must be capped at the physical contact radius.");
+    const state=JSON.stringify(bodies.map(b=>[b.x,b.y,b.z,b.vx,b.vy,b.vz,b.ax,b.ay,b.az]));
+    if(threads===1)contactReference.push(state);
+    else assert.strictEqual(state,contactReference[0],
+      "Newtonian contact softening must be deterministic and independent of C++ thread count.");
+  }
+  module._gravity_set_threads(1);
   process.exit(0);
 })().catch(e=>{ console.error(e.stack||e); process.exit(1); });

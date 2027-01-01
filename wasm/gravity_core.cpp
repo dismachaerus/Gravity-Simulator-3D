@@ -153,7 +153,8 @@ struct KdkWorkspace {
 namespace team {
 bool tryForces(std::size_t n, bool eih, double G, double c, double softening, bool zonal, const double* m,
                const double* p, const double* v, const double* radius, const double* j2, const double* j4,
-               const double* j6, const double* axes, double* out);
+               const double* j6, const double* axes, double* out,
+               const double* collision_radii, bool soften_at_contact);
 }
 #endif
 
@@ -186,7 +187,8 @@ extern "C" int32_t gravity_eih1pn_zonal(
 
 #ifdef GRAVITY_THREADS
   if (body_count > 0 && team::tryForces(static_cast<std::size_t>(body_count), true, gravitational_constant, speed_of_light, softening, include_zonal != 0, masses, positions_xyz, velocities_xyz,
-                      zonal_reference_radii, zonal_j2, zonal_j4, zonal_j6, spin_axes_xyz, accelerations_xyz)) return kOk;
+                      zonal_reference_radii, zonal_j2, zonal_j4, zonal_j6, spin_axes_xyz, accelerations_xyz,
+                      nullptr, false)) return kOk;
 #endif
   try {
     const std::size_t n = static_cast<std::size_t>(body_count);
@@ -522,13 +524,17 @@ extern "C" int32_t gravity_newtonian_zonal(
     const double* zonal_j6,
     const double* spin_axes_xyz,
     double* accelerations_xyz,
-    int32_t include_zonal) {
+    int32_t include_zonal,
+    const double* collision_radii,
+    int32_t soften_at_contact) {
   if (body_count < 0 ||
       !std::isfinite(gravitational_constant) || gravitational_constant < 0.0 ||
       !std::isfinite(softening) || softening < 0.0 ||
-      (include_zonal != 0 && include_zonal != 1)) return kInvalidArgument;
+      (include_zonal != 0 && include_zonal != 1) ||
+      (soften_at_contact != 0 && soften_at_contact != 1)) return kInvalidArgument;
   if (body_count == 0) return kOk;
   if (!masses || !positions_xyz || !accelerations_xyz ||
+      (soften_at_contact != 0 && !collision_radii) ||
       (include_zonal != 0 &&
        (!zonal_reference_radii || !zonal_j2 || !zonal_j4 ||
         !zonal_j6 || !spin_axes_xyz))) return kInvalidArgument;
@@ -536,7 +542,8 @@ extern "C" int32_t gravity_newtonian_zonal(
 
 #ifdef GRAVITY_THREADS
   if (body_count > 0 && team::tryForces(static_cast<std::size_t>(body_count), false, gravitational_constant, 1.0, softening, include_zonal != 0, masses, positions_xyz, positions_xyz,
-                      zonal_reference_radii, zonal_j2, zonal_j4, zonal_j6, spin_axes_xyz, accelerations_xyz)) return kOk;
+                      zonal_reference_radii, zonal_j2, zonal_j4, zonal_j6, spin_axes_xyz, accelerations_xyz,
+                      collision_radii, soften_at_contact != 0)) return kOk;
 #endif
   try {
     const std::size_t n = static_cast<std::size_t>(body_count);
@@ -548,9 +555,11 @@ extern "C" int32_t gravity_newtonian_zonal(
     for (std::size_t i = 0; i < n; ++i) {
       if (!std::isfinite(masses[i]) || masses[i] < 0.0 ||
           !finite3(positions_xyz, 3 * i)) return kInvalidBody;
+      if (soften_at_contact != 0 &&
+          (!std::isfinite(collision_radii[i]) || collision_radii[i] < 0.0)) return kInvalidBody;
     }
 
-    /* Match physics/newtonian.js: d^2 = |r|^2 + softening. */
+    /* Match physics/newtonian.js: cap the pair distance at contact only when inside the physical collision radius. */
 
     for (std::size_t i = 0; i < n; ++i) {
       const std::size_t oi = 3 * i;
@@ -559,7 +568,13 @@ extern "C" int32_t gravity_newtonian_zonal(
         const double dx = positions_xyz[oj] - positions_xyz[oi];
         const double dy = positions_xyz[oj + 1] - positions_xyz[oi + 1];
         const double dz = positions_xyz[oj + 2] - positions_xyz[oi + 2];
-        const double d2 = dx * dx + dy * dy + dz * dz + softening;
+        const double r2 = dx * dx + dy * dy + dz * dz;
+        double d2 = r2 + softening;
+        if (soften_at_contact != 0) {
+          const double contact = collision_radii[i] + collision_radii[j];
+          const double contact2 = contact * contact;
+          if (r2 < contact2 && d2 < contact2) d2 = contact2;
+        }
         if (d2 == 0.0) continue;
         const double factor = gravitational_constant / (d2 * std::sqrt(d2));
         kahan_add(ax[i], cx[i], masses[j] * factor * dx);
@@ -665,29 +680,39 @@ extern "C" int32_t gravity_newtonian_zonal_kdk_step(
     double* next_positions_xyz,
     double* next_velocities_xyz,
     double* next_accelerations_xyz,
-    int32_t include_zonal) {
+    int32_t include_zonal,
+    const double* collision_radii,
+    int32_t soften_at_contact) {
   if (!std::isfinite(time_step) || time_step <= 0.0 ||
       body_count < 0 || !std::isfinite(gravitational_constant) ||
       gravitational_constant < 0.0 || !std::isfinite(softening) ||
       softening < 0.0 || !next_positions_xyz || !next_velocities_xyz ||
       !next_accelerations_xyz || !initial_accelerations_xyz ||
       (acceleration_is_valid != 0 && acceleration_is_valid != 1) ||
-      (include_zonal != 0 && include_zonal != 1)) {
+      (include_zonal != 0 && include_zonal != 1) ||
+      (soften_at_contact != 0 && soften_at_contact != 1)) {
     return kInvalidArgument;
   }
   if (body_count == 0) return kOk;
   if (!masses || !positions_xyz || !velocities_xyz ||
+      (soften_at_contact != 0 && !collision_radii) ||
       (include_zonal != 0 &&
        (!zonal_reference_radii || !zonal_j2 || !zonal_j4 ||
         !zonal_j6 || !spin_axes_xyz))) return kInvalidArgument;
   if (include_zonal != 0 && softening != 0.0) return kUnsupportedSoftening;
+  if (soften_at_contact != 0) {
+    for (int32_t i = 0; i < body_count; ++i) {
+      if (!std::isfinite(collision_radii[i]) || collision_radii[i] < 0.0) return kInvalidBody;
+    }
+  }
 
 #ifdef GRAVITY_THREADS
   {
     const team::Step q{static_cast<std::size_t>(body_count), gravitational_constant, 1.0, softening,
         time_step, false, include_zonal != 0, acceleration_is_valid != 0, masses, positions_xyz,
         velocities_xyz, zonal_reference_radii, zonal_j2, zonal_j4, zonal_j6, spin_axes_xyz,
-        initial_accelerations_xyz, next_positions_xyz, next_velocities_xyz, next_accelerations_xyz};
+        initial_accelerations_xyz, next_positions_xyz, next_velocities_xyz, next_accelerations_xyz,
+        collision_radii, soften_at_contact != 0};
     if (team::eligible(q)) {
       try {
         if (team::run(q)) return kOk;
@@ -721,7 +746,7 @@ extern "C" int32_t gravity_newtonian_zonal_kdk_step(
       status = gravity_newtonian_zonal(
           body_count, gravitational_constant, softening, masses,
           p0.data(), zonal_reference_radii, zonal_j2, zonal_j4, zonal_j6,
-          spin_axes_xyz, a0.data(), include_zonal);
+          spin_axes_xyz, a0.data(), include_zonal, collision_radii, soften_at_contact);
       if (status != kOk) return status;
     }
 
@@ -734,7 +759,7 @@ extern "C" int32_t gravity_newtonian_zonal_kdk_step(
     status = gravity_newtonian_zonal(
         body_count, gravitational_constant, softening, masses,
         pnext.data(), zonal_reference_radii, zonal_j2, zonal_j4, zonal_j6,
-        spin_axes_xyz, a1.data(), include_zonal);
+        spin_axes_xyz, a1.data(), include_zonal, collision_radii, soften_at_contact);
     if (status != kOk) return status;
 
     for (std::size_t i = 0; i < dof; ++i) {

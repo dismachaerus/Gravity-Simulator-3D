@@ -28,8 +28,8 @@ function syncPhysicsModelUI(){
  if(hint)hint.textContent=model==="eih1pn"
   ?"Full N-body EIH 1PN point-mass gravity. Uses unsoftened implicit KDK with "+selectedKdkSubsteps+" substeps per outer timestep and exactly 2 final-kick Picard iterations; this is not exact General Relativity."
   :(zonalAvailable&&selectedZonalHarmonics
-    ?"Newtonian gravity with planetary oblateness and fixed spin-axis zonal harmonics (J2/J4/J6 where available), using KDK with "+selectedKdkSubsteps+" substeps per outer timestep."
-    :"Newtonian point-mass gravity with the preset’s existing softening and KDK integration using "+selectedKdkSubsteps+" substeps per outer timestep.");
+    ?"Newtonian gravity with planetary oblateness and fixed spin-axis zonal harmonics (J2/J4/J6 where available). With Merge on collision off, pair-specific softening acts only inside physical contact radii; KDK uses "+selectedKdkSubsteps+" substeps per outer timestep."
+    :"Newtonian point-mass gravity is unsoftened outside physical contact. With Merge on collision off, pair-specific softening acts only inside the sum of physical collision radii; KDK uses "+selectedKdkSubsteps+" substeps per outer timestep.");
  if(substepsHint)substepsHint.textContent=selectedKdkSubsteps===64
   ?"64 substeps selected: the highest available integration resolution and eight times as many substeps as the 8-step default. This is the most computationally expensive option. EIH still uses exactly two final-kick Picard iterations per substep."
   :selectedKdkSubsteps+" substeps selected. Higher counts divide the same outer timestep more finely but require more force evaluations. 64 is the most computationally expensive option; EIH always uses exactly two final-kick Picard iterations per substep.";
@@ -189,7 +189,20 @@ pre.onchange=function(){if(pre.value)load(pre.value);else syncPresetSelection(cu
 function accel(){
  var q=activePhysicsSettings(),model=window.GravityPhysicsModels[q.model];
  if(!model||typeof model.computeAccelerations!=="function")throw new Error("Invalid active physics model.");
- model.computeAccelerations({bodies:bodies,G:q.G,softening:q.softening,settings:q,units:activePresetSettings().units||{}});
+ var collision=activePresetSettings().collision||{};
+ var contactModel=collision.model==="mergeOverlap";
+ var mergeEnabled=contactModel&&!!$("merge").checked;
+ var softenAtContact=q.model==="newtonian"&&contactModel&&!mergeEnabled;
+ var scale=Number.isFinite(+collision.massRadiusScale)?+collision.massRadiusScale:0;
+ var contactRadii=softenAtContact?bodies.map(function(body){
+  return body.solidRadius!=null?body.solidRadius:scale*Math.cbrt(body.m);
+ }):null;
+ model.computeAccelerations({
+  bodies:bodies,G:q.G,
+  softening:contactModel&&q.model==="newtonian"?0:q.softening,
+  collisionRadii:contactRadii,softenAtContact:softenAtContact,
+  settings:q,units:activePresetSettings().units||{}
+ });
  accOK=true;
 }
 function collide(){
@@ -858,16 +871,19 @@ function runtimeWorkerOptions(){
   var collision=activePresetSettings().collision||{};
   var speedOfLight=model&&typeof model.speedOfLightFor==="function"
     ?model.speedOfLightFor({settings:physics,units:units}):1000;
+  var mergeOnCollision=!!$("merge").checked&&collision.model==="mergeOverlap";
+  var softenAtContact=physics.model==="newtonian"&&collision.model==="mergeOverlap"&&!mergeOnCollision;
   return{
     model:physics.model,timeStep:integration.timeStep,substeps:configuration.substeps,
     fixedPointIterations:configuration.fixedPointIterations,
     threads:window.GravityCpu?window.GravityCpu.threads(physics.model,bodies.length,physics.zonalHarmonics===true):1,
     debugMulticore:window.__GRAVITY_MULTICORE_DEBUG===true,
     G:Number.isFinite(+physics.G)?+physics.G:1,
-    softening:Number.isFinite(+physics.softening)?+physics.softening:0,
+    softening:collision.model==="mergeOverlap"&&physics.model==="newtonian"?0:(Number.isFinite(+physics.softening)?+physics.softening:0),
     speedOfLight:speedOfLight,zonalHarmonics:physics.zonalHarmonics===true,
     accelerationIsValid:accOK,
-    mergeOnCollision:!!$("merge").checked&&collision.model==="mergeOverlap",
+    mergeOnCollision:mergeOnCollision,
+    softenAtContact:softenAtContact,
     massRadiusScale:Number.isFinite(+collision.massRadiusScale)?+collision.massRadiusScale:0
   };
 }

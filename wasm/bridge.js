@@ -26,7 +26,7 @@
     var disposed = false;
     var names = [
       "masses", "positions", "velocities", "accelerations",
-      "radii", "j2", "j4", "j6", "axes",
+      "radii", "j2", "j4", "j6", "axes", "collisionRadii",
       "nextPositions", "nextVelocities", "nextAccelerations"
     ];
 
@@ -43,6 +43,7 @@
         j4:nextCapacity,
         j6:nextCapacity,
         axes:nextCapacity * 3,
+        collisionRadii:nextCapacity,
         nextPositions:nextCapacity * 3,
         nextVelocities:nextCapacity * 3,
         nextAccelerations:nextCapacity * 3
@@ -94,10 +95,13 @@
       var n = bodies && bodies.length;
       var softening = options.softening == null ? 0 : options.softening;
       var includeZonal = options.zonalHarmonics === true;
+      var softenAtContact = !needsSpeedOfLight && options.softenAtContact === true;
+      var massRadiusScale = options.massRadiusScale == null ? 0 : options.massRadiusScale;
       if (!Array.isArray(bodies) || !Number.isInteger(n) || n < 0 ||
           !Number.isFinite(options.timeStep) || options.timeStep <= 0 ||
           !Number.isFinite(options.G) || options.G < 0 ||
           !Number.isFinite(softening) || softening < 0 ||
+          (softenAtContact && (!Number.isFinite(massRadiusScale) || massRadiusScale < 0)) ||
           (needsSpeedOfLight &&
             (!Number.isFinite(options.speedOfLight) || options.speedOfLight <= 0))) {
         throw new Error("Invalid WebAssembly physics substep options.");
@@ -117,11 +121,22 @@
       var j4 = view("j4", n);
       var j6 = view("j6", n);
       var axes = view("axes", n * 3);
+      var collisionRadii = view("collisionRadii", n);
       var accelerationIsValid = options.accelerationIsValid === true;
 
       for (var i = 0; i < n; i++) {
         var body = bodies[i];
         if (!body) throw new Error("Missing body at index " + i + ".");
+        if (softenAtContact) {
+          var collisionRadius = body.solidRadius != null
+            ? body.solidRadius : massRadiusScale * Math.cbrt(body.m);
+          if (!Number.isFinite(collisionRadius) || collisionRadius < 0) {
+            throw new Error("Body collision radius must be finite and non-negative.");
+          }
+          collisionRadii[i] = collisionRadius;
+        } else {
+          collisionRadii[i] = 0;
+        }
         m[i] = body.m;
         p[3 * i] = body.x; p[3 * i + 1] = body.y; p[3 * i + 2] = body.z;
         v[3 * i] = body.vx; v[3 * i + 1] = body.vy; v[3 * i + 2] = body.vz;
@@ -158,6 +173,7 @@
       return {
         bodies:bodies,n:n,softening:softening,
         includeZonal:includeZonal,
+        softenAtContact:softenAtContact,
         accelerationIsValid:accelerationIsValid
       };
     }
@@ -201,7 +217,8 @@
         buffers.axes.ptr, buffers.accelerations.ptr,
         state.accelerationIsValid ? 1 : 0,
         buffers.nextPositions.ptr, buffers.nextVelocities.ptr,
-        buffers.nextAccelerations.ptr, state.includeZonal ? 1 : 0
+        buffers.nextAccelerations.ptr, state.includeZonal ? 1 : 0,
+        buffers.collisionRadii.ptr, state.softenAtContact ? 1 : 0
       );
       checkStatus(status);
       commitState(state);

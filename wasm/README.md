@@ -11,7 +11,7 @@ The physics thread selector controls the maximum native pool size, but the appli
 ### Newtonian KDK
 
 - Pairwise Newtonian point-mass gravity.
-- The production softening convention when zonal gravity is disabled.
+- Newtonian pair-specific contact-radius softening when Merge on collision is disabled; EIH remains unsoftened.
 - Newtonian-order exterior planetary J2/J4/J6 multipole acceleration, using the same reference radii, coefficients, inertial spin axes and source reaction as the JavaScript implementation.
 - Velocity-Verlet / leapfrog kick-drift-kick integration.
 

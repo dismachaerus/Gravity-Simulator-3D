@@ -87,6 +87,37 @@ function runWorker(worker, message) {
     assert(!Object.prototype.hasOwnProperty.call(collisionReply.states[0], "selectedId"));
     assert(!Object.prototype.hasOwnProperty.call(collisionReply.states[0], "followedId"));
     console.log("Worker collision merge events (camera-independent protocol): passed");
+
+    const contactPair = [
+      {id:901,m:1,x:0,y:0,z:0,vx:0,vy:0,vz:0,ax:0,ay:0,az:0},
+      {id:902,m:1,x:0.5,y:0,z:0,vx:0,vy:0,vz:0,ax:0,ay:0,az:0}
+    ];
+    const contactSoftened = await runWorker(worker, {
+      id:"newtonian-contact-softening",steps:1,folder,bodies:contactPair,
+      options:{model:"newtonian",timeStep:0.01,substeps:1,fixedPointIterations:0,
+        G:1,softening:0,speedOfLight:1e5,zonalHarmonics:false,
+        accelerationIsValid:false,mergeOnCollision:false,softenAtContact:true,massRadiusScale:0.5}
+    });
+    assert.ifError(contactSoftened.error);
+    assert.strictEqual(contactSoftened.states[0].bodyCount,2,
+      "Contact softening must not merge bodies when Merge on collision is disabled.");
+    const contactPacked = new Float64Array(contactSoftened.packed);
+    const contactOffset = contactSoftened.states[0].offset;
+    const contactAx = contactPacked[contactOffset + 8];
+    assert(Number.isFinite(contactAx) && contactAx > 0 && contactAx < 1,
+      "Newtonian contact softening must cap the near-contact force without merging the bodies.");
+
+    const eihContactControl = await runWorker(worker, {
+      id:"eih-contact-remains-unsoftened",steps:1,folder,bodies:contactPair,
+      options:{model:"eih1pn",timeStep:0.01,substeps:1,fixedPointIterations:2,
+        G:1,softening:0,speedOfLight:1e5,zonalHarmonics:false,
+        accelerationIsValid:false,mergeOnCollision:false,softenAtContact:true,massRadiusScale:0.5}
+    });
+    assert.ifError(eihContactControl.error);
+    const eihPacked = new Float64Array(eihContactControl.packed);
+    const eihAx = eihPacked[eihContactControl.states[0].offset + 8];
+    assert(Number.isFinite(eihAx) && eihAx > 3,
+      "EIH must ignore the Newtonian-only contact softening option.");
   } finally {
     clearInterval(timer); await worker.terminate();
   }

@@ -27,7 +27,7 @@ int main() {
       for (int k = 0; k < 40; ++k) {
         const int status = eih
             ? gravity_eih1pn_zonal_kdk_step(n, 1e-3, 1, 300, 0, m.data(), x.data(), y.data(), r.data(), j2.data(), j4.data(), j6.data(), axes.data(), a.data(), k > 0, 2, x1.data(), y1.data(), a1.data(), zonal)
-            : gravity_newtonian_zonal_kdk_step(n, 1e-3, 1, 0, m.data(), x.data(), y.data(), r.data(), j2.data(), j4.data(), j6.data(), axes.data(), a.data(), k > 0, x1.data(), y1.data(), a1.data(), zonal);
+            : gravity_newtonian_zonal_kdk_step(n, 1e-3, 1, 0, m.data(), x.data(), y.data(), r.data(), j2.data(), j4.data(), j6.data(), axes.data(), a.data(), k > 0, x1.data(), y1.data(), a1.data(), zonal, nullptr, 0);
         if (status) { std::printf("status %d\n", status); return 1; }
         x = x1; y = y1; a = a1;
       }
@@ -69,7 +69,7 @@ int main() {
               2, x1.data(), y1.data(), a1.data(), 0)
           : gravity_newtonian_zonal_kdk_step(n, 1e-3, 1, 0, m.data(), p.data(), v.data(),
               nullptr, nullptr, nullptr, nullptr, nullptr, initial.data(), badInput == 1,
-              x1.data(), y1.data(), a1.data(), 0);
+              x1.data(), y1.data(), a1.data(), 0, nullptr, 0);
         const std::uint32_t dispatches = gravity_get_parallel_dispatches() - before;
         const std::uint32_t expectedInvalidDispatches = 0u;
         if (status != 2 || dispatches != expectedInvalidDispatches) {

@@ -131,6 +131,8 @@
         options: function () {
           var snapshot = sim.snapshot(), c = physicsContext(snapshot.bodies, snapshot);
           var collision = c.definition.settings.collision || {};
+          var mergeOnCollision=$("merge").checked&&collision.model==="mergeOverlap";
+          var softenAtContact=snapshot.physicsModel==="newtonian"&&collision.model==="mergeOverlap"&&!mergeOnCollision;
           return { model: snapshot.physicsModel, timeStep: c.timeStep, substeps: selectedSubsteps(snapshot.physicsModel),
             fixedPointIterations: selectedIterations(),
             threads: root.GravityCpu ? root.GravityCpu.threads(snapshot.physicsModel, snapshot.bodies.length, c.zonalHarmonics) : 1,
@@ -138,8 +140,8 @@
             G: c.G, softening: c.softening, speedOfLight: c.speedOfLight,
             zonalHarmonics: c.zonalHarmonics,
             accelerationIsValid: snapshot.accelerationIsValid,
-            mergeOnCollision: $("merge").checked && collision.model === "mergeOverlap",
-            massRadiusScale: Number.isFinite(+collision.massRadiusScale) ? +collision.massRadiusScale : 0 };
+            mergeOnCollision: mergeOnCollision, softenAtContact: softenAtContact,
+            massRadiusScale: c.massRadiusScale };
         },
         /* Bounded batches reduce message overhead; camera input remains on the main thread. */
         maxBatchSteps: function () {
@@ -182,7 +184,12 @@
     var settings = definition.settings;
     var physics = settings.physics || {};
     var G = Number.isFinite(+physics.G) ? +physics.G : 1;
+    var collision = settings.collision || {};
     var softening = Number.isFinite(+physics.softening) ? +physics.softening : 0;
+    if (snapshot.physicsModel === "newtonian" && collision.model === "mergeOverlap") softening = 0;
+    var mergeOnCollision = $("merge").checked && collision.model === "mergeOverlap";
+    var softenAtContact = snapshot.physicsModel === "newtonian" && collision.model === "mergeOverlap" && !mergeOnCollision;
+    var massRadiusScale = Number.isFinite(+collision.massRadiusScale) ? +collision.massRadiusScale : 0;
     var speedOfLight = 1000;
 
     if (snapshot.physicsModel === "eih1pn") {
@@ -205,6 +212,8 @@
       units: settings.units || {},
       G: G,
       softening: softening,
+      softenAtContact: softenAtContact,
+      massRadiusScale: massRadiusScale,
       speedOfLight: speedOfLight,
       zonalHarmonics: snapshot.zonalHarmonics === true
     };
@@ -314,6 +323,8 @@
         G: physical.G,
         softening: physical.softening,
         zonalHarmonics: physical.zonalHarmonics,
+        softenAtContact:physical.softenAtContact,
+        massRadiusScale:physical.massRadiusScale,
         accelerationIsValid: q.accelerationIsValid()
       };
 
@@ -335,7 +346,7 @@
       ? engine + " EIH 1PN KDK · " + substeps + " substeps · " + iterations +
         " fixed-point iterations. J2/J4/J6, when enabled, are Newtonian-order additions to the EIH point-mass field."
       : engine + " Newtonian KDK · " + substeps +
-        " substeps. The preset's softening and enabled J2/J4/J6 fields are retained.";
+        " substeps. Contact-radius softening is used only in Newtonian mode when Merge on collision is off; J2/J4/J6 remain optional.";
   }
 
   function syncTestPanel() {
@@ -436,6 +447,10 @@
         zonalHarmonics: physical.zonalHarmonics,
         speedOfLight: physical.speedOfLight
       },
+      collisionRadii:physical.softenAtContact?bodies.map(function(body){
+        return body.solidRadius!=null?body.solidRadius:physical.massRadiusScale*Math.cbrt(body.m);
+      }):null,
+      softenAtContact:physical.softenAtContact,
       units: physical.units
     });
   }
@@ -453,6 +468,8 @@
           G: physical.G,
           softening: physical.softening,
           zonalHarmonics: physical.zonalHarmonics,
+          softenAtContact:physical.softenAtContact,
+          massRadiusScale:physical.massRadiusScale,
           accelerationIsValid: cache.valid
         };
         if (modelName === "newtonian") {

@@ -172,6 +172,8 @@ function advanceNewtonianJavaScript(bodies, configuration) {
       G:configuration.G,
       softening:configuration.softening,
       settings:{zonalHarmonics:configuration.zonalHarmonics},
+      collisionRadii:configuration.collisionRadii,
+      softenAtContact:configuration.softenAtContact,
       units:{}
     });
     accelerationValid = true;
@@ -196,6 +198,8 @@ function advanceNewtonianWebAssembly(bridge, bodies, configuration) {
       G:configuration.G,
       softening:configuration.softening,
       zonalHarmonics:configuration.zonalHarmonics,
+      softenAtContact:configuration.softenAtContact,
+      massRadiusScale:configuration.massRadiusScale,
       accelerationIsValid
     });
     accelerationIsValid = true;
@@ -276,6 +280,30 @@ function compareBodies(actual, expected, label) {
       console.log(
         (zonalHarmonics ? "Newtonian + J2/J4/J6" : "Newtonian point-mass") +
         " bridge agrees with production JavaScript KDK; max absolute delta " +
+        comparison.maxAbsolute.toExponential(3)
+      );
+    }
+
+    /* Newtonian contact-radius regularization is pair-specific and must match
+       exactly between the JavaScript reference and both WebAssembly builds. */
+    for (const zonalHarmonics of [false,true]) {
+      const configuration = {
+        G:1,softening:0,timeStep:0.0004,substeps:64,zonalHarmonics,
+        softenAtContact:true,massRadiusScale:0
+      };
+      const javascriptBodies = makeBodies();
+      javascriptBodies.forEach(body => { body.solidRadius = 0.3; });
+      const wasmBodies = cloneBodies(javascriptBodies);
+      configuration.collisionRadii = javascriptBodies.map(body => body.solidRadius);
+      advanceNewtonianJavaScript(javascriptBodies,configuration);
+      advanceNewtonianWebAssembly(bridge,wasmBodies,configuration);
+      const comparison = compareBodies(
+        wasmBodies,javascriptBodies,
+        zonalHarmonics ? "Newtonian contact softening + J2/J4/J6" : "Newtonian contact softening"
+      );
+      console.log(
+        (zonalHarmonics ? "Newtonian contact softening + J2/J4/J6" : "Newtonian contact softening") +
+        " bridge agrees with JavaScript KDK; max absolute delta " +
         comparison.maxAbsolute.toExponential(3)
       );
     }

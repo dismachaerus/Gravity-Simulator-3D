@@ -62,6 +62,8 @@ struct Step {
   bool eih, zonal, valid;
   const double *m, *p0, *v0, *radius, *j2, *j4, *j6, *axes, *initial;
   double *p1, *v1, *a1;
+  const double* collisionRadii;
+  bool softenAtContact;
 };
 
 struct Shared {
@@ -113,7 +115,12 @@ inline void accelerate(const Step& q, Shared& w, ScratchVector<Sum>& sum, const 
       if (j == t || (!q.eih && q.m[t] == 0.0 && q.m[j] == 0.0)) continue;
       const double dx = p[3 * j] - p[3 * t], dy = p[3 * j + 1] - p[3 * t + 1], dz = p[3 * j + 2] - p[3 * t + 2];
       const double r2 = dx * dx + dy * dy + dz * dz;
-      const double d2 = q.eih ? r2 : r2 + q.softening;
+      double d2 = q.eih ? r2 : r2 + q.softening;
+      if (!q.eih && q.softenAtContact && q.collisionRadii) {
+        const double contact = q.collisionRadii[t] + q.collisionRadii[j];
+        const double contact2 = contact * contact;
+        if (r2 < contact2 && d2 < contact2) d2 = contact2;
+      }
       if (d2 == 0.0) continue;
       const double r = std::sqrt(d2);
       const double factor = q.G / (d2 * r);
@@ -171,6 +178,8 @@ inline bool validBody(const Step& q, std::size_t i) {
   if (!std::isfinite(q.m[i]) || q.m[i] < 0.0 ||
       !finite3(q.p0, 3 * i) || !finite3(q.v0, 3 * i)) return false;
   if (q.valid && !finite3(q.initial, 3 * i)) return false;
+  if (q.softenAtContact &&
+      (!q.collisionRadii || !std::isfinite(q.collisionRadii[i]) || q.collisionRadii[i] < 0.0)) return false;
   if (!q.zonal) return true;
   if (!std::isfinite(q.radius[i]) || q.radius[i] < 0.0 ||
       !std::isfinite(q.j2[i]) || !std::isfinite(q.j4[i]) ||
@@ -245,14 +254,16 @@ inline bool run(const Step& q) {
 
 bool tryForces(std::size_t n, bool eih, double G, double c, double softening, bool zonal, const double* m,
                const double* p, const double* v, const double* radius, const double* j2, const double* j4,
-               const double* j6, const double* axes, double* out) {
+               const double* j6, const double* axes, double* out,
+               const double* collisionRadii, bool softenAtContact) {
   if (g_pool.size() < 2 || n < 2) return false;
   if (!std::isfinite(G) || !std::isfinite(softening) || softening < 0.0) return false;
   if (eih && !(std::isfinite(c) && c > 0.0)) return false;
   if (!eih && zonal && softening != 0.0) return false;
+  if (softenAtContact && (eih || !collisionRadii)) return false;
   if (!m || !p || !v || !out || (zonal && (!radius || !j2 || !j4 || !j6 || !axes))) return false;
   const Step q{n, G, c, softening, 0.0, eih, zonal, false, m, p, v, radius, j2, j4, j6, axes, nullptr,
-               nullptr, nullptr, nullptr};
+               nullptr, nullptr, nullptr, collisionRadii, softenAtContact};
   for (std::size_t i = 0; i < n; ++i) if (!validBody(q, i)) return false;
   try {
     static Shared w;
