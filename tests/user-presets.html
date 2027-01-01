@@ -283,15 +283,30 @@ async function runTests(){
     check(d.getElementById("preset").value===firstBuiltIn,"Reset safely falls back to the first built-in preset after deleting the active user preset.");
     check(sim.snapshot().bodies.length>0,"Reset successfully reloads a valid built-in simulation.");
 
-    // Start from empty space using a chosen base preset, then place a body with exact entered values.
+    // Start from empty space using a non-Solar, dimensionless preset. The engine must retain its identity.
     guideButton=d.getElementById("myPresetsToggle");
     guideDialog=d.getElementById("myPresetsPanel");
     if(!guideDialog.open)guideButton.click();
     var baseChoice=guideDialog.querySelector("#presetGuideBase");
-    baseChoice.value=firstBuiltIn;
+    var nonSolarUnitPreset=Array.from(baseChoice.options).map(function(o){return o.value;}).find(function(name){
+      var definition=w.GravitySimulatorPresets[name],units=definition&&definition.settings&&definition.settings.units;
+      return name!==builtInName&&definition&&!definition.userPreset&&units&&
+        !Number.isFinite(units.kilogramsPerMassUnit)&&!Number.isFinite(units.metersPerLengthUnit);
+    });
+    check(!!nonSolarUnitPreset,"A non-Solar preset with its own dimensionless unit system is available for the empty-space regression.");
+    var expectedEmptyBase=w.GravitySimulatorPresets[nonSolarUnitPreset];
+    baseChoice.value=nonSolarUnitPreset;
+    baseChoice.dispatchEvent(new w.Event("change",{bubbles:true}));
+    check(sim.currentPresetName()===nonSolarUnitPreset,"Selecting the non-Solar base loads that preset into the engine.");
+    guideButton=d.getElementById("myPresetsToggle");
+    if(!guideDialog.open)guideButton.click();
+    baseChoice=guideDialog.querySelector("#presetGuideBase");
+    check(baseChoice.value===nonSolarUnitPreset,"Reopening Studio preserves the engine's non-Solar preset selection.");
     guideDialog.querySelector("#presetGuideStartEmpty").click();
     var emptySnapshot=sim.snapshot();
-    check(emptySnapshot.emptySpace===true&&emptySnapshot.bodies.length===0,"Start with empty space clears the bodies while retaining a valid base preset.");
+    check(emptySnapshot.emptySpace===true&&emptySnapshot.bodies.length===0,"Start with empty space clears the bodies.");
+    check(emptySnapshot.baseId===expectedEmptyBase.id&&sim.currentPresetName()===nonSolarUnitPreset,
+      "The empty system retains the exact non-Solar base preset ID and therefore its engine-owned units and physics.");
     check(d.getElementById("preset").selectedIndex===-1,"The main preset selector is blank while the system is empty.");
     d.getElementById("reset").click();
     check(sim.snapshot().emptySpace===true&&sim.snapshot().bodies.length===0,"Reset preserves the empty-space builder state.");
