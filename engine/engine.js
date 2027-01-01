@@ -153,7 +153,7 @@ function load(k,physicsModelOverride,zonalHarmonicsOverride){
  bodies=d.createBodies({mk:mk,G:physics.G,physics:physics,units:settings.units||{},orbit:function(c,n,m,r,a,h){return createPresetOrbit(c,n,m,r,a,h,physics)}});
  resetAddedBodyPalette();
  t=0;sel=null;followed=null;accOK=false;$("follow").value="none";
-  running=workerResetSucceeded;$("play").textContent=running?"Pause":"Play";
+  setSimulationRunning(workerResetSucceeded);
  followOffset={x:0,y:0,z:0};view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;
  camera.yaw=-25;camera.pitch=60;camera.roll=0;
  window.GravityTrails.reset();recordTrailSamples();syncCameraUI();fit();clearForm();info();
@@ -176,7 +176,7 @@ function startEmpty(baseName){
  selectedZonalHarmonics=(name===currentPreset?activePhysicsSettings().zonalHarmonics:physics.zonalHarmonics)===true;
  currentPreset=d.name||name;loadedDefinition=d;isEmptySpace=true;colorIndex=0;
  syncPhysicsModelUI();
- window.GravityTrails.reset();bodies=[];resetAddedBodyPalette();t=0;sel=null;followed=null;accOK=false;running=false;$("play").textContent="Play";
+ window.GravityTrails.reset();bodies=[];resetAddedBodyPalette();t=0;sel=null;followed=null;accOK=false;setSimulationRunning(false);
  $("follow").value="none";followOffset={x:0,y:0,z:0};
  view.cx=0;view.cy=0;view.cz=0;view.s=1;panReferenceScale=1;
  backgroundPanX=0;backgroundPanY=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;
@@ -629,11 +629,82 @@ function syncSpeedUI(now){
    (stats&&stats.threadSwitchError?"; thread switch failed: "+stats.threadSwitchError:"");
 }
 
-/* ---------- loop ---------- */
+/* ---------- simulation clock and rendering loop ---------- */
 var frame=0;
 var infoAt=0;
-function loop(now){var n=window.GravityFrameClock.steps(now,+$("speed").value,running);var ext=window.GravityStepper;if(running){/* Official web builds never move failed Worker physics onto the rendering thread. */if(ext&&ext.active())ext.request(n);else if(runtimeExecutionBackend==="javascript-main")for(var i=0;i<n;i++){step();collide();fallbackCompleted++}frame++}
-syncSpeedUI(now);
+var simulationClockWorker=null;
+var simulationClockGeneration=0;
+var simulationClockTicks=0;
+
+function setSimulationRunning(value){
+ running=!!value;
+ simulationClockGeneration++;
+ if(window.GravityFrameClock&&typeof window.GravityFrameClock.reset==="function")
+  window.GravityFrameClock.reset();
+ if(simulationClockWorker){
+  try{simulationClockWorker.postMessage({type:running?"start":"stop",generation:simulationClockGeneration})}
+  catch(error){if(window.console&&console.warn)console.warn("Unable to update the background simulation clock.",error)}
+ }
+ $("play").textContent=running?"Pause":"Play";
+}
+
+function advanceSimulation(now){
+ var n=window.GravityFrameClock.steps(now,+$("speed").value,running);
+ if(!running||n<1)return;
+ var ext=window.GravityStepper;
+ if(ext&&ext.active())ext.request(n);
+ else if(runtimeExecutionBackend==="javascript-main")
+  for(var i=0;i<n;i++){step();collide();fallbackCompleted++}
+ frame++;
+}
+
+function startSimulationClockWorker(){
+ if(!/^https?:$/.test(location.protocol)||document.getElementById("wasmTestPanel")||typeof Worker!=="function")return false;
+ try{
+  var worker=new Worker(new URL("engine/simulation-clock-worker.js?v=20270101-background-run-1",document.baseURI));
+  simulationClockWorker=worker;
+  worker.onmessage=function(event){
+   var message=event.data;
+   if(simulationClockWorker!==worker||!message||message.type!=="tick"||
+      message.generation!==simulationClockGeneration)return;
+   simulationClockTicks++;
+   try{advanceSimulation(message.now)}
+   finally{
+    try{worker.postMessage({type:"ack",generation:message.generation})}
+    catch(error){if(window.console&&console.warn)console.warn("Unable to acknowledge the background simulation clock.",error)}
+   }
+  };
+  worker.onerror=function(event){
+   if(simulationClockWorker!==worker)return;
+   simulationClockWorker=null;
+   simulationClockGeneration++;
+   if(window.GravityFrameClock&&typeof window.GravityFrameClock.reset==="function")
+    window.GravityFrameClock.reset();
+   try{worker.terminate()}catch(_){}
+   if(window.console&&console.warn)
+    console.warn("Background simulation clock stopped; foreground animation scheduling will continue.",event&&event.message||"Worker error");
+  };
+  worker.postMessage({type:running?"start":"stop",generation:simulationClockGeneration});
+  return true;
+ }catch(error){
+  simulationClockWorker=null;
+  if(window.GravityFrameClock&&typeof window.GravityFrameClock.reset==="function")
+   window.GravityFrameClock.reset();
+  if(window.console&&console.warn)console.warn("Background simulation clock unavailable; foreground animation scheduling will continue.",error);
+  return false;
+ }
+}
+
+window.GravitySimulationClock={
+ active:function(){return !!simulationClockWorker},
+ ticks:function(){return simulationClockTicks}
+};
+
+function loop(now){
+ /* Physics requests come from the dedicated clock Worker on the production page.
+    requestAnimationFrame is retained for drawing and for non-production fallbacks. */
+ if(!simulationClockWorker)advanceSimulation(now);
+ syncSpeedUI(now);
 var f=$("follow").value,c=null;if(f==="com"){c=com();view.cx=c.x+followOffset.x;view.cy=c.y+followOffset.y;view.cz=c.z+followOffset.z}else if(f==="sel"&&fsel()){var fb=fsel();view.cx=fb.x+followOffset.x;view.cy=fb.y+followOffset.y;view.cz=fb.z+followOffset.z}
 draw(c);/* Rebuilding the panels is costly for the page: 5 times a second is enough. */if(!(now-infoAt<200)){infoAt=now;info()}requestAnimationFrame(loop)}
 
@@ -790,8 +861,8 @@ $("upd").onclick=function(){applySelectedUpdate(false)};
 $("del").onclick=function(){if(!sel)return;var before=com();bodies=bodies.filter(function(b){return b!==sel});holdCamera(before);sel=null;accOK=false;info()};
 $("bodyScale").oninput=function(){bodySizeScale=+this.value;$("bodyScaleVal").textContent=bodySizeScale.toFixed(1)+"×"};
 $("speed").oninput=syncSpeedUI;
-$("play").onclick=function(){running=!running;$("play").textContent=running?"Pause":"Play"};
-$("step").onclick=function(){running=false;$("play").textContent="Play";step();collide();info()};
+$("play").onclick=function(){setSimulationRunning(!running)};
+$("step").onclick=function(){setSimulationRunning(false);step();collide();info()};
 $("reset").onclick=function(){if(isEmptySpace){startEmpty();return}var k=pre.value||(presets[currentPreset]?currentPreset:firstSystemPresetName());if(k)load(k,selectedPhysicsModel,selectedZonalHarmonics)};
 $("zin").onclick=function(){zoomAt(W/2,H/2,1.4)};$("zout").onclick=function(){zoomAt(W/2,H/2,1/1.4)};$("fit").onclick=function(){$("follow").value="none";fit()};
 $("follow").onchange=function(){followed=null;if(this.value==="com"){/* keep the current view, then travel with the barycentre */var c=com();followOffset={x:view.cx-c.x,y:view.cy-c.y,z:view.cz-c.z}}else if(this.value==="sel")followOffset={x:0,y:0,z:0}};
@@ -918,7 +989,7 @@ if(!document.getElementById("wasmTestPanel")&&/^https?:$/.test(location.protocol
        maxBatchSteps:function(){var speedBatch=Math.max(1,Math.min(60,Math.ceil(+$("speed").value)*4));return bodies.length>=32?Math.min(speedBatch,4):speedBatch},
       onError:function(message){
         runtimeExecutionBackend="wasm-worker-error";
-        running=false;$("play").textContent="Play";
+        setSimulationRunning(false);
         if(window.console&&console.warn)console.warn("WebAssembly physics Worker paused; press Reset to restart it.",message);
       },
       onRecover:function(message){
@@ -928,14 +999,14 @@ if(!document.getElementById("wasmTestPanel")&&/^https?:$/.test(location.protocol
     window.GravityStepper=runtimeStepper;
     runtimeExecutionBackend=runtimeStepper.setActive(true)?"wasm-worker":"wasm-worker-error";
     if(runtimeExecutionBackend==="wasm-worker-error"){
-      running=false;$("play").textContent="Play";
+      setSimulationRunning(false);
     }
   }catch(error){
     runtimeExecutionBackend="wasm-worker-error";
-    running=false;$("play").textContent="Play";
+    setSimulationRunning(false);
     if(window.console&&console.warn)console.warn("WebAssembly physics Worker could not start; simulation paused.",error);
   }
 }
 if(window.initUserPresetsUI)window.initUserPresetsUI(window.GravitySimulator);
-colors();resize();syncCameraUI();syncSpeedUI();load(pre.value);requestAnimationFrame(loop);
+colors();resize();syncCameraUI();syncSpeedUI();load(pre.value);startSimulationClockWorker();requestAnimationFrame(loop);
 })();

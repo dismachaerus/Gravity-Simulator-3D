@@ -35,6 +35,21 @@
   root.createGravityWorkerStepper = function (config) {
     var worker = null, pending = null, applying = null, queuedSteps = 0, nextId = 0;
     var on = false, failed = false, generation = 0, watchdogTimer = null;
+    var applyMessageChannel = null, applyMessageCallbacks = Object.create(null), nextApplyMessageId = 0;
+    try {
+      if (typeof root.MessageChannel === "function") {
+        applyMessageChannel = new root.MessageChannel();
+        applyMessageChannel.port1.onmessage = function (event) {
+          var callback = applyMessageCallbacks[event.data];
+          if (callback) {
+            delete applyMessageCallbacks[event.data];
+            callback();
+          }
+        };
+      }
+    } catch (_) {
+      applyMessageChannel = null;
+    }
     /* Learn the slowest recent progress interval and give real workloads proportional
        headroom. The estimate survives batch boundaries for this Worker session. */
     var adaptiveProgressIntervalMs = null;
@@ -105,6 +120,10 @@
       if (!state) return;
       if (state.fallbackTimer !== null) clearTimeout(state.fallbackTimer);
       state.fallbackTimer = null;
+      if (state.channelToken !== null) {
+        delete applyMessageCallbacks[state.channelToken];
+        state.channelToken = null;
+      }
       state.scheduled = false;
       state.scheduleToken++;
     }
@@ -263,7 +282,8 @@
         expected: null,
         scheduled: false,
         scheduleToken: 0,
-        fallbackTimer: null
+        fallbackTimer: null,
+        channelToken: null
       };
       applySlice(applying);
     }
@@ -281,6 +301,10 @@
       function run() {
         if (fired) return;
         fired = true;
+        if (state.channelToken !== null) {
+          delete applyMessageCallbacks[state.channelToken];
+          state.channelToken = null;
+        }
         clearTimeout(fallbackTimer);
         if (state.fallbackTimer === fallbackTimer) state.fallbackTimer = null;
         if (applying !== state || pending !== state.job ||
@@ -291,6 +315,17 @@
 
       var fallbackTimer = setTimeout(run, delay);
       state.fallbackTimer = fallbackTimer;
+      if (applyMessageChannel) {
+        var channelToken = ++nextApplyMessageId;
+        state.channelToken = channelToken;
+        applyMessageCallbacks[channelToken] = run;
+        try {
+          applyMessageChannel.port2.postMessage(channelToken);
+        } catch (_) {
+          delete applyMessageCallbacks[channelToken];
+          state.channelToken = null;
+        }
+      }
       if (typeof root.requestAnimationFrame === "function") {
         try { root.requestAnimationFrame.call(root, run); }
         catch (_) { run(); }
