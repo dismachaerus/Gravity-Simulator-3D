@@ -30,9 +30,7 @@ R_{ij}=R_i+R_j,
 d_{ij}=\max(r_{ij},R_{ij}).
 ```
 
-This keeps the Newtonian pair force finite through a physical-radius overlap without merging bodies during orbital evolution. Outside contact, the original inverse-square force is unchanged.
-
-Merging is a separate user-placement action in both Newtonian and EIH modes. When a user adds a body or edits/moves one so its X, Y and Z coordinates exactly match another body's coordinates, they merge immediately, whether **Merge on collision** is checked or unchecked. The simulator never merges bodies merely because their physical radii overlap or their natural trajectories bring them together. The checkbox controls only Newtonian contact softening: checked disables it, unchecked enables it. EIH remains unsoftened.
+This keeps the Newtonian pair force finite through an overlap without merging the bodies. Outside contact, the original inverse-square force is unchanged. With **Merge on collision enabled**, the existing collision-merging behavior remains in effect instead of this contact-softening safeguard. EIH remains unsoftened.
 
 The acceleration of body $i$ is the sum of the contributions from every other body:
 
@@ -100,7 +98,7 @@ The current model constants are:
 |---|---:|
 | Gravitational constant, $G$ | $1$ |
 | Integration timestep, $\Delta t$ | $0.01$ simulation time units |
-| Newtonian contact softening | Activated only inside the pair's physical contact radius when Merge on collision is off; exact-placement merging is independent |
+| Newtonian contact softening | Activated only inside the pair's physical contact radius when Merge on collision is off |
 | EIH contact softening | None; EIH retains its unsoftened point-mass field |
 
 The original toy presets use dimensionless model units. The application does not silently reinterpret arbitrary dimensionless presets as SI, AU, Earth-mass, or day units; the Solar System preset supplies its own physical unit conversions.
@@ -179,7 +177,7 @@ The browser application exposes two selectable physics models and a selectable K
 
 ### Production browser engines
 
-- **Newtonian gravity (default):** pairwise Newtonian gravity with KDK leapfrog integration. When Merge on collision is off, pair-specific softening is applied only inside each pair's physical contact radius; at ordinary separations the force remains unsoftened. User placement or position edits merge bodies only at exactly identical X, Y and Z coordinates, regardless of the checkbox. The Simulation panel's KDK dropdown selects 8, 16, 32 or 64 substeps per outer timestep (8 by default). In the Solar System preset, the optional planetary zonal-gravity setting adds the supported Newtonian-order J2/J4/J6 terms.
+- **Newtonian gravity (default):** pairwise Newtonian gravity with KDK leapfrog integration. When Merge on collision is off, a pair-specific softening is applied only inside that pair's physical contact radius; at ordinary separations the force remains unsoftened. The Simulation panel's KDK dropdown selects 8, 16, 32 or 64 substeps per outer timestep (8 by default). In the Solar System preset, the optional planetary zonal-gravity setting adds the supported Newtonian-order J2/J4/J6 terms.
 - **Relativistic gravity — EIH 1PN:** the N-body Einstein–Infeld–Hoffmann point-mass equations through first post-Newtonian order in harmonic barycentric coordinates. The browser engine uses implicit kick-drift-kick (KDK) integration with the selected 8, 16, 32 or 64 substeps per outer timestep. Because EIH acceleration depends on velocity, the final half-kick is solved with exactly two fixed-point (Picard) iterations at every substep; the iteration count is not user-selectable.
 
 EIH 1PN is a weak-field, slow-motion approximation to General Relativity, not an exact relativistic spacetime solver. The current browser EIH path uses unsoftened point-mass forces. The Newtonian softening parameter is not applied in EIH mode, so close approaches or overlapping point masses can make the approximation inaccurate or singular. The Solar System preset can retain its optional Newtonian-order planetary J2/J4/J6 corrections when switching to EIH. In EIH mode these multipoles are added to the 1PN point-mass field as a hybrid approximation; they do not include post-Newtonian multipole coupling terms.

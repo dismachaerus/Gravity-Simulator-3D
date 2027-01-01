@@ -26,10 +26,10 @@ function syncPhysicsModelUI(){
  if(zonalInput)zonalInput.checked=selectedZonalHarmonics;
  if(zonalHint){zonalHint.hidden=!showZonalControl;zonalHint.style.display=showZonalControl?"":"none"}
  if(hint)hint.textContent=model==="eih1pn"
-  ?"Full N-body EIH 1PN point-mass gravity. Exact-coordinate user placement merges bodies in either checkbox state. Uses unsoftened implicit KDK with "+selectedKdkSubsteps+" substeps per outer timestep and exactly 2 final-kick Picard iterations; this is not exact General Relativity."
+  ?"Full N-body EIH 1PN point-mass gravity. Uses unsoftened implicit KDK with "+selectedKdkSubsteps+" substeps per outer timestep and exactly 2 final-kick Picard iterations; this is not exact General Relativity."
   :(zonalAvailable&&selectedZonalHarmonics
-    ?"Newtonian gravity with planetary oblateness and fixed spin-axis zonal harmonics (J2/J4/J6 where available). Exact-coordinate user placement merges in either checkbox state; contact-radius softening is enabled only when Merge on collision is off. KDK uses "+selectedKdkSubsteps+" substeps per outer timestep."
-    :"Newtonian point-mass gravity is unsoftened outside physical contact. Exact-coordinate user placement merges in either checkbox state; contact-radius softening is enabled only when Merge on collision is off. KDK uses "+selectedKdkSubsteps+" substeps per outer timestep.");
+    ?"Newtonian gravity with planetary oblateness and fixed spin-axis zonal harmonics (J2/J4/J6 where available). With Merge on collision off, pair-specific softening acts only inside physical contact radii; KDK uses "+selectedKdkSubsteps+" substeps per outer timestep."
+    :"Newtonian point-mass gravity is unsoftened outside physical contact. With Merge on collision off, pair-specific softening acts only inside the sum of physical collision radii; KDK uses "+selectedKdkSubsteps+" substeps per outer timestep.");
  if(substepsHint)substepsHint.textContent=selectedKdkSubsteps===64
   ?"64 substeps selected: the highest available integration resolution and eight times as many substeps as the 8-step default. This is the most computationally expensive option. EIH still uses exactly two final-kick Picard iterations per substep."
   :selectedKdkSubsteps+" substeps selected. Higher counts divide the same outer timestep more finely but require more force evaluations. 64 is the most computationally expensive option; EIH always uses exactly two final-kick Picard iterations per substep.";
@@ -191,8 +191,8 @@ function accel(){
  if(!model||typeof model.computeAccelerations!=="function")throw new Error("Invalid active physics model.");
  var collision=activePresetSettings().collision||{};
  var contactModel=collision.model==="mergeOverlap";
- var mergeChecked=contactModel&&!!$("merge").checked;
- var softenAtContact=q.model==="newtonian"&&contactModel&&!mergeChecked;
+ var mergeEnabled=contactModel&&!!$("merge").checked;
+ var softenAtContact=q.model==="newtonian"&&contactModel&&!mergeEnabled;
  var scale=Number.isFinite(+collision.massRadiusScale)?+collision.massRadiusScale:0;
  var contactRadii=softenAtContact?bodies.map(function(body){
   return body.solidRadius!=null?body.solidRadius:scale*Math.cbrt(body.m);
@@ -205,15 +205,12 @@ function accel(){
  });
  accOK=true;
 }
-/* Integrators retain this callback for compatibility; orbital evolution never merges bodies. */
-function collide(){}
-function mergeCoincidentBodies(placedBody){
+function collide(){
+ if(!$("merge").checked)return;
  var q=activePresetSettings().collision||{},model=window.GravityCollisionModels[q.model];
- if(!model||typeof model.resolve!=="function")return false;
- var result=model.resolve({bodies:bodies,selected:sel,followed:followed,massRadiusScale:q.massRadiusScale,triggerBody:placedBody});
- if(!result||!result.changed)return false;
- bodies=result.bodies;sel=result.selected;followed=result.followed;accOK=false;
- return true;
+ if(!model||typeof model.resolve!=="function")return;
+ var result=model.resolve({bodies:bodies,selected:sel,followed:followed,massRadiusScale:q.massRadiusScale});
+ if(!result)return;bodies=result.bodies;sel=result.selected;followed=result.followed;if(result.changed)accOK=false;
 }
 function step(){
  var q=activeIntegrationSettings(),config=activeIntegratorConfiguration(),integrator=window.GravityIntegrators[config.method];
@@ -636,20 +633,6 @@ function hideHand(){if(handTimer){clearTimeout(handTimer);handTimer=null}handEl.
 var handEl=$("handCursor");
 function showHand(p,closed,fadeAfter){if(!handEl)return;if(handTimer){clearTimeout(handTimer);handTimer=null}handEl.style.left=(p[0]-5)+"px";handEl.style.top=(p[1]-2)+"px";handEl.classList.toggle("closed",!!closed);handEl.classList.add("visible");if(fadeAfter>0)handTimer=setTimeout(hideHand,fadeAfter)}
 function pick(px,py){var best=null,bd=1e9;bodies.forEach(function(b){var p=w2s(b.x,b.y,b.z);if(p[3]<=0||isHidden(b))return;var d=Math.hypot(p[0]-px,p[1]-py);if(d<bd&&d<Math.max(16,drawnRadius(b)*p[2]+6)){bd=d;best=b}});return best}
-/* A deliberate drop on a body's centre snaps to its exact 3D coordinates.
-   The small screen-space tolerance compensates for pointer precision only;
-   physical radii and ordinary overlap never participate in merging. */
-function exactPlacementTarget(px,py,planeZ,exclude){
- var best=null,nearest=4;
- bodies.forEach(function(b){
-  if(b===exclude||b.z!==planeZ||isHidden(b))return;
-  var projected=w2s(b.x,b.y,b.z);
-  if(!Number.isFinite(projected[0])||projected[3]<=0)return;
-  var distance=Math.hypot(projected[0]-px,projected[1]-py);
-  if(distance<=nearest){nearest=distance;best=b}
- });
- return best;
-}
 cv.addEventListener("contextmenu",function(e){e.preventDefault()});
 cv.addEventListener("pointerdown",function(e){cv.setPointerCapture(e.pointerId);var p=pos(e);showHand(p,true,0);ptrs.set(e.pointerId,p);
 if(ptrs.size===2){drag=null;var a=Array.from(ptrs.values());pinch=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);pinchMid=[(a[0][0]+a[1][0])/2,(a[0][1]+a[1][1])/2];return}
@@ -674,26 +657,14 @@ else setCamera(clamp(camera.yaw+dx*.45,-180,180),clamp(camera.pitch-dy*.45,-90,9
 }else if(drag.moved>4){panBy(dx,dy)}drag.last=p}
 });
 function up(e){var p=pos(e);ptrs.delete(e.pointerId);showHand(p,false,750);if(ptrs.size<2)pinch=0;if(!drag)return;
-if(drag.mode==="place"){
- var planeZ=+$("z").value||0,w=s2w(drag.sx,drag.sy,planeZ),v=s2w(p[0],p[1],planeZ);
- var placeTarget=exactPlacementTarget(drag.sx,drag.sy,planeZ,null);
- if(placeTarget){w=[placeTarget.x,placeTarget.y];planeZ=placeTarget.z;v=s2w(p[0],p[1],planeZ)}
- addBody(w[0],w[1],planeZ,(v[0]-w[0])*0.1,(v[1]-w[1])*0.1,+$("vz").value||0);
-}
+if(drag.mode==="place"){var planeZ=+$("z").value||0,w=s2w(drag.sx,drag.sy,planeZ),v=s2w(p[0],p[1],planeZ);addBody(w[0],w[1],planeZ,(v[0]-w[0])*0.1,(v[1]-w[1])*0.1,+$("vz").value||0)}
 else if(drag.mode==="move-selected"&&sel&&bodies.indexOf(sel)>=0&&drag.moved>4){
  var start=s2w(drag.sx,drag.sy,drag.planeZ),end=s2w(p[0],p[1],drag.planeZ);
  if(start.every(Number.isFinite)&&end.every(Number.isFinite)){
   var pending={m:$("m").value,name:$("name").value,vx:$("vx").value,vy:$("vy").value,vz:$("vz").value};
-  var dropTarget=exactPlacementTarget(p[0],p[1],drag.planeZ,sel);
-  if(dropTarget){
-   $("x").value=String(dropTarget.x);
-   $("y").value=String(dropTarget.y);
-   $("z").value=String(dropTarget.z);
-  }else{
-   $("x").value=String(sel.x+end[0]-start[0]);
-   $("y").value=String(sel.y+end[1]-start[1]);
-   $("z").value=String(drag.planeZ);
-  }
+  $("x").value=String(sel.x+end[0]-start[0]);
+  $("y").value=String(sel.y+end[1]-start[1]);
+  $("z").value=String(drag.planeZ);
   applySelectedUpdate(true);
   ["m","name","vx","vy","vz"].forEach(function(k){$(k).value=pending[k]});
  }
@@ -740,11 +711,10 @@ function addBody(x,y,z,vx,vy,vz){
   b.tr=[[x,y,z,c.x,c.y,c.z]];
   b.anchor={until:0,at:[x,y,z]};
   sel=b;
-  mergeCoincidentBodies(b);
   accOK=false;
   if($("follow").value==="sel"){
     followOffset={x:0,y:0,z:0};
-    view.cx=sel.x;view.cy=sel.y;view.cz=sel.z;
+    view.cx=b.x;view.cy=b.y;view.cz=b.z;
   }
   fillForm();
   info();
@@ -785,15 +755,13 @@ if(!positionOnly){
 }
 ["x","y","z"].forEach(function(k){if(edited(k)){sel[k]=+$(k).value||0;moved=true}});
 if(!positionOnly)["vx","vy","vz"].forEach(function(k){if(edited(k))sel[k]=+$(k).value||0});
-/* Mark the moved body before merging, since it may be absorbed by a more massive body. */
-if(moved)sel.anchor={until:sel.tr.length,at:[sel.x,sel.y,sel.z]};
-if(moved)mergeCoincidentBodies(sel);
 /* Preserve old samples. Insert one synchronized state at the edit instant and
    split any path whose body or camera reference frame jumps. */
 accOK=false;holdCamera(before);
 if(moved||massChanged){
  /* Follow selected: view all earlier history from the new position, as Add does. */
  window.GravityTrails.commit();
+ if(moved)sel.anchor={until:sel.tr.length,at:[sel.x,sel.y,sel.z]};
  /* Barycentre view: move the stored barycentres with the jump so old trails stay attached. */
  var after=com(),jx=after.x-before.x,jy=after.y-before.y,jz=after.z-before.z;
  bodies.forEach(function(q){q.tr.forEach(function(p){p[3]+=jx;p[4]+=jy;p[5]+=jz})});
@@ -836,7 +804,7 @@ window.GravitySimulator={
   /* Legacy fixed-width state hook retained for the isolated test harness. */
   applyStep:function(values,fields,timeStep){
     var at=0;bodies.forEach(function(b){fields.forEach(function(k){b[k]=values[at++]})});
-    t+=timeStep;recordTrailSamples();accOK=true;return true;
+    t+=timeStep;recordTrailSamples();var count=bodies.length;accOK=true;collide();return bodies.length===count;
   },
   /* Apply one complete outer-step result. The Worker performs the same inner-substep
      collision checks; this final collision mirrors loop()'s post-step collision pass. */
@@ -878,7 +846,7 @@ window.GravitySimulator={
     sel=selectedId!=null?nextById[selectedId]||null:null;
     followed=followedId!=null?nextById[followedId]||null:null;
     accOK=state.accelerationIsValid===true;
-    t+=timeStep;recordTrailSamples();
+    t+=timeStep;recordTrailSamples();collide();
     return true;
   },
   snapshot:function(){
@@ -903,8 +871,8 @@ function runtimeWorkerOptions(){
   var collision=activePresetSettings().collision||{};
   var speedOfLight=model&&typeof model.speedOfLightFor==="function"
     ?model.speedOfLightFor({settings:physics,units:units}):1000;
-  var mergeChecked=!!$("merge").checked&&collision.model==="mergeOverlap";
-  var softenAtContact=physics.model==="newtonian"&&collision.model==="mergeOverlap"&&!mergeChecked;
+  var mergeOnCollision=!!$("merge").checked&&collision.model==="mergeOverlap";
+  var softenAtContact=physics.model==="newtonian"&&collision.model==="mergeOverlap"&&!mergeOnCollision;
   return{
     model:physics.model,timeStep:integration.timeStep,substeps:configuration.substeps,
     fixedPointIterations:configuration.fixedPointIterations,
@@ -914,6 +882,7 @@ function runtimeWorkerOptions(){
     softening:collision.model==="mergeOverlap"&&physics.model==="newtonian"?0:(Number.isFinite(+physics.softening)?+physics.softening:0),
     speedOfLight:speedOfLight,zonalHarmonics:physics.zonalHarmonics===true,
     accelerationIsValid:accOK,
+    mergeOnCollision:mergeOnCollision,
     softenAtContact:softenAtContact,
     massRadiusScale:Number.isFinite(+collision.massRadiusScale)?+collision.massRadiusScale:0
   };

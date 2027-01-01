@@ -67,36 +67,26 @@ function runWorker(worker, message) {
       console.log(model + ": Worker matches direct C++ calls");
     }
 
-    const overlappingBodies = make();
-    overlappingBodies[1].x = 0.1;
-    const overlapReply = await runWorker(worker, {
-      id: "physical-overlap-does-not-merge", steps: 1, folder,
-      bodies: overlappingBodies,
+    const collisionBodies = make();
+    collisionBodies[1].x = 0.1;
+    const collisionReply = await runWorker(worker, {
+      id: "collision", steps: 1, folder,
+      bodies: collisionBodies,
       options: { model:"newtonian", timeStep:0.01, substeps:8, fixedPointIterations:0,
         G:0, softening:0, speedOfLight:1e5, zonalHarmonics:false,
         accelerationIsValid:false, mergeOnCollision:true, massRadiusScale:1.2 }
     });
-    assert.ifError(overlapReply.error);
-    assert.strictEqual(overlapReply.states[0].bodyCount, 64,
-      "Physical-radius overlap must never trigger an automatic Worker merge.");
-    assert.deepStrictEqual(overlapReply.states[0].merges, []);
-
-    const coincidentBodies = make();
-    coincidentBodies[1].x = 0;
-    coincidentBodies[1].y = 0;
-    coincidentBodies[1].z = 0;
-    const coincidentReply = await runWorker(worker, {
-      id: "coincident-orbit-state-does-not-merge", steps: 1, folder,
-      bodies: coincidentBodies,
-      options: { model:"newtonian", timeStep:0.01, substeps:1, fixedPointIterations:0,
-        G:0, softening:0, speedOfLight:1e5, zonalHarmonics:false,
-        accelerationIsValid:false, mergeOnCollision:true, softenAtContact:true, massRadiusScale:1.2 }
-    });
-    assert.ifError(coincidentReply.error);
-    assert.strictEqual(coincidentReply.states[0].bodyCount, 64,
-      "Exact coincidence during orbital evolution must not merge without a user placement event.");
-    assert.deepStrictEqual(coincidentReply.states[0].merges, []);
-    console.log("Worker automatic overlap/coincidence merging disabled: passed");
+    assert.ifError(collisionReply.error);
+    assert.strictEqual(collisionReply.states[0].bodyCount, 63,
+      "The Worker must preserve merge-on-collision inside the KDK substeps.");
+    assert(collisionReply.packed instanceof ArrayBuffer);
+    const collisionPacked = new Float64Array(collisionReply.packed);
+    assert.strictEqual(collisionPacked[collisionReply.states[0].offset], 1);
+    assert.deepStrictEqual(collisionReply.states[0].merges, [{ removedId: 2, survivorId: 1 }],
+      "The Worker must report generic merge remapping, without selection or camera state.");
+    assert(!Object.prototype.hasOwnProperty.call(collisionReply.states[0], "selectedId"));
+    assert(!Object.prototype.hasOwnProperty.call(collisionReply.states[0], "followedId"));
+    console.log("Worker collision merge events (camera-independent protocol): passed");
 
     const contactPair = [
       {id:901,m:1,x:0,y:0,z:0,vx:0,vy:0,vz:0,ax:0,ay:0,az:0},
@@ -110,7 +100,7 @@ function runWorker(worker, message) {
     });
     assert.ifError(contactSoftened.error);
     assert.strictEqual(contactSoftened.states[0].bodyCount,2,
-      "Newtonian contact softening must not trigger a body merge.");
+      "Contact softening must not merge bodies when Merge on collision is disabled.");
     const contactPacked = new Float64Array(contactSoftened.packed);
     const contactOffset = contactSoftened.states[0].offset;
     const contactAx = contactPacked[contactOffset + 8];

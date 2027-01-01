@@ -131,8 +131,8 @@
         options: function () {
           var snapshot = sim.snapshot(), c = physicsContext(snapshot.bodies, snapshot);
           var collision = c.definition.settings.collision || {};
-          var mergeChecked=$("merge").checked&&collision.model==="mergeOverlap";
-          var softenAtContact=snapshot.physicsModel==="newtonian"&&collision.model==="mergeOverlap"&&!mergeChecked;
+          var mergeOnCollision=$("merge").checked&&collision.model==="mergeOverlap";
+          var softenAtContact=snapshot.physicsModel==="newtonian"&&collision.model==="mergeOverlap"&&!mergeOnCollision;
           return { model: snapshot.physicsModel, timeStep: c.timeStep, substeps: selectedSubsteps(snapshot.physicsModel),
             fixedPointIterations: selectedIterations(),
             threads: root.GravityCpu ? root.GravityCpu.threads(snapshot.physicsModel, snapshot.bodies.length, c.zonalHarmonics) : 1,
@@ -140,7 +140,8 @@
             G: c.G, softening: c.softening, speedOfLight: c.speedOfLight,
             zonalHarmonics: c.zonalHarmonics,
             accelerationIsValid: snapshot.accelerationIsValid,
-            softenAtContact: softenAtContact, massRadiusScale: c.massRadiusScale };
+            mergeOnCollision: mergeOnCollision, softenAtContact: softenAtContact,
+            massRadiusScale: c.massRadiusScale };
         },
         /* Bounded batches reduce message overhead; camera input remains on the main thread. */
         maxBatchSteps: function () {
@@ -186,8 +187,8 @@
     var collision = settings.collision || {};
     var softening = Number.isFinite(+physics.softening) ? +physics.softening : 0;
     if (snapshot.physicsModel === "newtonian" && collision.model === "mergeOverlap") softening = 0;
-    var mergeChecked = $("merge").checked && collision.model === "mergeOverlap";
-    var softenAtContact = snapshot.physicsModel === "newtonian" && collision.model === "mergeOverlap" && !mergeChecked;
+    var mergeOnCollision = $("merge").checked && collision.model === "mergeOverlap";
+    var softenAtContact = snapshot.physicsModel === "newtonian" && collision.model === "mergeOverlap" && !mergeOnCollision;
     var massRadiusScale = Number.isFinite(+collision.massRadiusScale) ? +collision.massRadiusScale : 0;
     var speedOfLight = 1000;
 
@@ -345,7 +346,7 @@
       ? engine + " EIH 1PN KDK · " + substeps + " substeps · " + iterations +
         " fixed-point iterations. J2/J4/J6, when enabled, are Newtonian-order additions to the EIH point-mass field."
       : engine + " Newtonian KDK · " + substeps +
-        " substeps. Exact-coordinate user placement merges bodies in either checkbox state; Newtonian contact softening is used only when Merge on collision is off. J2/J4/J6 remain optional.";
+        " substeps. Contact-radius softening is used only in Newtonian mode when Merge on collision is off; J2/J4/J6 remain optional.";
   }
 
   function syncTestPanel() {
