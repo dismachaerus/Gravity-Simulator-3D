@@ -13,7 +13,9 @@ const EXPECTED_PRESETS = [
 ];
 
 (async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({
+    headless: process.env.GRAVITY_SMOKE_HEADFUL !== "1"
+  });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
   const pageErrors = [];
@@ -197,6 +199,8 @@ const EXPECTED_PRESETS = [
         "The dedicated clock Worker must continue ticking while the page is hidden.");
       assert(afterBackgroundRun.time > beforeBackgroundRun.time,
         "The physics Worker must continue advancing simulation time while the page is hidden.");
+    } else if (process.env.GRAVITY_SMOKE_HEADFUL === "1") {
+      assert.fail("Headed Chromium did not mark the simulator tab hidden after bringing the second tab forward.");
     } else {
       console.log("Skipped hidden-tab progress assertion: this headless Chromium session did not mark the first page hidden.");
     }
