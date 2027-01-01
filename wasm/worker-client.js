@@ -181,8 +181,13 @@
       return recordQueuedSteps(steps) > 0;
     }
 
-    function fail(message) {
+    function fail(message, additionalUncommittedSteps) {
       if (failed) return;
+      var fallbackSteps = Number(additionalUncommittedSteps);
+      if (!Number.isFinite(fallbackSteps) || fallbackSteps < 0) fallbackSteps = 0;
+      fallbackSteps = Math.floor(fallbackSteps);
+      if (pending) fallbackSteps += remainingPendingSteps();
+      fallbackSteps += queuedSteps;
       failed = true;
       on = false;
       clearWatchdog();
@@ -195,7 +200,8 @@
       try { if (old) old.terminate(); } catch (_) {}
       discardFallback();
       discardReplacement();
-      if (typeof config.onError === "function") config.onError(message);
+      /* Transfer every uncommitted outer step to the caller's fallback backend. */
+      if (typeof config.onError === "function") config.onError(message, fallbackSteps);
     }
 
     function handleMessage(event) {
@@ -221,12 +227,12 @@
         return;
       }
       clearWatchdog();
-      pending = null;
       if (reply.error) {
-        stats.cancelledSteps += job.steps;
+        /* Leave the job attached so fail() can transfer its entire uncommitted debt. */
         fail(reply.error);
         return;
       }
+      pending = null;
 
       var snapshot, currentOptions, currentFolder;
       try {
@@ -235,7 +241,7 @@
         currentFolder = executionFolder();
       } catch (error) {
         stats.cancelledSteps += job.steps;
-        fail(error && error.message ? error.message : String(error));
+        fail(error && error.message ? error.message : String(error), job.steps);
         return;
       }
 
@@ -270,7 +276,7 @@
         }
       } catch (error) {
         stats.cancelledSteps += job.steps;
-        fail(error && error.message ? error.message : String(error));
+        fail(error && error.message ? error.message : String(error), job.steps);
         return;
       }
       pending = job; /* no new request until this batch has been applied */
@@ -342,7 +348,7 @@
         stats.cancelledSteps += job.steps - state.next;
         pending = null;
         cancelApply();
-        fail(error && error.message ? error.message : String(error));
+        fail(error && error.message ? error.message : String(error), job.steps - state.next);
         return;
       }
       if (!on || !config.sim.isRunning()) {
@@ -375,7 +381,7 @@
         stats.cancelledSteps += job.steps - next;
         pending = null;
         cancelApply();
-        fail(error && error.message ? error.message : String(error));
+        fail(error && error.message ? error.message : String(error), job.steps - next);
         return;
       }
       stats.completedSteps += next - first;
@@ -387,7 +393,7 @@
           stats.cancelledSteps += job.steps - next;
           pending = null;
           cancelApply();
-          fail(error && error.message ? error.message : String(error));
+          fail(error && error.message ? error.message : String(error), job.steps - next);
           return;
         }
         scheduleApply(state);
