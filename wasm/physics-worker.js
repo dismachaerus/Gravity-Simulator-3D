@@ -160,7 +160,20 @@ self.onmessage = async function (event) {
     }
 
     debugMulticore(request, "bridge-load-start", { folder: request.folder || "dist-simd" });
-    var bridge = await threadedBridge(request.folder || "dist-simd", request.options.threads);
+    var bridge;
+    try {
+      bridge = await threadedBridge(request.folder || "dist-simd", request.options.threads);
+    } catch (error) {
+      /* Distinguish a Wasm module that cannot initialize from a later physics-step
+         failure. The main thread may use JavaScript only for this startup condition. */
+      self.postMessage({
+        id: request.id,
+        generation: request.generation,
+        errorStage: "wasm-init",
+        error: String(error && error.message || error)
+      });
+      return;
+    }
     var threadedModule = modules["dist-mt"];
     var threadedModuleLoaded = !!(threadedModule && bridges["dist-mt"]);
     var dispatchesBefore = threadedModuleLoaded
