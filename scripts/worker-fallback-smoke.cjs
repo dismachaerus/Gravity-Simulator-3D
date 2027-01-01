@@ -8,6 +8,76 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
   const browser = await chromium.launch({ headless: true });
   const pageErrors = [];
 
+  async function runWatchdogScenario(browser, pageErrors) {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    page.on("pageerror", error => pageErrors.push("watchdog: " + (error.stack || error.message)));
+    await page.addInitScript(() => {
+      const NativeWorker = window.Worker;
+      let instances = 0;
+      function FrozenAfterReadyWorker() {
+        this.terminated = false;
+        this.onmessage = null;
+        this.onerror = null;
+        this.onmessageerror = null;
+        instances++;
+        window.__gravityPhysicsWorkerInstances = instances;
+      }
+      FrozenAfterReadyWorker.prototype.postMessage = function (message) {
+        if (!message || !Number.isInteger(message.steps)) return;
+        const worker = this;
+        setTimeout(() => {
+          if (worker.terminated || typeof worker.onmessage !== "function") return;
+          worker.onmessage({ data: {
+            type: "progress",
+            id: message.id,
+            generation: message.generation,
+            stage: "ready",
+            completedSteps: 0,
+            completedSubsteps: 0
+          }});
+          // Deliberately never send a result. The real watchdog must restart Wasm.
+        }, 0);
+      };
+      FrozenAfterReadyWorker.prototype.terminate = function () { this.terminated = true; };
+      function TestWorker(url, options) {
+        const resolved = new URL(String(url), document.baseURI);
+        if (!resolved.pathname.endsWith("/wasm/physics-worker.js")) return new NativeWorker(url, options);
+        return new FrozenAfterReadyWorker();
+      }
+      TestWorker.prototype = NativeWorker.prototype;
+      Object.setPrototypeOf(TestWorker, NativeWorker);
+      window.Worker = TestWorker;
+    });
+    try {
+      const response = await page.goto(new URL("index.html?fallbackMode=watchdog", BASE_URL).toString(),
+        { waitUntil: "domcontentloaded" });
+      assert(response && response.ok(), "watchdog: production page did not return HTTP success.");
+      await page.waitForFunction(() => {
+        const sim = window.GravitySimulator;
+        const stats = window.GravityStepper && window.GravityStepper.stats();
+        return sim && stats && stats.watchdogRestarts > 0;
+      }, null, { timeout: 20000 });
+      const state = await page.evaluate(() => ({
+        backend: window.GravitySimulator.executionBackend(),
+        running: window.GravitySimulator.isRunning(),
+        watchdogRestarts: window.GravityStepper.stats().watchdogRestarts,
+        workerRestarts: window.GravityStepper.stats().workerRestarts,
+        workerInstances: window.__gravityPhysicsWorkerInstances
+      }));
+      assert.equal(state.backend, "wasm-worker",
+        "A runtime freeze after Wasm ready must stay on the Wasm backend.");
+      assert.equal(state.running, true,
+        "A watchdog restart must not pause the simulation.");
+      assert(state.watchdogRestarts >= 1,
+        "The runtime watchdog did not detect the frozen Worker.");
+      assert(state.workerRestarts >= 1 && state.workerInstances >= 2,
+        "The watchdog must replace the stalled physics Worker.");
+      console.log("Wasm runtime-freeze watchdog check passed:", JSON.stringify(state));
+    } finally {
+      await page.close();
+    }
+  }
+
   async function runScenario(mode) {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     page.on("pageerror", error => pageErrors.push(mode + ": " + (error.stack || error.message)));
@@ -26,11 +96,25 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
         const worker = this;
         setTimeout(() => {
           if (worker.terminated || typeof worker.onmessage !== "function") return;
+          if (fallbackMode === "watchdog") {
+            worker.onmessage({
+              data: {
+                type: "progress",
+                id: message.id,
+                generation: message.generation,
+                stage: "ready",
+                completedSteps: 0,
+                completedSubsteps: 0
+              }
+            });
+            return; // Simulate a runtime freeze after Wasm has initialized.
+          }
           worker.onmessage({
             data: {
               id: message.id,
               generation: message.generation,
-              error: "Synthetic physics Worker failure for fallback regression."
+              errorStage: "wasm-init",
+              error: "Synthetic Wasm module initialization failure for fallback regression."
             }
           });
         }, 0);
@@ -39,11 +123,13 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
         this.terminated = true;
       };
 
+      window.__gravityPhysicsWorkerInstances = 0;
       function TestWorker(url, options) {
         const resolved = new URL(String(url), document.baseURI);
         if (!resolved.pathname.endsWith("/wasm/physics-worker.js")) {
           return new NativeWorker(url, options);
         }
+        window.__gravityPhysicsWorkerInstances++;
         if (fallbackMode === "startup") {
           throw new Error("Synthetic physics Worker startup failure for fallback regression.");
         }
@@ -182,7 +268,8 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
 
   try {
     await runScenario("startup");
-    await runScenario("runtime");
+    await runScenario("wasm-init");
+    await runWatchdogScenario(browser, pageErrors);
     assert.deepEqual(pageErrors, [], "Fallback browser test raised a page JavaScript error.");
   } finally {
     await browser.close();
