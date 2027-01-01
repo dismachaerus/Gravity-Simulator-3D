@@ -90,19 +90,6 @@ async function bridgeFor(folder) {
   return bridges[folder];
 }
 
-function collide(job, mergeEvents) {
-  if (!job.options.mergeOnCollision) return false;
-  var result = GravityCollisionModels.mergeOverlap.resolve({
-    bodies: job.bodies,
-    massRadiusScale: job.options.massRadiusScale
-  });
-  job.bodies = result.bodies;
-  if (mergeEvents && result.merges) {
-    Array.prototype.push.apply(mergeEvents, result.merges);
-  }
-  return result.changed === true;
-}
-
 self.onmessage = async function (event) {
   var request = event.data;
   if (request && request.type === "prepare-scalar") {
@@ -207,10 +194,10 @@ self.onmessage = async function (event) {
     }
 
     for (var step = 0; step < request.steps; step++) {
-      if (step > 0 && collide(job)) valid = false;
+      /* User-triggered exact-placement merges happen on the main thread.
+         Physics evolution itself never merges bodies. */
       var mergeEvents = [];
       for (var k = 0; k < options.substeps; k++) {
-        if (k > 0 && collide(job, mergeEvents)) valid = false;
         call.bodies = job.bodies;
         call.accelerationIsValid = valid;
         if (step === 0 && k === 0) debugMulticore(request, "first-native-call-start", { model: options.model });

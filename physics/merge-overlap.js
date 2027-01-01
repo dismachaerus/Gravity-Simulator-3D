@@ -14,33 +14,32 @@ function combineRadii(a,b,M){
  if(a.presetRadiusUnits!=null){var other=b.solidRadius!=null?b.solidRadius:b.presetRadiusUnits;a.presetRadiusUnits=solid!=null?solid:other!=null?join(a.presetRadiusUnits,other):a.presetRadiusUnits*Math.cbrt(M/a.m)}
  if(solid!=null)a.solidRadius=solid;
 }
-/* Cache the effective radii once per body instead of evaluating cbrt for every pair. */
-var radii=bodies.map(radius);
-var broadPhaseSlack=1+16*Number.EPSILON;
-for(i=0;i<bodies.length;i++){for(j=i+1;j<bodies.length;j++){
-a=bodies[i];b=bodies[j];
-var radiusSum=radii[i]+radii[j],radiusSum2=radiusSum*radiusSum;
-var dx=a.x-b.x,dy=a.y-b.y,dz=a.z-b.z;
-var distance2=dx*dx+dy*dy+dz*dz;
-/* Reject clearly separated pairs cheaply; Math.hypot retains the exact prior overlap decision near contact. */
-if(distance2>radiusSum2*broadPhaseSlack)continue;
-if(Math.hypot(dx,dy,dz)<radiusSum){
-var survivorIndex=i,removeIndex=j;
-if(b.m>a.m){swap=a;a=b;b=swap;survivorIndex=j;removeIndex=i}
-M=a.m+b.m;
-combineRadii(a,b,M);
-a.vx=(a.m*a.vx+b.m*b.vx)/M;a.vy=(a.m*a.vy+b.m*b.vy)/M;a.vz=(a.m*a.vz+b.m*b.vz)/M;
-a.x=(a.m*a.x+b.m*b.x)/M;a.y=(a.m*a.y+b.m*b.y)/M;a.z=(a.m*a.z+b.m*b.z)/M;a.m=M;
-if(selected===b)selected=a;
-if(followed===b)followed=a;
-merges.push({removedId:b.id,survivorId:a.id});
-bodies.splice(removeIndex,1);
-radii.splice(removeIndex,1);
-if(removeIndex<survivorIndex)survivorIndex--;
-radii[survivorIndex]=radius(a);
-changed=true;i=-1;break;
+/* Called only after a user explicitly adds or repositions a body.
+   Strict equality in X, Y and Z is intentional; physical-radius overlap is irrelevant. */
+var trigger=q.triggerBody||null;
+for(i=0;i<bodies.length;i++){
+ a=bodies[i];
+ if(trigger&&a!==trigger)continue;
+ for(j=0;j<bodies.length;j++){
+  if(i===j||(!trigger&&j<i))continue;
+  b=bodies[j];
+  if(!Number.isFinite(a.x)||!Number.isFinite(a.y)||!Number.isFinite(a.z)||
+     a.x!==b.x||a.y!==b.y||a.z!==b.z)continue;
+  var survivorIndex=i,removeIndex=j;
+  if(b.m>a.m){swap=a;a=b;b=swap;survivorIndex=j;removeIndex=i}
+  M=a.m+b.m;
+  combineRadii(a,b,M);
+  a.vx=(a.m*a.vx+b.m*b.vx)/M;a.vy=(a.m*a.vy+b.m*b.vy)/M;a.vz=(a.m*a.vz+b.m*b.vz)/M;
+  /* Positions are already exactly equal; retain that exact coordinate triple. */
+  if(selected===b)selected=a;
+  if(followed===b)followed=a;
+  if(trigger===b)trigger=a;
+  merges.push({removedId:b.id,survivorId:a.id});
+  bodies.splice(removeIndex,1);
+  if(removeIndex<survivorIndex)survivorIndex--;
+  changed=true;i=-1;break;
+ }
 }
-}}
 return{bodies:bodies,selected:selected,followed:followed,changed:changed,merges:merges};
 }};
 })(window);
