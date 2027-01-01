@@ -54,6 +54,7 @@ const bodies = [{ id: 1, m: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }];
 let running = true;
 let applied = 0;
 const errors = [];
+const startupErrors = [];
 const stepper = window.createGravityWorkerStepper({
   sim: {
     isRunning: () => running,
@@ -67,7 +68,8 @@ const stepper = window.createGravityWorkerStepper({
   }),
   maxBatchSteps: () => 2,
   watchdogTimeoutMs: 500,
-  onError: (message, uncommittedSteps) => errors.push({ message, uncommittedSteps })
+  onStartupError: (message, uncommittedSteps) => startupErrors.push({ message, uncommittedSteps }),
+  onError: message => errors.push(message)
 });
 
 function delay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
@@ -113,6 +115,10 @@ function latestMessage(worker) {
 
   stepper.request(7);
   const retryJob = latestMessage(secondWorker);
+  secondWorker.emit({
+    type: "progress", id: retryJob.id, generation: retryJob.generation,
+    stage: "ready", completedSteps: 0, completedSubsteps: 0
+  });
   assert(retryJob, "The restarted Worker must accept new physics requests.");
   await delay(550);
   assert.equal(workers.length, 3,
@@ -134,10 +140,10 @@ function latestMessage(worker) {
   thirdWorker.emit({ id: retriedJob.id, generation: retriedJob.generation, error: "synthetic Worker failure" });
   assert.equal(stepper.active(), false,
     "A fatal physics error must stop the failed Worker backend.");
-  assert.equal(errors.length, 1, "Fatal Worker errors must be reported to the host fallback.");
-  assert.equal(errors[0].message, "synthetic Worker failure");
-  assert.equal(errors[0].uncommittedSteps, 7,
-    "The host fallback must receive both uncommitted in-flight steps and queued steps.");
+  assert.equal(errors.length, 1, "An exhausted runtime recovery must be reported as a runtime error.");
+  assert.equal(errors[0], "synthetic Worker failure");
+  assert.equal(startupErrors.length, 0,
+    "A Worker that already reached ready must never invoke the JavaScript startup fallback.");
   assert.equal(stepper.reset(), true,
     "Reset must also recover the Worker after a fatal physics error.");
   assert.equal(stepper.active(), true);
@@ -256,6 +262,10 @@ function latestMessage(worker) {
   const threadedJob = latestMessage(threadedWorker);
   assert(threadedJob && threadedJob.options.threads === 4,
     "The first attempt must use the requested four-thread configuration.");
+  threadedWorker.emit({
+    type: "progress", id: threadedJob.id, generation: threadedJob.generation,
+    stage: "ready", completedSteps: 0, completedSubsteps: 0
+  });
   await delay(80);
   assert.equal(threadedWorker.terminated, true,
     "A non-progressing threaded Worker must be terminated.");
@@ -322,6 +332,10 @@ function latestMessage(worker) {
   const simdJob = latestMessage(simdWorker);
   assert(simdJob && simdJob.folder === "dist-simd" && simdJob.options.threads === 1,
     "The first single-thread attempt should use the configured SIMD Wasm build.");
+  simdWorker.emit({
+    type: "progress", id: simdJob.id, generation: simdJob.generation,
+    stage: "ready", completedSteps: 0, completedSubsteps: 0
+  });
   await delay(80);
   assert.equal(simdWorker.terminated, true);
   const plainWorker = workers[workers.length - 1];
