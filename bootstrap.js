@@ -35,7 +35,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
   var files = root.GRAVITY_SIMULATOR_SCRIPT_FILES;
   var currentScript = document.currentScript;
   var baseUrl = currentScript && currentScript.src ? currentScript.src : document.baseURI;
-  var assetVersion = "20270101-background-run-1";
+  var assetVersion = "20270101-background-run-2";
 
   function showLoadError(path) {
     var hud = document.getElementById("hud");
