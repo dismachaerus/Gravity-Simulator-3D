@@ -140,7 +140,6 @@ function load(k,physicsModelOverride,zonalHarmonicsOverride){
  if(!javascriptFallbackActive&&loadedDefinition&&runtimeStepper&&typeof runtimeStepper.reset==="function"){
   workerResetSucceeded=runtimeStepper.reset()!==false;
   if(workerResetSucceeded)runtimeExecutionBackend="wasm-worker";
-  else activateJavaScriptFallback("The WebAssembly Worker could not restart for the new preset.");
  }
  var chosenModel=physicsModelOverride||physics.model;
  if(!chosenModel||!window.GravityPhysicsModels[chosenModel])throw new Error("Unavailable physics model: "+chosenModel);
@@ -165,7 +164,6 @@ function startEmpty(baseName){
  if(!javascriptFallbackActive&&loadedDefinition&&runtimeStepper&&typeof runtimeStepper.reset==="function"){
   var workerResetSucceeded=runtimeStepper.reset()!==false;
   if(workerResetSucceeded)runtimeExecutionBackend="wasm-worker";
-  else activateJavaScriptFallback("The WebAssembly Worker could not restart while opening empty space.");
  }
  var name=baseName||currentPreset||(loadedDefinition&&loadedDefinition.name);
  var d=name&&presets[name]?presets[name]:(!baseName?activePresetDefinition():null);
@@ -1006,8 +1004,16 @@ if(!document.getElementById("wasmTestPanel")&&/^https?:$/.test(location.protocol
       options:runtimeWorkerOptions,
       /* Larger bounded batches amortize Worker messaging; physics stays off the rendering thread. */
        maxBatchSteps:function(){var speedBatch=Math.max(1,Math.min(60,Math.ceil(+$("speed").value)*4));return bodies.length>=32?Math.min(speedBatch,4):speedBatch},
-      onError:function(message,uncommittedSteps){
+      onStartupError:function(message,uncommittedSteps){
         activateJavaScriptFallback(message,uncommittedSteps);
+      },
+      onError:function(message){
+        /* After Wasm has reached ready, freezes are handled by the Worker watchdog.
+           Exhausted recovery is a runtime failure, never a JavaScript-backend switch. */
+        runtimeExecutionBackend="wasm-worker-error";
+        setSimulationRunning(false);
+        if(window.console&&console.warn)
+          console.warn("WebAssembly physics Worker failed after startup and could not recover; simulation paused.",message);
       },
       onRecover:function(message){
         if(window.console&&console.warn)console.warn("Physics Worker restarted after lost progress.",message);
