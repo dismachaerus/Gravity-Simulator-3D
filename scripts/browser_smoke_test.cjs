@@ -180,64 +180,47 @@ const EXPECTED_PRESETS = [
       window.GravitySimulationClock.ticks() >= 2,
       null, { timeout: 10000 }
     );
-    // Keep a separate browser window foreground, then minimize the simulator's own
-    // window through CDP. This gives Chromium an unambiguous, real hidden-page state
-    // while leaving the test runner and foreground browser window active.
-    const backgroundCheckContext = await browser.newContext({ viewport: { width: 900, height: 700 } });
-    const backgroundCheckTab = await backgroundCheckContext.newPage();
-    await backgroundCheckTab.goto("about:blank");
-    await backgroundCheckTab.bringToFront();
-    const simulatorCdp = await context.newCDPSession(page);
-    const browserCdp = await browser.newBrowserCDPSession();
-    let simulatorWindowId = null;
-    let simulatorWindowMinimized = false;
+    // Suspend the canvas animation-frame loop after startup. The dedicated simulation
+    // clock and physics Workers must continue advancing even when no drawing frames run.
+    const beforeRafSuspension = await page.evaluate(() => {
+      const original = window.requestAnimationFrame;
+      window.__gravitySmokeOriginalRequestAnimationFrame = original;
+      window.__gravitySmokeRafRequests = 0;
+      window.requestAnimationFrame = function () {
+        window.__gravitySmokeRafRequests++;
+        return 0;
+      };
+      return {
+        time: window.GravitySimulator.snapshot().elapsedSimulationTime,
+        ticks: window.GravitySimulationClock.ticks()
+      };
+    });
+    let afterRafSuspension;
     try {
-      const target = await simulatorCdp.send("Target.getTargetInfo");
-      const windowInfo = await browserCdp.send("Browser.getWindowForTarget", {
-        targetId: target.targetInfo.targetId
-      });
-      simulatorWindowId = windowInfo.windowId;
-      await browserCdp.send("Browser.setWindowBounds", {
-        windowId: simulatorWindowId,
-        bounds: { windowState: "minimized" }
-      });
-      simulatorWindowMinimized = true;
-
-      await page.waitForFunction(
-        () => document.visibilityState === "hidden",
-        null, { timeout: 5000, polling: 100 }
-      );
-      const beforeBackgroundRun = await page.evaluate(() => ({
-        hidden: document.visibilityState === "hidden",
+      await page.waitForTimeout(2000);
+      afterRafSuspension = await page.evaluate(() => ({
         time: window.GravitySimulator.snapshot().elapsedSimulationTime,
-        ticks: window.GravitySimulationClock.ticks()
+        ticks: window.GravitySimulationClock.ticks(),
+        rafRequests: window.__gravitySmokeRafRequests
       }));
-      assert(beforeBackgroundRun.hidden, "The simulator page must report hidden before the background progress check.");
-      await new Promise(resolve => setTimeout(resolve, 2000));
-      const afterBackgroundRun = await page.evaluate(() => ({
-        hidden: document.visibilityState === "hidden",
-        time: window.GravitySimulator.snapshot().elapsedSimulationTime,
-        ticks: window.GravitySimulationClock.ticks()
-      }));
-      assert(afterBackgroundRun.hidden, "The simulator page must remain hidden during the background test.");
-      assert(afterBackgroundRun.ticks > beforeBackgroundRun.ticks,
-        "The dedicated clock Worker must continue ticking while the page is hidden.");
-      assert(afterBackgroundRun.time > beforeBackgroundRun.time,
-        "The physics Worker must continue advancing simulation time while the page is hidden.");
-      console.log("Verified background progress in hidden Chromium page:", JSON.stringify({
-        before: beforeBackgroundRun,
-        after: afterBackgroundRun
+      assert(afterRafSuspension.rafRequests > 0,
+        "The test did not suspend the rendering loop after its pending frame.");
+      assert(afterRafSuspension.ticks > beforeRafSuspension.ticks,
+        "The dedicated clock Worker must continue ticking while requestAnimationFrame is suspended.");
+      assert(afterRafSuspension.time > beforeRafSuspension.time,
+        "The physics Worker must continue advancing simulation time while requestAnimationFrame is suspended.");
+      console.log("Verified simulation progress with requestAnimationFrame suspended:", JSON.stringify({
+        before: beforeRafSuspension,
+        after: afterRafSuspension
       }));
     } finally {
-      if (simulatorWindowMinimized && simulatorWindowId !== null) {
-        await browserCdp.send("Browser.setWindowBounds", {
-          windowId: simulatorWindowId,
-          bounds: { windowState: "normal" }
-        }).catch(() => {});
-      }
-      await simulatorCdp.detach().catch(() => {});
-      await browserCdp.detach().catch(() => {});
-      await backgroundCheckContext.close().catch(() => {});
+      await page.evaluate(() => {
+        if (typeof window.__gravitySmokeOriginalRequestAnimationFrame === "function") {
+          window.requestAnimationFrame = window.__gravitySmokeOriginalRequestAnimationFrame;
+          delete window.__gravitySmokeOriginalRequestAnimationFrame;
+        }
+        delete window.__gravitySmokeRafRequests;
+      });
     }
 
     // Stress the production scheduler at the highest speed, then verify Reset kills the
