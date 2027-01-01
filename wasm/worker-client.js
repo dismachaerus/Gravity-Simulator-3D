@@ -78,12 +78,14 @@
         ? Math.max(1, Math.floor(configured)) : 60;
     }
 
-    /* Keep at most two batches waiting behind the active batch. */
-    function queueLimit() {
-      var configured = typeof config.maxQueuedSteps === "function"
-        ? config.maxQueuedSteps() : config.maxQueuedSteps;
-      if (Number.isFinite(configured)) return Math.max(1, Math.floor(configured));
-      return Math.max(1, maxBatchSize() * 2);
+    /* Retain every owed outer step as a scalar count. Only the next bounded batch
+       is sent to the Worker, so backlog growth does not allocate per-step messages. */
+    function recordQueuedSteps(steps) {
+      var count = Math.max(0, Math.floor(steps));
+      if (!count) return 0;
+      queuedSteps += count;
+      stats.maxQueuedSteps = Math.max(stats.maxQueuedSteps, queuedSteps);
+      return count;
     }
 
     function clearWatchdog() {
@@ -157,12 +159,7 @@
        steps and run them again against the current body state instead of stalling. */
     function requeueSteps(steps) {
       if (!(steps > 0) || !on || !config.sim.isRunning()) return false;
-      var limit = queueLimit();
-      var accepted = Math.min(steps, Math.max(0, limit - queuedSteps));
-      queuedSteps += accepted;
-      stats.droppedSteps += steps - accepted;
-      stats.maxQueuedSteps = Math.max(stats.maxQueuedSteps, queuedSteps);
-      return accepted > 0;
+      return recordQueuedSteps(steps) > 0;
     }
 
     function fail(message) {
@@ -639,9 +636,7 @@
       generation++;
 
       var totalQueued = queuedSteps + retrySteps;
-      var limit = queueLimit();
-      queuedSteps = Math.min(totalQueued, limit);
-      stats.droppedSteps += totalQueued - queuedSteps;
+      queuedSteps = totalQueued;
       stats.maxQueuedSteps = Math.max(stats.maxQueuedSteps, queuedSteps);
 
       var old = worker;
@@ -799,11 +794,7 @@
         if (!on || failed || !Number.isFinite(steps) || steps < 1) return;
         var incoming = Math.max(1, Math.floor(steps));
         stats.requestedSteps += incoming;
-        var limit = queueLimit();
-        var accepted = Math.min(incoming, Math.max(0, limit - queuedSteps));
-        queuedSteps += accepted;
-        stats.droppedSteps += incoming - accepted;
-        stats.maxQueuedSteps = Math.max(stats.maxQueuedSteps, queuedSteps);
+        recordQueuedSteps(incoming);
         launch();
       },
       stats: function () {
@@ -818,7 +809,7 @@
           queuedSteps: queuedSteps,
           threadDiagnostics: stats.threadDiagnostics,
           threadSwitchError: stats.threadSwitchError || null,
-          queueLimit: queueLimit(),
+          queueLimit: null, /* No hard cap: all owed steps remain accounted for. */
           generation: generation,
           workerRestarts: stats.workerRestarts,
           watchdogRestarts: stats.watchdogRestarts,

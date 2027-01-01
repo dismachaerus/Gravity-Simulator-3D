@@ -182,8 +182,7 @@ const EXPECTED_PRESETS = [
       speed.value = originalSpeed;
       speed.dispatchEvent(new Event("input", { bubbles: true }));
       return {
-        queue: stressed.queuedSteps,
-        queueLimit: stressed.queueLimit,
+        outstandingBeforeReset: stressed.queuedSteps + stressed.pendingSteps,
         dropped: stressed.droppedSteps,
         beforeGeneration,
         afterGeneration: afterReset.generation,
@@ -194,10 +193,10 @@ const EXPECTED_PRESETS = [
         backend: window.GravitySimulator.executionBackend()
       };
     });
-    assert(resetRecovery.queue <= resetRecovery.queueLimit,
-      "High-speed requests must not create an unbounded physics backlog.");
-    assert(resetRecovery.dropped > 0,
-      "The high-speed overload probe must exercise the queue backpressure path.");
+    assert(resetRecovery.outstandingBeforeReset >= 1000000,
+      "All one million requested outer steps must remain accounted for while the Worker is saturated.");
+    assert.equal(resetRecovery.dropped, 0,
+      "Worker saturation must retain simulation time debt instead of dropping requested steps.");
     assert(resetRecovery.afterGeneration > resetRecovery.beforeGeneration,
       "Reset must invalidate the previous Worker generation.");
     assert.equal(resetRecovery.pendingAfterReset, 0,

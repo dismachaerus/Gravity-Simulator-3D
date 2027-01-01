@@ -84,14 +84,18 @@ function latestMessage(worker) {
   const firstJob = latestMessage(firstWorker);
   assert(firstJob, "The first physics batch must be sent.");
   assert.equal(firstJob.steps, 2, "A Worker request must respect the configured batch size.");
-  assert.equal(stepper.stats().queueLimit, 4,
-    "The retained backlog must be limited to two batches.");
-  assert.equal(stepper.stats().queuedSteps, 2,
-    "After dispatching one batch, only the bounded remainder may stay queued.");
-  assert.equal(stepper.stats().maxQueuedSteps, 4,
-    "The queue must never exceed its fixed bound under extreme requested speed.");
-  assert.equal(stepper.stats().droppedSteps, 96,
-    "Excess work must be dropped rather than growing an unbounded queue.");
+  assert.equal(stepper.stats().queueLimit, null,
+    "The simulation clock must not have a hard outstanding-step limit.");
+  assert.equal(stepper.stats().queuedSteps, 98,
+    "All 98 steps beyond the first two-step batch must remain queued.");
+  assert.equal(stepper.stats().pendingSteps, 2,
+    "Only one bounded two-step batch may be in flight.");
+  assert.equal(stepper.stats().maxQueuedSteps, 100,
+    "The retained queue counter must account for the complete 100-step request.");
+  assert.equal(stepper.stats().droppedSteps, 0,
+    "Worker saturation must never drop owed integration steps.");
+  assert.equal(stepper.stats().pendingSteps + stepper.stats().queuedSteps, 100,
+    "Pending plus queued work must equal the full requested amount.");
 
   assert.equal(stepper.reset(), true, "Reset must create a fresh Worker.");
   assert.equal(firstWorker.terminated, true, "Reset must terminate the old Worker.");
@@ -107,7 +111,7 @@ function latestMessage(worker) {
   });
   assert.equal(applied, 0, "A reply from the pre-Reset Worker must never alter the new scene.");
 
-  stepper.request(1);
+  stepper.request(7);
   const retryJob = latestMessage(secondWorker);
   assert(retryJob, "The restarted Worker must accept new physics requests.");
   await delay(550);
@@ -118,8 +122,14 @@ function latestMessage(worker) {
   assert.equal(stepper.stats().watchdogRestarts, 1);
   const thirdWorker = workers[2];
   const retriedJob = latestMessage(thirdWorker);
-  assert(retriedJob && retriedJob.steps === 1,
-    "The uncommitted batch must be retried after Worker replacement.");
+  assert(retriedJob && retriedJob.steps === 2,
+    "The uncommitted two-step batch must be retried after Worker replacement.");
+  assert.equal(stepper.stats().pendingSteps, 2,
+    "Worker recovery must preserve the in-flight portion of the outstanding time debt.");
+  assert.equal(stepper.stats().queuedSteps, 5,
+    "Worker recovery must preserve the rest of the waiting time debt.");
+  assert.equal(stepper.stats().droppedSteps, 0,
+    "Worker recovery must not discard queued or uncommitted steps.");
 
   thirdWorker.emit({ id: retriedJob.id, generation: retriedJob.generation, error: "synthetic Worker failure" });
   assert.equal(stepper.active(), false,
@@ -411,7 +421,7 @@ function latestMessage(worker) {
     watchdogStepper.setActive(false);
   }
 
-  console.log("Physics Worker client lifecycle tests passed: bounded backlog, stale-reply rejection, watchdog restart, Reset recovery, and Newtonian/EIH result-handoff recovery.");
+  console.log("Physics Worker client lifecycle tests passed: lossless outstanding-step debt, bounded dispatch batches, stale-reply rejection, watchdog restart, Reset recovery, and Newtonian/EIH result-handoff recovery.");
 })().catch(error => {
   console.error(error.stack || error);
   process.exitCode = 1;
