@@ -14,37 +14,17 @@ function combineRadii(a,b,M){
  if(a.presetRadiusUnits!=null){var other=b.solidRadius!=null?b.solidRadius:b.presetRadiusUnits;a.presetRadiusUnits=solid!=null?solid:other!=null?join(a.presetRadiusUnits,other):a.presetRadiusUnits*Math.cbrt(M/a.m)}
  if(solid!=null)a.solidRadius=solid;
 }
-/* Cache the effective radii and prior positions once per collision pass. */
+/* Cache the effective radii once per body instead of evaluating cbrt for every pair. */
 var radii=bodies.map(radius);
-var previousById=Object.create(null);
-if(Array.isArray(q.previousPositions)){
- for(i=0;i<q.previousPositions.length;i++){
-  var prior=q.previousPositions[i];
-  if(prior&&prior.id!=null)previousById[String(prior.id)]=prior;
- }
-}
-var hasPrevious=Object.keys(previousById).length>0;
 var broadPhaseSlack=1+16*Number.EPSILON;
 for(i=0;i<bodies.length;i++){for(j=i+1;j<bodies.length;j++){
 a=bodies[i];b=bodies[j];
 var radiusSum=radii[i]+radii[j],radiusSum2=radiusSum*radiusSum;
 var dx=a.x-b.x,dy=a.y-b.y,dz=a.z-b.z;
 var distance2=dx*dx+dy*dy+dz*dz;
-var overlaps=distance2===0||Math.hypot(dx,dy,dz)<radiusSum;
-/* A segment test catches bodies that cross between substeps without ending overlapped. */
-if(!overlaps&&hasPrevious){
- var pa=previousById[String(a.id)],pb=previousById[String(b.id)];
- if(pa&&pb){
-  var rx=pa.x-pb.x,ry=pa.y-pb.y,rz=pa.z-pb.z;
-  var vx=(a.x-pa.x)-(b.x-pb.x),vy=(a.y-pa.y)-(b.y-pb.y),vz=(a.z-pa.z)-(b.z-pb.z);
-  var vv=vx*vx+vy*vy+vz*vz;
-  var fraction=vv>0?Math.max(0,Math.min(1,-(rx*vx+ry*vy+rz*vz)/vv)):1;
-  var closest=Math.hypot(rx+fraction*vx,ry+fraction*vy,rz+fraction*vz);
-  overlaps=closest<radiusSum||(radiusSum===0&&closest===0);
- }
-}
-if(!hasPrevious&&distance2>radiusSum2*broadPhaseSlack&&distance2!==0)continue;
-if(overlaps){
+/* Reject clearly separated pairs cheaply; Math.hypot retains the exact prior overlap decision near contact. */
+if(distance2>radiusSum2*broadPhaseSlack)continue;
+if(Math.hypot(dx,dy,dz)<radiusSum){
 var survivorIndex=i,removeIndex=j;
 if(b.m>a.m){swap=a;a=b;b=swap;survivorIndex=j;removeIndex=i}
 M=a.m+b.m;

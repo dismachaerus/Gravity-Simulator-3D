@@ -2,7 +2,7 @@
 var cv=document.getElementById("c"),ctx=cv.getContext("2d");
 var $=function(i){return document.getElementById(i)};
 var BODY_HUE_STEP=137.50776405003785;
-var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0,nextBodyHue=42,nextBodySaturation=90,nextBodyLightness=66,currentPreset=null,selectedPhysicsModel=null,selectedZonalHarmonics=false,selectedKdkSubsteps=(document.getElementById("wasmTestPanel")||document.body.getAttribute("data-kdk-substeps-default")==="64")?64:8,physicsSettingsRevision=0;
+var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0,nextBodyHue=42,nextBodySaturation=90,nextBodyLightness=66,currentPreset=null,selectedPhysicsModel=null,selectedZonalHarmonics=false,selectedKdkSubsteps=(document.getElementById("wasmTestPanel")||document.body.getAttribute("data-kdk-substeps-default")==="64")?64:8;
 var presets=window.GravitySimulatorPresets;
 function activePresetDefinition(){return presets[currentPreset]||loadedDefinition}
 var loadedDefinition=null,isEmptySpace=false;/* still valid if the running preset is deleted */
@@ -12,15 +12,6 @@ function activePhysicsSettings(){
  if(selectedPhysicsModel)settings.model=selectedPhysicsModel;
  settings.zonalHarmonics=selectedZonalHarmonics;
  return settings;
-}
-function mergeCollisionEnabled(){
- var collision=activePresetSettings().collision||{};
- return !!$("merge").checked&&collision.model==="mergeOverlap";
-}
-function effectiveSoftening(physics){
- if(!physics||physics.model==="eih1pn"||mergeCollisionEnabled())return 0;
- var value=Number(physics.softening);
- return Number.isFinite(value)&&value>=0?value:0;
 }
 function syncPhysicsModelUI(){
  var select=$("physicsModel"),hint=$("physicsModelHint"),substepsSelect=$("kdkSubsteps"),substepsHint=$("kdkSubstepsHint");
@@ -38,9 +29,7 @@ function syncPhysicsModelUI(){
   ?"Full N-body EIH 1PN point-mass gravity. Uses unsoftened implicit KDK with "+selectedKdkSubsteps+" substeps per outer timestep and exactly 2 final-kick Picard iterations; this is not exact General Relativity."
   :(zonalAvailable&&selectedZonalHarmonics
     ?"Newtonian gravity with planetary oblateness and fixed spin-axis zonal harmonics (J2/J4/J6 where available), using KDK with "+selectedKdkSubsteps+" substeps per outer timestep."
-    :(mergeCollisionEnabled()
-      ?"Newtonian point-mass gravity with zero softening while Merge on collision is enabled; unchecking restores the preset’s softening."
-      :"Newtonian point-mass gravity with the preset’s existing softening and KDK integration using "+selectedKdkSubsteps+" substeps per outer timestep."));
+    :"Newtonian point-mass gravity with the preset’s existing softening and KDK integration using "+selectedKdkSubsteps+" substeps per outer timestep.");
  if(substepsHint)substepsHint.textContent=selectedKdkSubsteps===64
   ?"64 substeps selected: the highest available integration resolution and eight times as many substeps as the 8-step default. This is the most computationally expensive option. EIH still uses exactly two final-kick Picard iterations per substep."
   :selectedKdkSubsteps+" substeps selected. Higher counts divide the same outer timestep more finely but require more force evaluations. 64 is the most computationally expensive option; EIH always uses exactly two final-kick Picard iterations per substep.";
@@ -200,25 +189,20 @@ pre.onchange=function(){if(pre.value)load(pre.value);else syncPresetSelection(cu
 function accel(){
  var q=activePhysicsSettings(),model=window.GravityPhysicsModels[q.model];
  if(!model||typeof model.computeAccelerations!=="function")throw new Error("Invalid active physics model.");
- model.computeAccelerations({bodies:bodies,G:q.G,softening:effectiveSoftening(q),settings:q,units:activePresetSettings().units||{}});
+ model.computeAccelerations({bodies:bodies,G:q.G,softening:q.softening,settings:q,units:activePresetSettings().units||{}});
  accOK=true;
 }
-function collide(previousPositions){
- if(!mergeCollisionEnabled())return false;
+function collide(){
+ if(!$("merge").checked)return;
  var q=activePresetSettings().collision||{},model=window.GravityCollisionModels[q.model];
- if(!model||typeof model.resolve!=="function")return false;
- var result=model.resolve({bodies:bodies,selected:sel,followed:followed,massRadiusScale:q.massRadiusScale,previousPositions:previousPositions});
- if(!result)return false;
- bodies=result.bodies;sel=result.selected;followed=result.followed;
- if(result.changed)accOK=false;
- return result.changed===true;
+ if(!model||typeof model.resolve!=="function")return;
+ var result=model.resolve({bodies:bodies,selected:sel,followed:followed,massRadiusScale:q.massRadiusScale});
+ if(!result)return;bodies=result.bodies;sel=result.selected;followed=result.followed;if(result.changed)accOK=false;
 }
 function step(){
  var q=activeIntegrationSettings(),config=activeIntegratorConfiguration(),integrator=window.GravityIntegrators[config.method];
  if(!integrator||typeof integrator.advance!=="function")throw new Error("Invalid active integrator.");
- var collisionsEnabled=mergeCollisionEnabled();
- if(collisionsEnabled)collide();
- integrator.advance({bodies:bodies,getBodies:function(){return bodies},timeStep:q.timeStep,substeps:config.substeps,fixedPointIterations:config.fixedPointIterations,computeAccelerations:accel,accelerationIsValid:function(){return accOK},collide:collide,collisionsEnabled:collisionsEnabled});
+ integrator.advance({bodies:bodies,getBodies:function(){return bodies},timeStep:q.timeStep,substeps:config.substeps,fixedPointIterations:config.fixedPointIterations,computeAccelerations:accel,accelerationIsValid:function(){return accOK},collide:collide});
  t+=q.timeStep;recordTrailSamples();
 }
 function com(){
@@ -707,19 +691,13 @@ function addBody(x,y,z,vx,vy,vz){
     if(activePresetSettings().collision&&activePresetSettings().collision.addedBodyRadiusMode==="physical")b.solidRadius=presetRadiusUnits;
   }
   bodies.push(b);
-  sel=b;
   holdCamera(before);
-  /* The new body has no past. Commit existing curves before resolving an immediate overlap. */
+  var c=com();
+  /* The new body has no past. Only as a viewpoint do earlier times count from where it appears. */
   window.GravityTrails.commit();
-  if(mergeCollisionEnabled())collide();
-  if(bodies.indexOf(b)>=0){
-    var c=com();
-    b.tr=[[b.x,b.y,b.z,c.x,c.y,c.z]];
-    b.anchor={until:0,at:[b.x,b.y,b.z]};
-  }else{
-    b=sel&&bodies.indexOf(sel)>=0?sel:bodies[0];
-    if(b)recordTrailSamples();
-  }
+  b.tr=[[x,y,z,c.x,c.y,c.z]];
+  b.anchor={until:0,at:[x,y,z]};
+  sel=b;
   accOK=false;
   if($("follow").value==="sel"){
     followOffset={x:0,y:0,z:0};
@@ -734,7 +712,7 @@ $("readmeDialog").addEventListener("click",function(e){if(e.target===$("readmeDi
 $("physicsModel").onchange=function(){
  var model=this.value;
  if(!window.GravityPhysicsModels[model]){syncPhysicsModelUI();return}
- selectedPhysicsModel=model;physicsSettingsRevision++;accOK=false;syncPhysicsModelUI();info();
+ selectedPhysicsModel=model;accOK=false;syncPhysicsModelUI();info();
 };
 var kdkSubstepsControl=$("kdkSubsteps");
 if(kdkSubstepsControl)kdkSubstepsControl.onchange=function(){
@@ -744,14 +722,7 @@ if(kdkSubstepsControl)kdkSubstepsControl.onchange=function(){
  selectedKdkSubsteps=value;accOK=false;syncPhysicsModelUI();info();
 };
 $("zonalHarmonics").onchange=function(){
- selectedZonalHarmonics=!!this.checked;physicsSettingsRevision++;accOK=false;syncPhysicsModelUI();info();
-};
-$("merge").onchange=function(){
- physicsSettingsRevision++;
- accOK=false;
- if(mergeCollisionEnabled())collide();
- syncPhysicsModelUI();
- info();
+ selectedZonalHarmonics=!!this.checked;accOK=false;syncPhysicsModelUI();info();
 };
 $("zeroMomentum").onclick=function(){
  var settings=activePhysicsSettings(),model=window.GravityPhysicsModels[settings.model];
@@ -861,8 +832,7 @@ window.GravitySimulator={
     bodies=nextBodies;
     sel=selectedId!=null?nextById[selectedId]||null:null;
     followed=followedId!=null?nextById[followedId]||null:null;
-    var settingsMatch=state.physicsSettingsRevision==null||state.physicsSettingsRevision===physicsSettingsRevision;
-    accOK=state.accelerationIsValid===true&&settingsMatch;
+    accOK=state.accelerationIsValid===true;
     t+=timeStep;recordTrailSamples();collide();
     return true;
   },
@@ -871,7 +841,7 @@ window.GravitySimulator={
     return{baseId:d.baseId||d.id,presetName:d.name,emptySpace:isEmptySpace,physicsModel:activePhysicsSettings().model,
       zonalHarmonics:activePhysicsSettings().zonalHarmonics===true,integrationMethod:config.method,
       integrationSubsteps:config.substeps,fixedPointIterations:config.fixedPointIterations,
-      elapsedSimulationTime:t,accelerationIsValid:accOK,effectiveSoftening:effectiveSoftening(activePhysicsSettings()),mergeOnCollision:mergeCollisionEnabled(),selectedId:sel?sel.id:null,
+      elapsedSimulationTime:t,accelerationIsValid:accOK,selectedId:sel?sel.id:null,
       followedId:followedBody?followedBody.id:null,
       fullTrajectoryResolution:window.GravityTrails.isFullResolution(),bodies:bodies};
   },
@@ -894,11 +864,10 @@ function runtimeWorkerOptions(){
     threads:window.GravityCpu?window.GravityCpu.threads(physics.model,bodies.length,physics.zonalHarmonics===true):1,
     debugMulticore:window.__GRAVITY_MULTICORE_DEBUG===true,
     G:Number.isFinite(+physics.G)?+physics.G:1,
-    softening:effectiveSoftening(physics),
+    softening:Number.isFinite(+physics.softening)?+physics.softening:0,
     speedOfLight:speedOfLight,zonalHarmonics:physics.zonalHarmonics===true,
     accelerationIsValid:accOK,
-    physicsSettingsRevision:physicsSettingsRevision,
-    mergeOnCollision:mergeCollisionEnabled(),
+    mergeOnCollision:!!$("merge").checked&&collision.model==="mergeOverlap",
     massRadiusScale:Number.isFinite(+collision.massRadiusScale)?+collision.massRadiusScale:0
   };
 }

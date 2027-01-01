@@ -12,14 +12,6 @@
     var required = count * 3;
     if (halfVelocities.length !== required) halfVelocities = new Float64Array(required);
   }
-  function positionsOf(bodies) {
-    var previous = new Array(bodies.length);
-    for (var i = 0; i < bodies.length; i++) {
-      var body = bodies[i];
-      previous[i] = {id:body.id,x:body.x,y:body.y,z:body.z};
-    }
-    return previous;
-  }
 
   integrators.eihKDK = {
     advance: function (q) {
@@ -35,12 +27,11 @@
 
       var dt = timeStep / substeps, half = dt * 0.5;
       for (var k = 0; k < substeps; k++) {
-        if (k > 0 && q.collide && !q.collisionsEnabled) q.collide();
+        if (k > 0 && q.collide) q.collide();
         var bodies = bodiesFor(q);
         if (!q.accelerationIsValid()) q.computeAccelerations();
         bodies = bodiesFor(q);
         ensureWorkspace(bodies.length);
-        var previousPositions = q.collisionsEnabled && q.collide ? positionsOf(bodies) : null;
 
         /* Explicit first half-kick and position drift. */
         for (var i = 0; i < bodies.length; i++) {
@@ -74,7 +65,6 @@
 
         /* Refresh acceleration at the accepted final position and velocity. */
         q.computeAccelerations();
-        if (previousPositions) q.collide(previousPositions);
       }
     }
   };

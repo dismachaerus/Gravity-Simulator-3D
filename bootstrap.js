@@ -35,7 +35,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
   var files = root.GRAVITY_SIMULATOR_SCRIPT_FILES;
   var currentScript = document.currentScript;
   var baseUrl = currentScript && currentScript.src ? currentScript.src : document.baseURI;
-  var assetVersion = "20270101-lossless-clock-queue-11";
+  var assetVersion = "20270101-collision-rollback-12";
 
   function showLoadError(path) {
     var hud = document.getElementById("hud");

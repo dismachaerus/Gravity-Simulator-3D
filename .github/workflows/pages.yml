@@ -79,11 +79,7 @@ jobs:
           node-version: 22
 
       - name: Run numerical physics regression tests
-        run: |
-          node tests/preset-store.test.cjs
-          node tests/eih1pn.test.cjs
-          node tests/merge-overlap.test.cjs
-          node tests/collision-integrator.test.cjs
+        run: node tests/preset-store.test.cjs && node tests/eih1pn.test.cjs
 
       - name: Install Chromium smoke-test dependencies
         run: |

@@ -52,37 +52,6 @@ for(let seed=1;seed<=250;seed++){
 }
 assert.throws(()=>GravityCollisionModels.mergeOverlap.resolve({bodies:[],massRadiusScale:-1}),/non-negative/);
 
-/* Exact coincidence must merge even when a preset uses zero collision-radius scale. */
-{
-  const a={id:4001,m:1,x:0,y:0,z:0,vx:0,vy:0,vz:0};
-  const b={id:4002,m:1,x:0,y:0,z:0,vx:0,vy:0,vz:0};
-  const result=GravityCollisionModels.mergeOverlap.resolve({bodies:[a,b],massRadiusScale:0});
-  assert.equal(result.bodies.length,1,"Exactly coincident point bodies must not reach an unsoftened force evaluation.");
-}
-
-/* Two bodies whose paths cross during a substep collide even if their endpoints are separated. */
-{
-  const a={id:4101,m:1,x:10,y:0,z:0,vx:20,vy:0,vz:0};
-  const b={id:4102,m:1,x:-10,y:0,z:0,vx:-20,vy:0,vz:0};
-  const result=GravityCollisionModels.mergeOverlap.resolve({
-    bodies:[a,b],massRadiusScale:1.2,
-    previousPositions:[{id:4101,x:-10,y:0,z:0},{id:4102,x:10,y:0,z:0}]
-  });
-  assert.equal(result.bodies.length,1,"A swept path intersection inside the physical radii must merge.");
-  assert.equal(result.merges.length,1);
-}
-
-/* A close pass that stays outside the sum of physical radii is not an artificial collision. */
-{
-  const a={id:4201,m:1,x:0,y:0,z:0,vx:0,vy:0,vz:0};
-  const b={id:4202,m:1,x:2.5,y:0,z:0,vx:0,vy:0,vz:0};
-  const result=GravityCollisionModels.mergeOverlap.resolve({
-    bodies:[a,b],massRadiusScale:1.2,
-    previousPositions:[{id:4201,x:0,y:0,z:0},{id:4202,x:2.5,y:0,z:0}]
-  });
-  assert.equal(result.bodies.length,2,"A near but non-overlapping pair must remain separate.");
-}
-
 /* The main-thread engine relies on these references being returned on every
    collision check, including checks where no bodies overlap. */
 {

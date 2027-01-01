@@ -87,56 +87,6 @@ function runWorker(worker, message) {
     assert(!Object.prototype.hasOwnProperty.call(collisionReply.states[0], "selectedId"));
     assert(!Object.prototype.hasOwnProperty.call(collisionReply.states[0], "followedId"));
     console.log("Worker collision merge events (camera-independent protocol): passed");
-
-    const initialOverlap = await runWorker(worker, {
-      id: "initial-overlap-before-force", steps: 1, folder,
-      bodies: [
-        {id:101,m:1,x:0,y:0,z:0,vx:0,vy:0,vz:0,ax:0,ay:0,az:0},
-        {id:102,m:1,x:0,y:0,z:0,vx:0,vy:0,vz:0,ax:0,ay:0,az:0}
-      ],
-      options: {model:"newtonian",timeStep:0.01,substeps:1,fixedPointIterations:0,
-        G:1,softening:0,speedOfLight:1e5,zonalHarmonics:false,
-        accelerationIsValid:false,mergeOnCollision:true,massRadiusScale:1.2,
-        physicsSettingsRevision:7}
-    });
-    assert.ifError(initialOverlap.error);
-    assert.strictEqual(initialOverlap.states[0].bodyCount,1,
-      "The Worker must merge exact initial overlaps before its first force evaluation.");
-    assert.deepStrictEqual(initialOverlap.states[0].merges,[{removedId:102,survivorId:101}],
-      "An initial-overlap merge must be included in the first state's remapping events.");
-    assert.strictEqual(initialOverlap.states[0].physicsSettingsRevision,7,
-      "The Worker must echo the physics-settings revision used for the state.");
-
-    const sweptCrossing = await runWorker(worker, {
-      id:"swept-crossing",steps:1,folder,
-      bodies:[
-        {id:201,m:1,x:-10,y:0,z:0,vx:20,vy:0,vz:0,ax:0,ay:0,az:0},
-        {id:202,m:1,x:10,y:0,z:0,vx:-20,vy:0,vz:0,ax:0,ay:0,az:0}
-      ],
-      options:{model:"newtonian",timeStep:1,substeps:1,fixedPointIterations:0,
-        G:0,softening:0,speedOfLight:1e5,zonalHarmonics:false,
-        accelerationIsValid:false,mergeOnCollision:true,massRadiusScale:1.2}
-    });
-    assert.ifError(sweptCrossing.error);
-    assert.strictEqual(sweptCrossing.states[0].bodyCount,1,
-      "Bodies crossing during a substep must merge by swept collision detection.");
-    assert.deepStrictEqual(sweptCrossing.states[0].merges,[{removedId:202,survivorId:201}],
-      "Swept collision detection must return the removed-to-survivor ID mapping.");
-
-    const nearButSeparate = await runWorker(worker, {
-      id:"near-but-separate",steps:1,folder,
-      bodies:[
-        {id:301,m:1,x:0,y:0,z:0,vx:0,vy:0,vz:0,ax:0,ay:0,az:0},
-        {id:302,m:1,x:2.5,y:0,z:0,vx:0,vy:0,vz:0,ax:0,ay:0,az:0}
-      ],
-      options:{model:"newtonian",timeStep:0.01,substeps:1,fixedPointIterations:0,
-        G:0,softening:0,speedOfLight:1e5,zonalHarmonics:false,
-        accelerationIsValid:false,mergeOnCollision:true,massRadiusScale:1.2}
-    });
-    assert.ifError(nearButSeparate.error);
-    assert.strictEqual(nearButSeparate.states[0].bodyCount,2,
-      "Close but non-overlapping bodies must not be merged artificially.");
-    console.log("Worker initial-overlap and swept-collision checks: passed");
   } finally {
     clearInterval(timer); await worker.terminate();
   }
