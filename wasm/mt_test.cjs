@@ -106,8 +106,7 @@ function median(values) {
       }
     }
   }
-  bridge.dispose();
-    // Newtonian near-contact softening is pair-specific and must be bit-identical
+  // Newtonian near-contact softening is pair-specific and must be bit-identical
   // with the caller alone or the selected C++ pool threads. It must not merge bodies.
   const contactReference = [];
   for (const threads of [1,2,4]) {
@@ -133,5 +132,6 @@ function median(values) {
       "Newtonian contact softening must be deterministic and independent of C++ thread count.");
   }
   module._gravity_set_threads(1);
+  bridge.dispose();
   process.exit(0);
 })().catch(e=>{ console.error(e.stack||e); process.exit(1); });
