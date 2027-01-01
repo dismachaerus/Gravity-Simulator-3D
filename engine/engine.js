@@ -643,6 +643,7 @@ var simulationClockTicks=0;
 
 function setSimulationRunning(value){
  running=!!value;
+ if(!running)javascriptFallbackPendingSteps=0;
  simulationClockGeneration++;
  if(window.GravityFrameClock&&typeof window.GravityFrameClock.reset==="function")
   window.GravityFrameClock.reset();
@@ -660,8 +661,9 @@ function advanceSimulation(now){
  if(runtimeExecutionBackend==="wasm-worker"&&ext&&ext.active())ext.request(n);
  else if(runtimeExecutionBackend==="javascript-main"){
   var owed=n+javascriptFallbackPendingSteps;
-  javascriptFallbackPendingSteps=0;
-  for(var i=0;i<owed;i++){step();collide();fallbackCompleted++}
+  var batch=Math.min(owed,4);
+  javascriptFallbackPendingSteps=owed-batch;
+  for(var i=0;i<batch;i++){step();collide();fallbackCompleted++}
  }
  frame++;
 }
@@ -896,7 +898,7 @@ function refreshPresets(selected){
 var runtimeStepper=null,runtimeExecutionBackend="javascript-main",javascriptFallbackActive=false;
 function activateJavaScriptFallback(message,uncommittedSteps){
   var owed=Number(uncommittedSteps);
-  if(Number.isFinite(owed)&&owed>0)javascriptFallbackPendingSteps+=Math.floor(owed);
+  if(running&&Number.isFinite(owed)&&owed>0)javascriptFallbackPendingSteps+=Math.floor(owed);
   runtimeExecutionBackend="javascript-main";
   if(javascriptFallbackActive)return;
   javascriptFallbackActive=true;
