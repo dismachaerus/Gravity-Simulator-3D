@@ -35,6 +35,9 @@
   root.createGravityWorkerStepper = function (config) {
     var worker = null, pending = null, applying = null, queuedSteps = 0, nextId = 0;
     var on = false, failed = false, generation = 0, watchdogTimer = null;
+    /* Once the Worker has reported "ready", later stalls are runtime failures:
+       the watchdog owns recovery and must never trigger the JavaScript startup fallback. */
+    var wasmEverReady = false;
     var applyMessageChannel = null, applyMessageCallbacks = Object.create(null), nextApplyMessageId = 0;
     try {
       if (typeof root.MessageChannel === "function") {
@@ -156,8 +159,13 @@
       watchdogTimer = setTimeout(function () {
         watchdogTimer = null;
         if (pending === job && job.generation === generation) {
-          stats.watchdogRestarts++;
-          recoverWorker("The physics Worker stopped reporting progress.");
+          if (!wasmEverReady) {
+            fail("WebAssembly initialization did not complete before the startup watchdog expired.",
+              undefined, true);
+          } else {
+            stats.watchdogRestarts++;
+            recoverWorker("The physics Worker stopped reporting progress.");
+          }
         }
       }, timeout);
     }
@@ -181,7 +189,7 @@
       return recordQueuedSteps(steps) > 0;
     }
 
-    function fail(message, additionalUncommittedSteps) {
+    function fail(message, additionalUncommittedSteps, startupFailure) {
       if (failed) return;
       var fallbackSteps = Number(additionalUncommittedSteps);
       if (!Number.isFinite(fallbackSteps) || fallbackSteps < 0) fallbackSteps = 0;
@@ -200,8 +208,14 @@
       try { if (old) old.terminate(); } catch (_) {}
       discardFallback();
       discardReplacement();
-      /* Transfer every uncommitted outer step to the caller's fallback backend. */
-      if (typeof config.onError === "function") config.onError(message, fallbackSteps);
+      /* Only a failure before the first successful Wasm-ready signal can select
+         the JavaScript startup fallback. Runtime failures remain watchdog/error paths. */
+      if (startupFailure === true && !wasmEverReady &&
+          typeof config.onStartupError === "function") {
+        config.onStartupError(message, fallbackSteps);
+      } else if (typeof config.onError === "function") {
+        config.onError(message);
+      }
     }
 
     function handleMessage(event) {
@@ -210,6 +224,7 @@
           job.generation !== generation ||
           (reply.generation != null && reply.generation !== job.generation)) return;
       if (reply.type === "progress") {
+        if (reply.stage === "ready") wasmEverReady = true;
         var progressAt = Date.now();
         if (job.lastProgressAt != null) {
           var observedInterval = Math.max(0, progressAt - job.lastProgressAt);
@@ -228,8 +243,10 @@
       }
       clearWatchdog();
       if (reply.error) {
-        /* Leave the job attached so fail() can transfer its entire uncommitted debt. */
-        fail(reply.error);
+        /* Only the worker's explicit Wasm-module initialization error can select
+           startup fallback. A physics-step error is not an initialization failure. */
+        fail(reply.error, undefined,
+          reply.errorStage === "wasm-init" && !wasmEverReady);
         return;
       }
       pending = null;
@@ -627,11 +644,15 @@
     function bindActiveWorker(instance) {
       instance.onerror = function (event) {
         if (worker !== instance) return;
-        recoverWorker(event && event.message ? event.message : "The physics Worker could not start.");
+        var message = event && event.message ? event.message : "The physics Worker could not start.";
+        if (!wasmEverReady) fail(message, undefined, true);
+        else recoverWorker(message);
       };
       instance.onmessageerror = function () {
         if (worker !== instance) return;
-        recoverWorker("The physics Worker returned a message that could not be decoded.");
+        var message = "The physics Worker returned a message that could not be decoded.";
+        if (!wasmEverReady) fail(message, undefined, true);
+        else recoverWorker(message);
       };
       instance.onmessage = function (event) {
         if (worker !== instance) return;
@@ -694,7 +715,7 @@
         spawnWorker();
       } catch (error) {
         fail("The physics Worker could not be restarted: " +
-          (error && error.message ? error.message : String(error)));
+          (error && error.message ? error.message : String(error)), undefined, !wasmEverReady);
         return;
       }
       if (typeof config.onRecover === "function") config.onRecover(message);
@@ -707,7 +728,7 @@
         try { spawnWorker(); }
         catch (error) {
           fail("The physics Worker could not start: " +
-            (error && error.message ? error.message : String(error)));
+            (error && error.message ? error.message : String(error)), undefined, !wasmEverReady);
           return;
         }
       }
@@ -771,7 +792,7 @@
           bodies: bodies.map(bare)
         });
       } catch (error) {
-        fail(error && error.message ? error.message : String(error));
+        fail(error && error.message ? error.message : String(error), undefined, !wasmEverReady);
       }
     }
 
@@ -794,7 +815,7 @@
           try { spawnWorker(); }
           catch (error) {
             fail("The physics Worker could not start: " +
-              (error && error.message ? error.message : String(error)));
+              (error && error.message ? error.message : String(error)), undefined, !wasmEverReady);
             return false;
           }
         }
@@ -826,7 +847,7 @@
           spawnWorker();
         } catch (error) {
           fail("Reset could not restart the physics Worker: " +
-            (error && error.message ? error.message : String(error)));
+            (error && error.message ? error.message : String(error)), undefined, !wasmEverReady);
           return false;
         }
         return true;
@@ -873,7 +894,7 @@
           try { spawnWorker(); }
           catch (error) {
             fail("The physics Worker could not start: " +
-              (error && error.message ? error.message : String(error)));
+              (error && error.message ? error.message : String(error)), undefined, !wasmEverReady);
             return;
           }
         }
