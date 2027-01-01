@@ -659,7 +659,8 @@ function advanceSimulation(now){
 }
 
 function startSimulationClockWorker(){
- if(!/^https?:$/.test(location.protocol)||document.getElementById("wasmTestPanel")||typeof Worker!=="function")return false;
+ if(!/^https?:$/.test(location.protocol)||document.getElementById("wasmTestPanel")||
+    document.body.hasAttribute("data-physics-test-page")||typeof Worker!=="function")return false;
  try{
   var worker=new Worker(new URL("engine/simulation-clock-worker.js?v=20270101-background-run-1",document.baseURI));
   simulationClockWorker=worker;
