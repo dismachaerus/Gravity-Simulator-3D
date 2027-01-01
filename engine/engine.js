@@ -28,8 +28,8 @@ function syncPhysicsModelUI(){
  if(hint)hint.textContent=model==="eih1pn"
   ?"Full N-body EIH 1PN point-mass gravity. Uses unsoftened implicit KDK with "+selectedKdkSubsteps+" substeps per outer timestep and exactly 2 final-kick Picard iterations; this is not exact General Relativity."
   :(zonalAvailable&&selectedZonalHarmonics
-    ?"Newtonian gravity with planetary oblateness and fixed spin-axis zonal harmonics (J2/J4/J6 where available), using KDK with "+selectedKdkSubsteps+" substeps per outer timestep."
-    :"Newtonian point-mass gravity with the preset’s existing softening and KDK integration using "+selectedKdkSubsteps+" substeps per outer timestep.");
+    ?"Newtonian gravity with planetary oblateness and fixed spin-axis zonal harmonics (J2/J4/J6 where available). With Merge on collision off, pair-specific softening acts only inside physical contact radii; KDK uses "+selectedKdkSubsteps+" substeps per outer timestep."
+    :"Newtonian point-mass gravity is unsoftened outside physical contact. With Merge on collision off, pair-specific softening acts only inside the sum of physical collision radii; KDK uses "+selectedKdkSubsteps+" substeps per outer timestep.");
  if(substepsHint)substepsHint.textContent=selectedKdkSubsteps===64
   ?"64 substeps selected: the highest available integration resolution and eight times as many substeps as the 8-step default. This is the most computationally expensive option. EIH still uses exactly two final-kick Picard iterations per substep."
   :selectedKdkSubsteps+" substeps selected. Higher counts divide the same outer timestep more finely but require more force evaluations. 64 is the most computationally expensive option; EIH always uses exactly two final-kick Picard iterations per substep.";
