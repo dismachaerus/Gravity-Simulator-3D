@@ -551,68 +551,80 @@ function drawTrailOcclusionGrid(drawOrder){
   if(!p||p[3]<=0||!Number.isFinite(p[0])||!Number.isFinite(p[1]))return;
   var r=screenRadius(b,p[2]),radius=Math.max(0,drawnRadius(b));
   if(!(r>0)||p[0]+r<0||p[1]+r<0||p[0]-r>W||p[1]-r>H)return;
-  var occluder={x:p[0],y:p[1],r:r,r2:r*r,depth:p[3],radius:radius};
+  var occluder={x:p[0],y:p[1],r:r,r2:r*r,depth:p[3],radius:radius,visit:0};
   var x0=Math.max(0,Math.floor((p[0]-r)/cellSize)),x1=Math.min(columns-1,Math.floor((p[0]+r)/cellSize));
   var y0=Math.max(0,Math.floor((p[1]-r)/cellSize)),y1=Math.min(rows-1,Math.floor((p[1]+r)/cellSize));
   for(var gy=y0;gy<=y1;gy++)for(var gx=x0;gx<=x1;gx++){
    var key=gx+","+gy;(cells[key]||(cells[key]=[])).push(occluder);
   }
  });
- return{cellSize:cellSize,cells:cells,columns:columns,rows:rows};
+ return{cellSize:cellSize,cells:cells,columns:columns,rows:rows,visit:0};
 }
-/* Repaint only trail portions in front of every body disc covering them.
-   Rear portions remain in the first pass, where the filled planet naturally masks them. */
-function drawForegroundTrailSegment(a,b,index,started){
- var dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy);
- if(!(length>0))return started;
- var steps=Math.max(1,Math.ceil(length/3)),cellSize=index.cellSize;
- for(var i=0;i<steps;i++){
-  var t0=i/steps,t1=(i+1)/steps,tm=(t0+t1)*.5;
-  var x0=a.x+dx*t0,y0=a.y+dy*t0,x1=a.x+dx*t1,y1=a.y+dy*t1;
-  var xm=a.x+dx*tm,ym=a.y+dy*tm;
-  var gx=Math.floor(xm/cellSize),gy=Math.floor(ym/cellSize);
-  var candidates=gx>=0&&gy>=0&&gx<index.columns&&gy<index.rows?index.cells[gx+","+gy]:null;
-  var covered=false,frontSurface=Infinity;
-  if(candidates){
-   for(var j=0;j<candidates.length;j++){
-    var body=candidates[j],ox=xm-body.x,oy=ym-body.y,d2=ox*ox+oy*oy;
-    if(d2>body.r2)continue;
-    covered=true;
-    var radial=Math.sqrt(Math.max(0,1-d2/body.r2));
-    var surfaceDepth=body.depth-body.radius*radial;
-    if(surfaceDepth<frontSurface)frontSurface=surfaceDepth;
-   }
+/* Collect only the line intervals inside projected body discs where the trail
+   is closer to the camera than the body's near surface. */
+function appendForegroundTrailSegment(a,b,index,state,path){
+ var dx=b.x-a.x,dy=b.y-a.y;
+ if(!(dx||dy)||!(a.depth>0&&b.depth>0)){state.started=false;return}
+ var lo=0,hi=1;
+ function clip(p,q){
+  if(p===0)return q>=0;
+  var t=q/p;
+  if(p<0){if(t>hi)return false;if(t>lo)lo=t}
+  else{if(t<lo)return false;if(t<hi)hi=t}
+  return true;
+ }
+ if(!clip(-dx,a.x)||!clip(dx,W-a.x)||!clip(-dy,a.y)||!clip(dy,H-a.y)||lo>hi){
+  state.started=false;return;
+ }
+ var cellSize=index.cellSize,xStart=a.x+dx*lo,yStart=a.y+dy*lo;
+ var stepX=dx>0?1:dx<0?-1:0,stepY=dy>0?1:dy<0?-1:0;
+ var col=clamp(Math.floor((xStart+(stepX>0?1e-7:stepX<0?-1e-7:0))/cellSize),0,index.columns-1);
+ var row=clamp(Math.floor((yStart+(stepY>0?1e-7:stepY<0?-1e-7:0))/cellSize),0,index.rows-1);
+ var tMaxX=stepX?(((stepX>0?(col+1)*cellSize:col*cellSize)-a.x)/dx):Infinity;
+ var tMaxY=stepY?(((stepY>0?(row+1)*cellSize:row*cellSize)-a.y)/dy):Infinity;
+ var tDeltaX=stepX?cellSize/Math.abs(dx):Infinity,tDeltaY=stepY?cellSize/Math.abs(dy):Infinity;
+ var visit=++index.visit,candidates=[],guard=0;
+ while(col>=0&&row>=0&&col<index.columns&&row<index.rows&&guard++<index.columns+index.rows+4){
+  var list=index.cells[col+","+row];
+  if(list)for(var j=0;j<list.length;j++)if(list[j].visit!==visit){list[j].visit=visit;candidates.push(list[j])}
+  var next=Math.min(tMaxX,tMaxY);
+  if(next>hi||!Number.isFinite(next))break;
+  if(tMaxX<=tMaxY){col+=stepX;tMaxX+=tDeltaX}
+  if(tMaxY<=next+1e-12){row+=stepY;tMaxY+=tDeltaY}
+ }
+ if(!candidates.length){state.started=false;return}
+ var cuts=[lo,hi],length2=dx*dx+dy*dy;
+ for(var k=0;k<candidates.length;k++){
+  var body=candidates[k],ox=a.x-body.x,oy=a.y-body.y;
+  var linear=2*(ox*dx+oy*dy),constant=ox*ox+oy*oy-body.r2;
+  var discriminant=linear*linear-4*length2*constant;
+  if(discriminant<0)continue;
+  var root=Math.sqrt(discriminant),r0=(-linear-root)/(2*length2),r1=(-linear+root)/(2*length2);
+  if(r0>lo&&r0<hi)cuts.push(r0);
+  if(r1>lo&&r1<hi)cuts.push(r1);
+ }
+ cuts.sort(function(x,y){return x-y});
+ var unique=[cuts[0]];
+ for(var ci=1;ci<cuts.length;ci++)if(cuts[ci]-unique[unique.length-1]>1e-9)unique.push(cuts[ci]);
+ for(var ci=0;ci<unique.length-1;ci++){
+  var t0=unique[ci],t1=unique[ci+1];if(t1-t0<=1e-10)continue;
+  var tm=(t0+t1)*.5,xm=a.x+dx*tm,ym=a.y+dy*tm,frontSurface=Infinity,covered=false;
+  for(var j=0;j<candidates.length;j++){
+   var body=candidates[j],rx=xm-body.x,ry=ym-body.y,d2=rx*rx+ry*ry;
+   if(d2>body.r2)continue;
+   covered=true;
+   var radial=Math.sqrt(Math.max(0,1-d2/body.r2));
+   var surfaceDepth=body.depth-body.radius*radial;
+   if(surfaceDepth<frontSurface)frontSurface=surfaceDepth;
   }
   var inverseDepth=(1-tm)/a.depth+tm/b.depth;
   var trailDepth=inverseDepth>0?1/inverseDepth:Infinity;
-  var visible=covered&&trailDepth<frontSurface-1e-7;
-  if(visible){
-   if(!started)ctx.moveTo(x0,y0);
-   ctx.lineTo(x1,y1);started=true;
-  }else started=false;
+  if(covered&&trailDepth<frontSurface-1e-7){
+   if(!state.started)path.moveTo(a.x+dx*t0,a.y+dy*t0);
+   path.lineTo(a.x+dx*t1,a.y+dy*t1);
+   state.started=true;state.hasSegments=true;
+  }else state.started=false;
  }
- return started;
-}
-function drawForegroundTrails(drawOrder){
- var index=drawTrailOcclusionGrid(drawOrder);
- ctx.lineWidth=1.35;ctx.lineJoin="round";ctx.lineCap="round";
- bodies.forEach(function(b){
-  var n=b.tr.length;if(n<2)return;
-  var stride=window.GravityTrails.isFullResolution()?1:Math.pow(2,Math.max(0,Math.ceil(Math.log2((n-1)/3500))));
-  var previous=null,started=false,last=-1;
-  ctx.strokeStyle=col(b,.58);ctx.beginPath();
-  for(var i=0;i<n;i+=stride){
-   var w=trailPoint(b,i),p=w&&project3(w[0],w[1],w[2]);
-   if(!p){previous=null;started=false;continue}
-   if(previous)started=drawForegroundTrailSegment(previous,p,index,started);
-   previous=p;last=i;
-  }
-  if(last!==n-1){
-   var e=trailPoint(b,n-1),q=e&&project3(e[0],e[1],e[2]);
-   if(q&&previous)started=drawForegroundTrailSegment(previous,q,index,started);
-  }
-  ctx.stroke();
- });
 }
 function draw(frameCenterOfMass){
 updateExtent();
@@ -621,14 +633,31 @@ drawNebulae();drawStarfield();
 /* Reuse the same camera-depth order for trail masking and body painting. */
 var drawOrder=bodies.map(function(b){return{body:b,projection:w2s(b.x,b.y,b.z)}})
   .sort(function(a,b){return b.projection[3]-a.projection[3]});
+var trailForegroundPaths=[];
 if($("trails").checked){
 if($("follow").value==="com")com0=frameCenterOfMass;
 ctx.lineWidth=1.35;ctx.lineJoin="round";
-bodies.forEach(function(b){var n=b.tr.length;if(n<2)return;ctx.strokeStyle=col(b,.58);ctx.beginPath();
+var trailOcclusionGrid=drawTrailOcclusionGrid(drawOrder);
+bodies.forEach(function(b){var n=b.tr.length;if(n<2)return;var trailColor=col(b,.58);ctx.strokeStyle=trailColor;ctx.beginPath();
 /* Full-resolution mode draws every retained sample; bounded mode skips points for responsiveness. */
-var stride=window.GravityTrails.isFullResolution()?1:Math.pow(2,Math.max(0,Math.ceil(Math.log2((n-1)/3500)))),started=false,last=-1;
-for(var i=0;i<n;i+=stride){var w=trailPoint(b,i),p=w&&project3(w[0],w[1],w[2]);if(!p){started=false;continue}if(!started){ctx.moveTo(p.x,p.y);started=true}else ctx.lineTo(p.x,p.y);last=i}
-if(last!==n-1){var e=trailPoint(b,n-1),q=e&&project3(e[0],e[1],e[2]);if(q){if(!started)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y)}}ctx.stroke();
+var stride=window.GravityTrails.isFullResolution()?1:Math.pow(2,Math.max(0,Math.ceil(Math.log2((n-1)/3500)))),started=false,last=-1,previous=null;
+var foregroundPath=new Path2D(),foregroundState={started:false,hasSegments:false};
+for(var i=0;i<n;i+=stride){
+ var w=trailPoint(b,i),p=w&&project3(w[0],w[1],w[2]);
+ if(!p){started=false;previous=null;foregroundState.started=false;continue}
+ if(previous)appendForegroundTrailSegment(previous,p,trailOcclusionGrid,foregroundState,foregroundPath);
+ if(!started){ctx.moveTo(p.x,p.y);started=true}else ctx.lineTo(p.x,p.y);
+ previous=p;last=i;
+}
+if(last!==n-1){
+ var e=trailPoint(b,n-1),q=e&&project3(e[0],e[1],e[2]);
+ if(q){
+  if(previous)appendForegroundTrailSegment(previous,q,trailOcclusionGrid,foregroundState,foregroundPath);
+  if(!started)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y);
+ }
+}
+ctx.stroke();
+if(foregroundState.hasSegments)trailForegroundPaths.push({path:foregroundPath,color:trailColor});
 });
 }
 var mobLayout=mobileMQ.matches,mobLabels=[],mobDiscs=[],presetPrimaryNameLabels=[];
@@ -647,7 +676,11 @@ if(alen>5){ctx.beginPath();ctx.moveTo(q[0],q[1]);ctx.lineTo(q[0]-6*Math.cos(ang-
 /* Speed is the magnitude of the physical velocity, not the projected arrow length. */
 var label=formatPresetSpeedLabel(b),lx=q[0]+7,ly=q[1]-7;if(mobLayout){mobLabels.push({b:b,text:label,tx:q[0],ty:q[1],px:p[0],py:p[1],r:r})}else{ctx.font="11px system-ui,sans-serif";ctx.textAlign="left";ctx.textBaseline="middle";var tw=ctx.measureText(label).width;ctx.fillStyle="rgba(3,7,18,.82)";ctx.fillRect(lx-3,ly-8,tw+6,16);ctx.fillStyle="#ffffff";ctx.fillText(label,lx,ly);ctx.textBaseline="alphabetic"}}}
 });
-if($("trails").checked)drawForegroundTrails(drawOrder);
+if(trailForegroundPaths.length){
+ ctx.save();ctx.lineWidth=1.35;ctx.lineJoin="round";ctx.lineCap="round";
+ trailForegroundPaths.forEach(function(item){ctx.strokeStyle=item.color;ctx.stroke(item.path)});
+ ctx.restore();
+}
 presetPrimaryNameLabels.forEach(function(l){ctx.fillStyle=C.ink;ctx.font="12px system-ui,sans-serif";ctx.fillText(l.b.name||"Body",l.p[0]+Math.max(drawnRadius(l.b)*l.p[2],1.8)+9,l.p[1]-8)});
 if(sel&&!isPresetPrimaryLabelBody(sel)){var p=w2s(sel.x,sel.y,sel.z);if(p[3]>0){if(mobLayout){mobLabels.push({b:sel,text:sel.name||"Body",px:p[0],py:p[1],r:Math.max(drawnRadius(sel)*p[2],1.8),name:true})}else{ctx.fillStyle=C.ink;ctx.font="12px system-ui,sans-serif";ctx.fillText(sel.name||"Body",p[0]+Math.max(drawnRadius(sel)*p[2],1.8)+9,p[1]-8)}}}
 if(mobLayout)drawMobileLabels(mobLabels,mobDiscs);
