@@ -544,10 +544,83 @@ function drawMobileLabels(list,discs){
   ctx.restore();
 }
 
+function drawTrailOcclusionGrid(drawOrder){
+ var cellSize=48,cells=Object.create(null),columns=Math.max(1,Math.ceil(W/cellSize)),rows=Math.max(1,Math.ceil(H/cellSize));
+ drawOrder.forEach(function(item){
+  var b=item.body,p=item.projection;
+  if(!p||p[3]<=0||!Number.isFinite(p[0])||!Number.isFinite(p[1]))return;
+  var r=screenRadius(b,p[2]),radius=Math.max(0,drawnRadius(b));
+  if(!(r>0)||p[0]+r<0||p[1]+r<0||p[0]-r>W||p[1]-r>H)return;
+  var occluder={x:p[0],y:p[1],r:r,r2:r*r,depth:p[3],radius:radius};
+  var x0=Math.max(0,Math.floor((p[0]-r)/cellSize)),x1=Math.min(columns-1,Math.floor((p[0]+r)/cellSize));
+  var y0=Math.max(0,Math.floor((p[1]-r)/cellSize)),y1=Math.min(rows-1,Math.floor((p[1]+r)/cellSize));
+  for(var gy=y0;gy<=y1;gy++)for(var gx=x0;gx<=x1;gx++){
+   var key=gx+","+gy;(cells[key]||(cells[key]=[])).push(occluder);
+  }
+ });
+ return{cellSize:cellSize,cells:cells,columns:columns,rows:rows};
+}
+/* Repaint only trail portions in front of every body disc covering them.
+   Rear portions remain in the first pass, where the filled planet naturally masks them. */
+function drawForegroundTrailSegment(a,b,index,started){
+ var dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy);
+ if(!(length>0))return started;
+ var steps=Math.max(1,Math.ceil(length/3)),cellSize=index.cellSize;
+ for(var i=0;i<steps;i++){
+  var t0=i/steps,t1=(i+1)/steps,tm=(t0+t1)*.5;
+  var x0=a.x+dx*t0,y0=a.y+dy*t0,x1=a.x+dx*t1,y1=a.y+dy*t1;
+  var xm=a.x+dx*tm,ym=a.y+dy*tm;
+  var gx=Math.floor(xm/cellSize),gy=Math.floor(ym/cellSize);
+  var candidates=gx>=0&&gy>=0&&gx<index.columns&&gy<index.rows?index.cells[gx+","+gy]:null;
+  var covered=false,frontSurface=Infinity;
+  if(candidates){
+   for(var j=0;j<candidates.length;j++){
+    var body=candidates[j],ox=xm-body.x,oy=ym-body.y,d2=ox*ox+oy*oy;
+    if(d2>body.r2)continue;
+    covered=true;
+    var radial=Math.sqrt(Math.max(0,1-d2/body.r2));
+    var surfaceDepth=body.depth-body.radius*radial;
+    if(surfaceDepth<frontSurface)frontSurface=surfaceDepth;
+   }
+  }
+  var inverseDepth=(1-tm)/a.depth+tm/b.depth;
+  var trailDepth=inverseDepth>0?1/inverseDepth:Infinity;
+  var visible=covered&&trailDepth<frontSurface-1e-7;
+  if(visible){
+   if(!started)ctx.moveTo(x0,y0);
+   ctx.lineTo(x1,y1);started=true;
+  }else started=false;
+ }
+ return started;
+}
+function drawForegroundTrails(drawOrder){
+ var index=drawTrailOcclusionGrid(drawOrder);
+ ctx.lineWidth=1.35;ctx.lineJoin="round";ctx.lineCap="round";
+ bodies.forEach(function(b){
+  var n=b.tr.length;if(n<2)return;
+  var stride=window.GravityTrails.isFullResolution()?1:Math.pow(2,Math.max(0,Math.ceil(Math.log2((n-1)/3500))));
+  var previous=null,started=false,last=-1;
+  ctx.strokeStyle=col(b,.58);ctx.beginPath();
+  for(var i=0;i<n;i+=stride){
+   var w=trailPoint(b,i),p=w&&project3(w[0],w[1],w[2]);
+   if(!p){previous=null;started=false;continue}
+   if(previous)started=drawForegroundTrailSegment(previous,p,index,started);
+   previous=p;last=i;
+  }
+  if(last!==n-1){
+   var e=trailPoint(b,n-1),q=e&&project3(e[0],e[1],e[2]);
+   if(q&&previous)started=drawForegroundTrailSegment(previous,q,index,started);
+  }
+  ctx.stroke();
+ });
+}
 function draw(frameCenterOfMass){
 updateExtent();
 ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(spaceCanvas,0,0,W,H);
 drawNebulae();drawStarfield();
+/* Reuse the same camera-depth order for trail masking and body painting. */
+var drawOrder=bodies.map(function(b){return{body:b,projection:w2s(b.x,b.y,b.z)}})
+  .sort(function(a,b){return b.projection[3]-a.projection[3]});
 if($("trails").checked){
 if($("follow").value==="com")com0=frameCenterOfMass;
 ctx.lineWidth=1.35;ctx.lineJoin="round";
@@ -558,10 +631,6 @@ for(var i=0;i<n;i+=stride){var w=trailPoint(b,i),p=w&&project3(w[0],w[1],w[2]);i
 if(last!==n-1){var e=trailPoint(b,n-1),q=e&&project3(e[0],e[1],e[2]);if(q){if(!started)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y)}}ctx.stroke();
 });
 }
-/* Painter's order: draw farther visible body centres first, nearer ones last.
-   Sort a separate render list so the simulation's body order is never changed. */
-var drawOrder=bodies.map(function(b){return{body:b,projection:w2s(b.x,b.y,b.z)}})
-  .sort(function(a,b){return b.projection[3]-a.projection[3]});
 var mobLayout=mobileMQ.matches,mobLabels=[],mobDiscs=[],presetPrimaryNameLabels=[];
 drawOrder.forEach(function(item){var b=item.body,p=item.projection;if(p[3]<=0||!Number.isFinite(p[0])||p[0]<-70||p[1]<-70||p[0]>W+70||p[1]>H+70)return;var r=screenRadius(b,p[2]);if(!(r>0))return;if(mobLayout)mobDiscs.push({x:p[0],y:p[1],r:r,b:b});
 if(isPresetPrimaryLabelBody(b)){if(mobLayout){mobLabels.push({b:b,text:b.name||"Body",px:p[0],py:p[1],r:Math.max(drawnRadius(b)*p[2],1.8),name:true})}else{presetPrimaryNameLabels.push({b:b,p:p,r:r})}}
@@ -578,6 +647,7 @@ if(alen>5){ctx.beginPath();ctx.moveTo(q[0],q[1]);ctx.lineTo(q[0]-6*Math.cos(ang-
 /* Speed is the magnitude of the physical velocity, not the projected arrow length. */
 var label=formatPresetSpeedLabel(b),lx=q[0]+7,ly=q[1]-7;if(mobLayout){mobLabels.push({b:b,text:label,tx:q[0],ty:q[1],px:p[0],py:p[1],r:r})}else{ctx.font="11px system-ui,sans-serif";ctx.textAlign="left";ctx.textBaseline="middle";var tw=ctx.measureText(label).width;ctx.fillStyle="rgba(3,7,18,.82)";ctx.fillRect(lx-3,ly-8,tw+6,16);ctx.fillStyle="#ffffff";ctx.fillText(label,lx,ly);ctx.textBaseline="alphabetic"}}}
 });
+if($("trails").checked)drawForegroundTrails(drawOrder);
 presetPrimaryNameLabels.forEach(function(l){ctx.fillStyle=C.ink;ctx.font="12px system-ui,sans-serif";ctx.fillText(l.b.name||"Body",l.p[0]+Math.max(drawnRadius(l.b)*l.p[2],1.8)+9,l.p[1]-8)});
 if(sel&&!isPresetPrimaryLabelBody(sel)){var p=w2s(sel.x,sel.y,sel.z);if(p[3]>0){if(mobLayout){mobLabels.push({b:sel,text:sel.name||"Body",px:p[0],py:p[1],r:Math.max(drawnRadius(sel)*p[2],1.8),name:true})}else{ctx.fillStyle=C.ink;ctx.font="12px system-ui,sans-serif";ctx.fillText(sel.name||"Body",p[0]+Math.max(drawnRadius(sel)*p[2],1.8)+9,p[1]-8)}}}
 if(mobLayout)drawMobileLabels(mobLabels,mobDiscs);
